@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Form Coach">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAADwUlEQVR4nO3d3ZHTMBSAUYXhHSqCqtgioCqoCCpYHsKAcfYq/kss6Z7zBuwMHvJZku1glQIAAAAAAAAAAAAAAPdczj6AJnz6+fX2N398fHn+kTQlexxvZjGVOZG8cdzNYipnIu/OPoBzrCpjw8+PIWMc2z7phH2ki2PPZ5ytj3RxsFyuOPaf+qkGj1xxsEqiOI466fMMHoniYC1xEBIHIXEQEgchcRBKFMdRT1bzPKFNFAdr5Ypj/0mfZ9gopbw/+wBa8f3Dl+kvP//6dtaRtCPjN8Fm979nWUzNEkk1bJRs08rV9DOulDH702xlpPbp59fXZfI8aZvJOK389fr6uuTHLpek/0oZp5WrhWWs+snB5I2Du8RBSByExEEobxzLr0FcrcBc6jiWDAlph42SPI5y7wFb5jJK8qey1/vi1z48lb2VOo4pNdzKPq1QkXpO9XKfurxx7HwQn6EVcRxjyFbEcbxhQhHHw/XbijieraNWksbRztdCW25FHA1pLRRxtOv0Vtw+f8P0U+kiowcRxx2z0zdVKxmnlQN3Shj7ZomRY5exxxVxzO05ZQdbrIjjUQYYVNKtORrZmql+GC0sOIqR4yxdTEDi+M8pp2yzE5CvCTankTmliIOKXHG0M2J3IVccrCKOf9qZ7BshDkLiIJQoDqvRtRLFwVri+MNq9JY4CGWJw4Jjg0QP3ryeZa0U3+eovJ/6mogFx5vGn1bqby6vb6mR3OAjh30R9ki05qj4u1w1v0yNfMas2gqjvj7dE83sMDoapbo50A0OjCNSj6ZyAF0k0sEhbvaEOCI/Pr7c/dvb72P8q5VTLOmy/Q2gxEFo5DiWj9vHzinL7500PniMHAc7DR7HksHDQ5bI+DfBLpfLkktKj21vtX41daBtN6M2RLPqeU3LF7TtHlnj6tEs7KPlMkqGaeVBonujI01PTZfbNXdICQ2we5xp5YF63z1OHA8xXXl0VMOMaYWQOE7Qy/fNxEFIHITEQUgcxxvmJqk4CInj2Xq5VCnioEIchMRxsGFWo0UcVIjjqTpajRZxUCEOQuIgJI4jjXSpUsRBhTiep69LlSIOKsRBSByHGWw1WsRBhTiepLvVaBEHFeIgJA5C4jjGeJcqRRxU+F/2h6m8aqHHS5UijkO8+RKfayv9vn+hmFb2G3gnqA5ePtSyhe+n3jB+tDATGTkIiWO75a+173RyEQchcRASByFxEBLHdmftBPU04iAkjl3G3gnKHdID9L65cKTjQ29Nv9uSAwAAAAAAAAAAAAAAAAB06jfv2T44G9anjAAAAABJRU5ErkJggg==">
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAEDUlEQVR4nO3dQXKbShRA0davzJMVfa8qWUS8qmRF8QqcgVWxjAADD1B3v3OGjgZUdP1owEWXAgAAAAAAAAAAAAAAAJzs8ugDqNT/f34OfvL724+HHEnlBPTBfTf3lHTrv0cfQEWW1LP8Y0mYQKVsbcIoKiZQCUwUo6gIiKDsAQWniCGUOqBdvv7kDaUOiDgBEZI3oB1PPZnPYnkDYhcCIkRAhAiIEAERIiBC8ga047P0zI/l8wbELgRESPY/KJu6ifzr6/fBT55enkc/mfn8VUyg0a//vp6pHyavp5Ty5dEHUJfRSgb/OjWKcso+gUpgihg/xRro1uvr68JPXi7+365MoKvl9az9cN8ERIiACBEQIQIiRECECOhq1ZW5y/h/BPRuYRbquSUgQgT0wdPL88yjrqeXZ+NnQEAjRhvyDHWUp/HjRnPx9PSeCUSIgAixJHy39h0JzmhFQLeCL9nI2ZOA3u37lpYkPQno3aGv+em1JwFdnf+SqD6SEtDVw98y1mhPArp6eEADrfQkoKvaAhqoticBXVUe0EA9PXkWVsqCem6/sLZSO5qAVhv89ifvySmslM8iWHW+OKGnes5fxQTa3f232/eIEtDh+j7lCejsb7SznqyB9lwAxa26HqyBCVSX5uaTgKpWf0/Z/6S1wq9kRm3nryIgggQ0p8Lf+NoIiBABEZI6oLZW0HVKHRBxAppkBb2EgAjJG5AF0C7yBsQuBDTOAmghARGS9Gn8/W4p3mC3TcYJNLrXzvxWc0zJNYHmt2myIeEGGSfQp6ygl0v0N9E2JDxClv+ptXsM/juRmUbzcq2BNpi6YR0M6z7oRsdekwe9weYJtMGnbU0dTIsNtXfE25wZ0JTf334sOYy2MnIVdp4uH98K6DwL71W2tad4loBWnReOOH+tutPdUENZAiqLG3InepVEAXGEXPeB3obQwqvoLte8u2vpinFHkft428Ja+7S/lYv5No6yFTNtCYjt3sJa3lAr9RQBncydaPhAQKe6XC6d7UsvoFO9LYZ62pc+132genSzL70JRIiACBEQIQI6T5cP1wREiIBq0eIlWBEQQQIiREAn6XIFXQREkICq0OgKugiIIAERIiBCBHSGXi/BioBq0O4KugiIIAERIiBCBHS4jlfQRUAECejBmr4EKwIiSECECOhYfa+gi4AIEtAjtb6CLgIiSECECIgQAR2o+0uw4v1ARxu8WPP2tUAdrKCLgI4zszd0oy8jG+UUdogl20P3obFXOjZh4V47m+dQVec+E4gQAe1s+VZffZzIBESIgAgRECECIkRAhAhoZ8t3S+njfrSACHEn+hCf3g1qblunKSbQIeb76KaeYgIdbTCKekoHAAAAAAAAAAAAAAAAAAAAIIG/jnEd6+voV8wAAAAASUVORK5CYII=">
+<title>Form Coach</title>
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+</div>
+
+<!-- live HUD -->
+<div id="hud" class="hidden">
+  <div id="top">
+    <div id="segLabel">Ready</div>
+    <div id="segSub"></div>
+    <div id="timer">0:00</div>
+    <div id="progress"><div id="progressBar"></div></div>
+  </div>
+  <div id="frameWarn" class="hidden">Step back: I can't see your whole body</div>
+  <div id="cue" class="hidden"></div>
+  <div id="bottom">
+    <div id="repsBox"><span id="reps">0</span><span id="repsLabel">reps</span><span id="sides"></span></div>
+    <div id="nextUp"></div>
+    <div id="controls">
+      <button id="pauseBtn" class="ctl">Pause</button>
+      <button id="skipBtn" class="ctl">Skip</button>
+      <button id="flipBtn2" class="ctl small">Flip cam</button>
+      <button id="stopBtn" class="ctl small">End</button>
+    </div>
+    <div class="safety">Lightheaded? Stop and sip water.</div>
+  </div>
+  <div id="status"></div>
+</div>
+
+<!-- setup screen -->
+<div id="setup">
+  <h1>Form Coach</h1>
+  <p class="hint"><b>Prop the phone 6–8 ft away, whole body in frame.</b> Head to feet should fit on screen. Side-on is best for swings, lunges and climbers; facing the phone shows knees caving on squats.</p>
+  <label class="row">Workout
+    <select id="workoutSel"></select>
+  </label>
+  <label class="row check"><input type="checkbox" id="shortChk"> Short on time (2 rounds + 2 min cool-down)</label>
+  <label class="row">Camera
+    <select id="camSel"><option value="user">Front (selfie)</option><option value="environment">Back</option></select>
+  </label>
+  <label class="row check"><input type="checkbox" id="voiceChk" checked> Coach voice</label>
+  <div id="planInfo" class="hint"></div>
+  <button id="camBtn" class="big secondary">Check my framing</button>
+  <div id="frameCheck" class="hint"></div>
+  <button id="startBtn" class="big">Start workout</button>
+  <details>
+    <summary>Practice one move (no timer)</summary>
+    <div class="practice">
+      <button data-move="squat">Squats</button>
+      <button data-move="lunge">Lunges</button>
+      <button data-move="swing">KB swings</button>
+      <button data-move="climber">Climbers</button>
+      <button data-move="highknees">High knees</button>
+    </div>
+  </details>
+  <p class="safety">Lightheaded? Stop and sip water. Volume up and the ringer switch on so you can hear the coach.</p>
+  <p class="fine">Everything runs on this phone. The camera video never leaves the device.</p>
+  <div id="loadStatus" class="fine"></div>
+</div>
+
+<!-- summary -->
+<div id="summary" class="hidden">
+  <h1>Nice work</h1>
+  <div id="summaryBody"></div>
+  <button id="copyBtn" class="big secondary">Copy summary</button>
+  <button id="againBtn" class="big">Back to start</button>
+</div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
