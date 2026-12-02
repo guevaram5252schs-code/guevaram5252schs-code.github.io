@@ -1,0 +1,8 @@
+html, body { margin: 0; min-height: 100%; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+form { max-width: 420px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 60px) 24px 40px; text-align: center; }
+h1 { font-size: 34px; margin: 0 0 8px; }
+p { font-size: 18px; opacity: .95; }
+input { width: 100%; font-size: 24px; padding: 14px; border-radius: 14px; border: 2px solid #3ef08a; text-align: center; margin: 10px 0; box-sizing: border-box; background: #111; color: #fff; }
+button { width: 100%; font-size: 24px; font-weight: 900; padding: 18px; border: 0; border-radius: 18px; background: #3ef08a; color: #000; }
+.fine { font-size: 13px; opacity: .65; margin-top: 24px; }
+#gateMsg { min-height: 24px; }
