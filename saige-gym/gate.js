@@ -1,6 +1,6 @@
 // Passcode gate: the app itself ships encrypted (AES-256-GCM, key from PBKDF2-SHA256). Nothing is sent anywhere;
 // the passcode is checked by trying to decrypt on this device and is never stored.
-const BUILD = '2026-12-01-2107-b03a80';
+const BUILD = '2026-12-01-2125-ba75c0';
 
 async function ensureLatest() {
   try {
