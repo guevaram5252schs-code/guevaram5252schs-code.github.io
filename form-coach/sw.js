@@ -1,8 +1,11 @@
-// Offline support. Caches only this site's own files (app shell + pose files). Never caches camera data.
-const APP_CACHE = 'form-coach-4be491a26c';
+// Offline support. Network-first for the app shell so a new visit gets the latest build.
+// Cache is used only when the network fails. Never caches camera data.
+const APP_CACHE = 'form-coach-b68f4f5010';
 const VENDOR_CACHE = 'mp-vendor-1.2.3';
 const VENDOR = new URL('/vendor/mediapipe-1.2.3/', self.location.origin).href;
-const APP_FILES = ['./', 'index.html', 'gate.js', 'gate.css', 'manifest.webmanifest', 'app.enc.json'];
+const APP_FILES = ['./', 'index.html', 'gate.js', 'gate.css', 'manifest.webmanifest', 'app.enc.json', 'build.json'];
+const SHELL = /\/(index\.html)?$|\/(gate\.js|gate\.css|app\.enc\.json|build\.json|manifest\.webmanifest|sw\.js)$/;
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const app = await caches.open(APP_CACHE);
@@ -18,11 +21,16 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('form-coach-') && k !== APP_CACHE) await caches.delete(k);
     await self.clients.claim();
+    const clients = await self.clients.matchAll({ type: 'window' });
+    for (const c of clients) c.postMessage({ type: 'SW_UPDATED', build: '2026-12-01-2101-1a7e33' });
   })());
+});
+self.addEventListener('message', (e) => {
+  if (e.data === 'SKIP_WAITING' || e.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request; const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return; // never touch anything else
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.href.startsWith(VENDOR)) {
     e.respondWith(caches.open(VENDOR_CACHE).then(async (c) => (await c.match(req)) || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));
     return;
@@ -30,7 +38,10 @@ self.addEventListener('fetch', (e) => {
   if (!url.pathname.startsWith(new URL('./', self.location).pathname)) return;
   e.respondWith((async () => {
     const c = await caches.open(APP_CACHE);
-    try { const r = await fetch(url.href, { cache: 'no-cache' }); if (r.ok) c.put(req, r.clone()); return r; }
-    catch { return (await c.match(req, { ignoreSearch: true })) || (await c.match('index.html')); }
+    try {
+      const r = await fetch(url.href, { cache: 'no-store' });
+      if (r.ok) { c.put(req, r.clone()); return r; }
+    } catch { /* offline: fall back to cache only */ }
+    return (await c.match(req, { ignoreSearch: true })) || (await c.match('index.html')) || Response.error();
   })());
 });
