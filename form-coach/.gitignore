@@ -1,4 +1,0 @@
-tests/media/
-tests/browser/node_modules/
-tests/browser/*.png
-tests/browser/package*.json
