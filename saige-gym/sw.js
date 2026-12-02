@@ -1,6 +1,6 @@
 // Offline support. Network-first for the app shell so a new visit gets the latest build.
 // Cache is used only when the network fails. Never caches camera data.
-const APP_CACHE = 'saige-gym-7504500845';
+const APP_CACHE = 'saige-gym-682de45aef';
 const VENDOR_CACHE = 'mp-vendor-1.2.3';
 const VENDOR = new URL('/vendor/mediapipe-1.2.3/', self.location.origin).href;
 const APP_FILES = ['./', 'index.html', 'gate.js', 'gate.css', 'manifest.webmanifest', 'app.enc.json', 'build.json'];
@@ -14,6 +14,12 @@ self.addEventListener('install', (e) => {
     const man = await (await fetch(VENDOR + 'manifest.json', { cache: 'reload' })).json();
     const files = ['manifest.json', 'vision_bundle.mjs', 'vision_wasm_internal.js', ...man.wasm.parts, ...man.model.parts].map((f) => VENDOR + f);
     for (const f of files) if (!(await v.match(f))) await v.add(new Request(f, { cache: 'reload' }));
+    // Optional same-origin Three.js (gym demos). Missing on other apps, so never fail install.
+    try {
+      const threeUrl = new URL('./vendor/three/three.module.min.js', self.registration.scope).href;
+      const tr = await fetch(threeUrl, { cache: 'reload' });
+      if (tr.ok) { const appC = await caches.open(APP_CACHE); await appC.put(threeUrl, tr.clone()); }
+    } catch { /* form-coach and older shells have no three.js vendor */ }
     await self.skipWaiting();
   })());
 });
@@ -22,7 +28,7 @@ self.addEventListener('activate', (e) => {
     for (const k of await caches.keys()) if (k.startsWith('saige-gym-') && k !== APP_CACHE) await caches.delete(k);
     await self.clients.claim();
     const clients = await self.clients.matchAll({ type: 'window' });
-    for (const c of clients) c.postMessage({ type: 'SW_UPDATED', build: '2026-12-01-2151-1ab93e' });
+    for (const c of clients) c.postMessage({ type: 'SW_UPDATED', build: '2026-12-01-2234-dd8daa' });
   })());
 });
 self.addEventListener('message', (e) => {
