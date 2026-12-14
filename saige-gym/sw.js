@@ -1,6 +1,6 @@
 // Offline support. Network-first for the app shell so a new visit gets the latest build.
 // Cache is used only when the network fails. Never caches camera data.
-const APP_CACHE = 'saige-gym-76e7231b80';
+const APP_CACHE = 'saige-gym-b427d256da';
 const VENDOR_CACHE = 'mp-vendor-1.2.3';
 const VENDOR = new URL('/vendor/mediapipe-1.2.3/', self.location.origin).href;
 const APP_FILES = ['./', 'index.html', 'gate.js', 'gate.css', 'manifest.webmanifest', 'app.enc.json', 'build.json'];
