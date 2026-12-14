@@ -1,6 +1,6 @@
 // Offline support. Network-first for the app shell so a new visit gets the latest build.
 // Cache is used only when the network fails. Never caches camera data.
-const APP_CACHE = 'saige-gym-b427d256da';
+const APP_CACHE = 'saige-gym-e85af8ad37';
 const VENDOR_CACHE = 'mp-vendor-1.2.3';
 const VENDOR = new URL('/vendor/mediapipe-1.2.3/', self.location.origin).href;
 const APP_FILES = ['./', 'index.html', 'gate.js', 'gate.css', 'manifest.webmanifest', 'app.enc.json', 'build.json'];
@@ -28,7 +28,7 @@ self.addEventListener('activate', (e) => {
     for (const k of await caches.keys()) if (k.startsWith('saige-gym-') && k !== APP_CACHE) await caches.delete(k);
     await self.clients.claim();
     const clients = await self.clients.matchAll({ type: 'window' });
-    for (const c of clients) c.postMessage({ type: 'SW_UPDATED', build: '2026-12-02-0122-1b38d1' });
+    for (const c of clients) c.postMessage({ type: 'SW_UPDATED', build: '2026-12-14-1456-84354c' });
   })());
 });
 self.addEventListener('message', (e) => {
