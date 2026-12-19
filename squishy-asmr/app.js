@@ -2196,7 +2196,7 @@
     dumplings: "Poke the warm squishy dumplings!",
     noodles: "Swirl & stretch the bouncy noodles!",
     tower: "Tap any layer to wobble the squishy tower!",
-    avatar: "Drag to spin 360° • Tap to bounce!",
+    avatar: "Tap your doll to wave & sparkle! ✨",
     maker: "Design your squishy & tap to squish it!",
   };
 
@@ -2292,7 +2292,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-18-saiges-world-2";
+  const APP_BUILD_VERSION = "2026-12-18-saiges-world-3";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
