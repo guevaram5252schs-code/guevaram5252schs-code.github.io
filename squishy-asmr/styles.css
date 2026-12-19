@@ -166,3 +166,48 @@ body{
 .swatch[data-color="lavender"]{background:#cdb8ff}
 .swatch[data-color="strawberry"]{background:#ff9fbe}
 .swatch[data-color="sky"]{background:#a9dcff}
+
+/* Fashion Doll Dress-Up Studio (SVG) */
+#avatar3dHost{cursor:pointer;background:linear-gradient(180deg,#fff,#f7efff)}
+#avatar3dHost svg.fd-stage{display:block;width:100%;height:100%;touch-action:manipulation}
+.fd-panel{gap:5px}
+.fd-actions{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.fd-act,.fd-step{
+  border:0;border-radius:999px;padding:5px 11px;font:inherit;font-size:12px;font-weight:800;color:var(--ink);
+  background:#ffffffcc;box-shadow:0 2px 0 #e3b8d8;cursor:pointer;white-space:nowrap;min-height:30px;
+}
+.fd-act:active,.fd-step:active{transform:translateY(1px)}
+.fd-act:disabled{opacity:.4;cursor:default}
+.fd-act.rand{background:linear-gradient(135deg,#fff0a8,#ffc6e5)}
+.fd-act.save{background:linear-gradient(135deg,#c9f7e3,#cfe6ff)}
+.fd-cat{display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 6px}
+.fd-cat-ico{width:22px;height:22px;display:block}
+.fd-steps{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
+.fd-step{background:#ffffffb0}
+.fd-step.active{background:linear-gradient(135deg,#ffb8dc,#cbb8ff);box-shadow:0 2px 0 #c887bd,0 0 0 2px #fff inset}
+.fd-note{font-size:11.5px;font-weight:700;color:#8a5a90}
+.studio-opts.fd-grid{
+  display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:max-content;
+  gap:6px;justify-content:start;overflow-x:auto;overflow-y:hidden;align-items:start;min-height:0;padding:2px 2px 4px;
+}
+.fd-opt{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:1px;
+  width:66px;min-height:70px;border:0;border-radius:14px;padding:3px 3px 4px;font:inherit;color:var(--ink);
+  background:#ffffffd8;box-shadow:0 2.5px 0 #e3b8d8;cursor:pointer;
+}
+.fd-opt.active{background:linear-gradient(135deg,#ffd3ea,#e0d4ff);box-shadow:0 2.5px 0 #c887bd,0 0 0 2.5px #ff7ec2 inset}
+.fd-opt:active{transform:scale(.95)}
+.fd-thumb-svg{width:56px;height:50px;display:block;pointer-events:none}
+.fd-opt-lbl{font-size:10px;font-weight:800;line-height:1.1;text-align:center;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fd-swatch{width:40px;height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 5px #0002;display:block;margin:3px 0}
+.fd-pat{width:46px;height:46px;display:block;margin:2px 0}
+.fd-save-ico{font-size:28px;line-height:44px}
+.fd-empty{align-self:center;font-size:12.5px;font-weight:700;color:#8a5a90;padding:0 8px;max-width:220px}
+.fd-look{position:relative;display:flex}
+.fd-look-del{position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;border:0;background:#ffe0ec;color:#b83a74;font-size:11px;font-weight:900;cursor:pointer;box-shadow:0 1px 3px #0002}
+@media (min-width:700px){
+  .studio-opts.fd-grid{justify-content:center}
+  .fd-opt{width:78px;min-height:82px}
+  .fd-thumb-svg{width:68px;height:60px}
+}
+
