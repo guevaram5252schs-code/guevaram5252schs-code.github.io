@@ -755,7 +755,8 @@
         const acc = new Float32Array(n);
         for (let i = 0; i < n; i++) {
           const l = o[(i - 1 + n) % n], r = o[(i + 1) % n];
-          acc[i] = -34 * o[i] - 1.7 * v[i] + 520 * (l + r - 2 * o[i]);
+          const f = this.feel();
+          acc[i] = -f.k * o[i] - f.d * v[i] + f.spring * (l + r - 2 * o[i]);
         }
         for (let i = 0; i < n; i++) { v[i] += acc[i] * h; o[i] = clamp(o[i] + v[i] * h, -this.R * 0.55, this.R * 0.7); }
       }
@@ -858,6 +859,724 @@
       c.restore();
     }
   };
+
+
+  // ---------------------------------------------------------------- MAKE YOUR OWN SLIME (custom slime studio inside Slime mode)
+  // Saved locally only (numbers/text recipe in localStorage). No network, no camera, no recording.
+  const SLIME_KEY = "saigesWorld.customSlimes.v1";
+  const SLIME_BASES = [
+    { id: "glossy", label: "Glossy", emoji: "✨", k: 34, d: 1.7, sug: "Mirror" },
+    { id: "fluffy", label: "Fluffy Cloud", emoji: "☁️", k: 20, d: 2.9, sug: "Cloud" },
+    { id: "jelly", label: "Clear Jelly", emoji: "🫧", k: 30, d: 1.0, sug: "Jelly" },
+    { id: "butter", label: "Butter", emoji: "🧈", k: 24, d: 3.4, sug: "Butter" },
+    { id: "foam", label: "Crunchy Foam", emoji: "🥣", k: 42, d: 2.2, sug: "Crunch" },
+  ];
+  const SLIME_COLORS = [
+    { id: "pink", hex: "#ff8fc7", name: "Pink" }, { id: "purple", hex: "#b28dff", name: "Purple" },
+    { id: "blue", hex: "#6cc4ff", name: "Blue" }, { id: "mint", hex: "#7fe3c0", name: "Mint" },
+    { id: "yellow", hex: "#ffe066", name: "Yellow" }, { id: "orange", hex: "#ffb36b", name: "Orange" },
+    { id: "red", hex: "#ff7b8a", name: "Red" }, { id: "white", hex: "#f6f1ff", name: "White" },
+  ];
+  const SLIME_MIXINS = [
+    { id: "glitter", label: "Glitter", emoji: "✨" }, { id: "beads", label: "Foam Beads", emoji: "⚪" },
+    { id: "stars", label: "Mini Stars", emoji: "⭐" }, { id: "hearts", label: "Hearts", emoji: "💗" },
+    { id: "fruit", label: "Fruit Slices", emoji: "🍊" }, { id: "boba", label: "Boba Pearls", emoji: "🧋" },
+  ];
+  const SLIME_RAINBOW = ["#ff7b8a", "#ffb36b", "#ffe066", "#7fe3c0", "#6cc4ff", "#b28dff", "#ff8fc7"];
+  const slimeBase = (id) => SLIME_BASES.find((b) => b.id === id) || SLIME_BASES[0];
+  const slimeHex = (id) => (SLIME_COLORS.find((c) => c.id === id) || SLIME_COLORS[0]).hex;
+  const slimeColorName = (id) => (SLIME_COLORS.find((c) => c.id === id) || SLIME_COLORS[0]).name;
+
+  function normalizeSlime(s) {
+    s = s && typeof s === "object" ? s : {};
+    const base = SLIME_BASES.some((b) => b.id === s.base) ? s.base : "glossy";
+    const style = ["one", "two", "rainbow"].includes(s.style) ? s.style : "one";
+    const ok = (c) => SLIME_COLORS.some((x) => x.id === c);
+    const c1 = ok(s.c1) ? s.c1 : "pink", c2 = ok(s.c2) ? s.c2 : "blue";
+    const mixins = Array.isArray(s.mixins) ? s.mixins.filter((m) => SLIME_MIXINS.some((x) => x.id === m)) : [];
+    const name = typeof s.name === "string" && s.name.trim() ? s.name.trim().slice(0, 24) : "My Slime";
+    return { id: typeof s.id === "string" ? s.id : "sl" + Date.now().toString(36), name, base, style, c1, c2, mixins };
+  }
+  function loadCustomSlimes() {
+    try { const v = JSON.parse(localStorage.getItem(SLIME_KEY) || "[]"); return Array.isArray(v) ? v.map(normalizeSlime) : []; } catch (_) { return []; }
+  }
+  function saveCustomSlimes(list) { try { localStorage.setItem(SLIME_KEY, JSON.stringify(list.slice(-16))); } catch (_) {} }
+  function suggestSlimeName(r) {
+    const b = slimeBase(r.base).sug;
+    if (r.style === "rainbow") return "Rainbow " + b + " Slime";
+    if (r.style === "two") return slimeColorName(r.c1) + " " + slimeColorName(r.c2) + " Swirl";
+    return slimeColorName(r.c1) + " " + b + " Slime";
+  }
+  function slimePalette(r) {
+    if (r.style === "rainbow") return SLIME_RAINBOW;
+    if (r.style === "two") return [slimeHex(r.c1), slimeHex(r.c2)];
+    return [slimeHex(r.c1)];
+  }
+
+  // deterministic layout of mix-ins (polar coords inside the slime), stable per recipe
+  function slimeSeed(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function slimeRng(seed) { let s = seed || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
+  const mixCache = new Map();
+  function mixLayout(r) {
+    const key = r.id + "|" + r.mixins.join(",") + "|" + r.base;
+    if (mixCache.has(key)) return mixCache.get(key);
+    const rnd = slimeRng(slimeSeed(key));
+    const items = [];
+    const add = (kind, n, smin, smax) => { for (let i = 0; i < n; i++) items.push({ kind, a: rnd() * TAU, d: Math.sqrt(rnd()) * 0.86, s: smin + rnd() * (smax - smin), p: rnd() * TAU, v: (rnd() - 0.5) * 0.12, t: rnd(), hue: Math.floor(rnd() * 6), spin: rnd() * TAU }); };
+    if (r.base === "foam") add("foambead", 70, 0.035, 0.075);
+    if (r.base === "fluffy") add("puff", 16, 0.16, 0.26);
+    for (const m of r.mixins) {
+      if (m === "glitter") add("glitter", 60, 0.012, 0.026);
+      if (m === "beads") add("bead", 34, 0.035, 0.06);
+      if (m === "stars") add("star", 11, 0.07, 0.1);
+      if (m === "hearts") add("heart", 9, 0.07, 0.1);
+      if (m === "fruit") add("fruit", 7, 0.1, 0.13);
+      if (m === "boba") add("boba", 18, 0.045, 0.06);
+    }
+    if (r.base === "jelly") add("bubble", 12, 0.03, 0.08);
+    if (mixCache.size > 40) mixCache.clear();
+    mixCache.set(key, items);
+    return items;
+  }
+
+  function heartPath(c, x, y, s, rot) {
+    c.save(); c.translate(x, y); c.rotate(rot); c.beginPath();
+    c.moveTo(0, s * 0.35);
+    c.bezierCurveTo(-s * 1.1, -s * 0.35, -s * 0.5, -s * 1.05, 0, -s * 0.4);
+    c.bezierCurveTo(s * 0.5, -s * 1.05, s * 1.1, -s * 0.35, 0, s * 0.35);
+    c.closePath(); c.restore();
+  }
+  const FRUIT_COLS = [["#ffb347", "#ff8c1a"], ["#b6f08a", "#6ccf5a"], ["#ffe066", "#f5c400"], ["#ff9fc0", "#ff6f9c"], ["#d7b3ff", "#a97cf0"], ["#ff8f6b", "#f26a4b"]];
+
+  // Draw the body + contents of a custom slime clipped to "path" (used for play + bowl preview).
+  function drawCustomSlimeBody(c, r, path, cx, cy, R, t, swirl, alpha) {
+    const pal = slimePalette(r);
+    const base = r.base;
+    c.save();
+    c.globalAlpha = alpha == null ? 1 : alpha;
+    // body fill
+    let g;
+    if (base === "jelly") {
+      g = c.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.05, cx, cy, R * 1.15);
+      g.addColorStop(0, shade(pal[0], 0.55)); g.addColorStop(0.6, shade(pal[0], 0.15)); g.addColorStop(1, shade(pal[pal.length - 1], -0.12));
+    } else if (base === "fluffy") {
+      g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R * 1.2);
+      g.addColorStop(0, shade(pal[0], 0.62)); g.addColorStop(0.55, shade(pal[0], 0.32)); g.addColorStop(1, shade(pal[pal.length - 1], 0.08));
+    } else if (base === "butter") {
+      g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R * 1.2);
+      g.addColorStop(0, shade(pal[0], 0.42)); g.addColorStop(0.6, shade(pal[0], 0.12)); g.addColorStop(1, shade(pal[pal.length - 1], -0.1));
+    } else {
+      g = c.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R * 1.2);
+      g.addColorStop(0, shade(pal[0], 0.38)); g.addColorStop(0.5, pal[0]); g.addColorStop(1, shade(pal[pal.length - 1], -0.22));
+    }
+    c.fillStyle = g;
+    if (base === "jelly") { c.save(); c.globalAlpha *= 0.86; c.fill(path); c.restore(); } else c.fill(path);
+    c.save();
+    c.clip(path);
+
+    // fluffy cloud puffs (soft matte blobs)
+    const items = mixLayout(r);
+    if (base === "fluffy") {
+      for (const it of items) if (it.kind === "puff") {
+        const a = it.a + t * it.v + swirl * 0.3;
+        const x = cx + Math.cos(a) * it.d * R, y = cy + Math.sin(a) * it.d * R, rr = it.s * R * (1 + 0.05 * Math.sin(t * 1.5 + it.p));
+        const pg = c.createRadialGradient(x - rr * 0.3, y - rr * 0.3, rr * 0.1, x, y, rr);
+        pg.addColorStop(0, "rgba(255,255,255,0.85)"); pg.addColorStop(0.7, "rgba(255,255,255,0.35)"); pg.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = pg; c.beginPath(); c.arc(x, y, rr, 0, TAU); c.fill();
+      }
+    }
+
+    // color swirls
+    if (pal.length > 1) {
+      const arms = r.style === "rainbow" ? 7 : 4;
+      c.lineCap = "round";
+      for (let arm = 0; arm < arms; arm++) {
+        const col = r.style === "rainbow" ? pal[arm % pal.length] : pal[arm % 2 === 0 ? 1 : 0];
+        c.beginPath();
+        for (let k = 0; k <= 70; k++) {
+          const tt = k / 70, a = swirl * 0.8 + arm * (TAU / arms) + tt * 4.6 + (base === "butter" ? Math.sin(tt * 6 + t) * 0.15 : 0), rr = tt * R * 1.02;
+          const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.94;
+          if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.strokeStyle = col;
+        c.globalAlpha = (alpha == null ? 1 : alpha) * (base === "jelly" ? 0.55 : base === "fluffy" ? 0.6 : base === "butter" ? 0.7 : 0.82);
+        c.lineWidth = R * (base === "butter" ? 0.2 : 0.15);
+        c.stroke();
+      }
+      c.globalAlpha = alpha == null ? 1 : alpha;
+    } else if (base === "butter") {
+      // soft creamy swirls in a lighter tone
+      c.lineCap = "round";
+      for (let arm = 0; arm < 3; arm++) {
+        c.beginPath();
+        for (let k = 0; k <= 60; k++) {
+          const tt = k / 60, a = swirl * 0.5 + arm * (TAU / 3) + tt * 3.8, rr = tt * R * 0.95;
+          const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.94;
+          if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.strokeStyle = shade(pal[0], 0.45); c.globalAlpha = (alpha == null ? 1 : alpha) * 0.55; c.lineWidth = R * 0.14; c.stroke();
+      }
+      c.globalAlpha = alpha == null ? 1 : alpha;
+    }
+
+    // mix-ins
+    for (const it of items) {
+      if (it.kind === "puff") continue;
+      const a = it.a + t * it.v + swirl * 0.35;
+      const x = cx + Math.cos(a) * it.d * R, y = cy + Math.sin(a) * it.d * R, s = it.s * R;
+      if (it.kind === "foambead" || it.kind === "bead") {
+        const cols = ["#ffffff", "#ffd6ec", "#d6f0ff", "#fff3bf", "#e3d6ff"];
+        c.fillStyle = it.kind === "foambead" ? cols[Math.floor(it.t * cols.length)] : cols[(Math.floor(it.t * 97) % cols.length)];
+        c.beginPath(); c.arc(x, y, s, 0, TAU); c.fill();
+        c.lineWidth = Math.max(1, s * 0.18); c.strokeStyle = "rgba(150,110,160,0.35)"; c.stroke();
+        c.fillStyle = "rgba(255,255,255,0.9)"; c.beginPath(); c.arc(x - s * 0.3, y - s * 0.3, s * 0.28, 0, TAU); c.fill();
+      } else if (it.kind === "glitter") {
+        const tw = 0.5 + 0.5 * Math.sin(t * 5 + it.p * 3);
+        c.fillStyle = ["#ffffff", "#fff3a8", "#ffd1f0", "#c9f3ff"][Math.floor(it.t * 4)];
+        c.globalAlpha = (alpha == null ? 1 : alpha) * (0.35 + 0.65 * tw);
+        drawStar(c, x, y, s * (0.8 + tw * 0.9), it.spin + t * 0.6); c.fill();
+        c.globalAlpha = alpha == null ? 1 : alpha;
+      } else if (it.kind === "star") {
+        c.fillStyle = "#ffe066"; drawStar(c, x, y, s, it.spin + swirl * 0.2); c.fill();
+        c.lineWidth = Math.max(1, s * 0.14); c.strokeStyle = "#f0a800"; c.stroke();
+      } else if (it.kind === "heart") {
+        heartPath(c, x, y, s, Math.sin(it.spin) * 0.5); c.fillStyle = "#ff5f9e"; c.fill();
+        c.lineWidth = Math.max(1, s * 0.14); c.strokeStyle = "#d63b7c"; c.stroke();
+      } else if (it.kind === "fruit") {
+        const fc = FRUIT_COLS[it.hue % FRUIT_COLS.length];
+        c.save(); c.translate(x, y); c.rotate(it.spin + swirl * 0.2);
+        c.fillStyle = fc[1]; c.beginPath(); c.arc(0, 0, s, 0, TAU); c.fill();
+        c.fillStyle = "#fff9e6"; c.beginPath(); c.arc(0, 0, s * 0.82, 0, TAU); c.fill();
+        c.fillStyle = fc[0];
+        for (let k = 0; k < 6; k++) { const a0 = (k / 6) * TAU + 0.08, a1 = ((k + 1) / 6) * TAU - 0.08; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, s * 0.72, a0, a1); c.closePath(); c.fill(); }
+        c.restore();
+      } else if (it.kind === "boba") {
+        c.fillStyle = "#3b2418"; c.beginPath(); c.arc(x, y, s, 0, TAU); c.fill();
+        c.fillStyle = "#6b4632"; c.beginPath(); c.arc(x, y, s * 0.78, 0, TAU); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(x - s * 0.32, y - s * 0.34, s * 0.24, 0, TAU); c.fill();
+      } else if (it.kind === "bubble") {
+        c.lineWidth = Math.max(1, s * 0.18); c.strokeStyle = "rgba(255,255,255,0.75)";
+        c.beginPath(); c.arc(x, y, s, 0, TAU); c.stroke();
+      }
+    }
+
+    // surface finish
+    if (base === "glossy") {
+      c.fillStyle = "rgba(255,255,255,0.62)";
+      c.beginPath(); c.ellipse(cx - R * 0.38, cy - R * 0.48, R * 0.3, R * 0.13, -0.6, 0, TAU); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.45)";
+      c.beginPath(); c.ellipse(cx - R * 0.12, cy - R * 0.62, R * 0.07, R * 0.04, -0.6, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = R * 0.05;
+      c.beginPath(); c.ellipse(cx, cy, R * 0.78, R * 0.7, 0, Math.PI * 0.15, Math.PI * 0.42); c.stroke();
+    } else if (base === "jelly") {
+      // glassy crystal highlights + rim refraction
+      c.fillStyle = "rgba(255,255,255,0.7)";
+      c.beginPath(); c.ellipse(cx - R * 0.36, cy - R * 0.46, R * 0.22, R * 0.09, -0.6, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.55)"; c.lineWidth = R * 0.035;
+      c.beginPath(); c.arc(cx, cy, R * 0.86, Math.PI * 1.05, Math.PI * 1.55); c.stroke();
+      c.strokeStyle = "rgba(255,255,255,0.4)"; c.lineWidth = R * 0.06;
+      c.beginPath(); c.arc(cx, cy, R * 0.8, Math.PI * 0.1, Math.PI * 0.45); c.stroke();
+      const tw = 0.5 + 0.5 * Math.sin(t * 2.2);
+      c.fillStyle = "rgba(255,255,255," + (0.5 + 0.4 * tw) + ")";
+      drawStar(c, cx + R * 0.42, cy - R * 0.3, R * 0.07 * (0.7 + tw * 0.5), t * 0.4); c.fill();
+    } else if (base === "butter") {
+      c.fillStyle = "rgba(255,255,255,0.32)";
+      c.beginPath(); c.ellipse(cx - R * 0.34, cy - R * 0.44, R * 0.26, R * 0.12, -0.6, 0, TAU); c.fill();
+    } else if (base === "fluffy") {
+      c.fillStyle = "rgba(255,255,255,0.35)";
+      c.beginPath(); c.ellipse(cx - R * 0.3, cy - R * 0.42, R * 0.3, R * 0.16, -0.5, 0, TAU); c.fill();
+    } else if (base === "foam") {
+      c.fillStyle = "rgba(255,255,255,0.3)";
+      c.beginPath(); c.ellipse(cx - R * 0.34, cy - R * 0.46, R * 0.22, R * 0.1, -0.6, 0, TAU); c.fill();
+    }
+    c.restore(); // clip
+    c.lineWidth = base === "fluffy" ? 5 : 3;
+    c.strokeStyle = base === "jelly" ? "rgba(255,255,255,0.8)" : base === "fluffy" ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.55)";
+    c.stroke(path);
+    c.restore();
+  }
+
+  // ------------------------------------------------ sounds for mixing + crunch (synthesized, on-device)
+  Sound.glug = function () {
+    if (!this.enabled || !this.ac) return;
+    const ac = this.ac, t0 = ac.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const t = t0 + i * 0.13 + rand(0, 0.03);
+      const o = ac.createOscillator(); o.type = "sine";
+      const f = rand(180, 260);
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.1, t + 0.09);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.14);
+    }
+    this.play("slime", { vol: 0.7, rate: 0.85 });
+  };
+  Sound.crunch = function (vol) {
+    if (!this.enabled || !this.ac) return;
+    const ac = this.ac, t = ac.currentTime;
+    const n = 4 + ((Math.random() * 4) | 0);
+    for (let i = 0; i < n; i++) {
+      const start = t + i * rand(0.012, 0.03);
+      const dur = rand(0.012, 0.035);
+      const len = Math.floor(ac.sampleRate * dur);
+      const b = ac.createBuffer(1, len, ac.sampleRate);
+      const d = b.getChannelData(0);
+      for (let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 2);
+      const s = ac.createBufferSource(); s.buffer = b;
+      const flt = ac.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.value = rand(1800, 6000); flt.Q.value = 1.4;
+      const g = ac.createGain(); g.gain.value = (vol == null ? 0.5 : vol) * rand(0.5, 1);
+      s.connect(flt); flt.connect(g); g.connect(this.master); s.start(start);
+    }
+  };
+
+  // ------------------------------------------------ slime state extensions
+  Object.assign(slime, {
+    custom: null,          // active custom slime recipe, or null = classic Galaxy Slime
+    studio: null,          // studio state while mixing
+    crunchPops: [],
+    lastCrunch: 0,
+    selectCustom(rec) {
+      this.custom = rec ? normalizeSlime(rec) : null;
+      this.studio = null;
+      this.off.fill(0); this.vel.fill(0);
+      this.crunchPops.length = 0;
+      renderSlimeTools();
+    },
+    feel() {
+      if (!this.custom || this.studio) return { k: 34, d: 1.7, pull: 1, spring: 520 };
+      const b = slimeBase(this.custom.base);
+      const pull = this.custom.base === "glossy" ? 1.15 : this.custom.base === "butter" ? 0.8 : this.custom.base === "fluffy" ? 0.9 : 1;
+      return { k: b.k, d: b.d, pull, spring: this.custom.base === "jelly" ? 600 : 520 };
+    },
+  });
+
+  // ------------------------------------------------ studio (mix a new slime on the canvas)
+  const STUDIO_STEPS = [
+    { id: "base", label: "1 · Base" }, { id: "color", label: "2 · Colors" }, { id: "mixins", label: "3 · Mix-Ins" },
+    { id: "mix", label: "4 · Pour & Stir" }, { id: "save", label: "5 · Name & Save" },
+  ];
+  function openSlimeStudio(editRec) {
+    const draft = editRec ? normalizeSlime(editRec) : normalizeSlime({ id: "draft", base: "glossy", style: "two", c1: "pink", c2: "blue", mixins: ["glitter"] });
+    slime.studio = { step: "base", draft, editId: editRec ? editRec.id : null, poured: 0, pourAnim: null, stir: 0, stirAngle: 0, lastA: null, spoon: 0, name: editRec ? editRec.name : "", drops: [], t: 0, done: false };
+    slime.pointers.clear();
+    $("hint").classList.add("hide");
+    renderSlimeTools();
+  }
+  function closeSlimeStudio() { slime.studio = null; slime.pointers.clear(); renderSlimeTools(); }
+  function studioBowl() {
+    const R = Math.min(W, H) * 0.33;
+    return { cx: W / 2, cy: H * 0.5, R, rx: R * 1.18, ry: R * 0.98 };
+  }
+  function studioPour() {
+    const s = slime.studio; if (!s) return;
+    unlockSlimeAudio();
+    s.pourAnim = { t: 0, dur: 1.3 };
+    s.poured = Math.min(1, s.poured + 0.5);
+    Sound.glug();
+  }
+  function studioStirBy(amount) {
+    const s = slime.studio; if (!s) return;
+    if (s.poured < 1) { studioPour(); }
+    const before = s.stir;
+    s.stir = Math.min(1, s.stir + amount);
+    s.stirAngle += amount * 9;
+    if (s.stir >= 1 && before < 1) {
+      s.done = true;
+      Sound.chime && Sound.ac && Sound.enabled && Sound.chime(Sound.ac.currentTime);
+      for (let i = 0; i < 18; i++) sparkle(W / 2 + rand(-90, 90), H * 0.5 + rand(-70, 70), ["#fff7c2", "#ffd6ff", "#c2f0ff"][i % 3]);
+      renderSlimeTools();
+    } else if (Math.floor(before * 5) !== Math.floor(s.stir * 5)) renderSlimeTools();
+    else updateStirMeter();
+  }
+  function unlockSlimeAudio() { try { Sound.init(); } catch (_) {} }
+
+  // pointer handling while studio is open
+  const studioPtrs = {
+    down(id, x, y) {
+      const s = slime.studio, b = studioBowl();
+      unlockSlimeAudio();
+      if (s.step !== "mix") return;
+      if (Math.hypot((x - b.cx) / b.rx, (y - b.cy) / b.ry) > 1.25) return;
+      s.lastA = Math.atan2(y - b.cy, x - b.cx);
+      s.stirPtrs = s.stirPtrs || new Set(); s.stirPtrs.add(id);
+    },
+    move(id, x, y) {
+      const s = slime.studio, b = studioBowl();
+      if (s.step !== "mix" || !s.stirPtrs || !s.stirPtrs.has(id) || s.lastA == null) return;
+      const a = Math.atan2(y - b.cy, x - b.cx);
+      let da = a - s.lastA; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU;
+      s.lastA = a;
+      const dist = Math.abs(da);
+      if (dist > 0.005) {
+        s.spoon = a;
+        studioStirBy(dist * 0.075);
+        if (performance.now() - (s.lastSnd || 0) > 280) { Sound.play("slime", { vol: 0.55, rate: 0.95 }); if (s.draft.base === "foam") Sound.crunch(0.35); s.lastSnd = performance.now(); }
+      }
+    },
+    up(id) { const s = slime.studio; if (s && s.stirPtrs) s.stirPtrs.delete(id); if (s) s.lastA = null; },
+  };
+
+  function drawStudio(c) {
+    const s = slime.studio, b = studioBowl();
+    const r = s.draft;
+    s.t += 0; // time advanced in update
+    const cx = b.cx, cy = b.cy;
+    // table shadow
+    c.save();
+    c.fillStyle = "rgba(120,70,140,0.13)";
+    c.beginPath(); c.ellipse(cx, cy + b.ry * 1.02, b.rx * 1.05, b.ry * 0.2, 0, 0, TAU); c.fill();
+    // bowl outer (glass)
+    const bowl = new Path2D(); bowl.ellipse(cx, cy, b.rx, b.ry, 0, 0, TAU);
+    const bg = c.createLinearGradient(cx, cy - b.ry, cx, cy + b.ry);
+    bg.addColorStop(0, "rgba(255,255,255,0.95)"); bg.addColorStop(1, "rgba(226,214,255,0.9)");
+    c.fillStyle = bg; c.fill(bowl);
+    c.lineWidth = 5; c.strokeStyle = "rgba(255,255,255,0.95)"; c.stroke(bowl);
+    c.lineWidth = 2; c.strokeStyle = "rgba(190,150,210,0.55)"; c.stroke(bowl);
+    // inside
+    const inner = new Path2D(); inner.ellipse(cx, cy, b.rx * 0.88, b.ry * 0.84, 0, 0, TAU);
+    c.fillStyle = "rgba(250,246,255,0.95)"; c.fill(inner);
+
+    const mixing = s.step === "mix" || s.step === "save";
+    const mixed = mixing ? s.stir : 1; // before mixing step show the recipe preview fully mixed
+    if (!mixing || s.poured > 0) {
+      c.save(); c.clip(inner);
+      // unmixed blobs -> mixed body
+      const fillAmt = mixing ? s.poured : 1;
+      const slimePath = new Path2D();
+      const rr = b.R * 0.92 * (0.55 + 0.45 * fillAmt);
+      slimePath.ellipse(cx, cy + b.ry * 0.04, rr * 1.02, rr * 0.86, 0, 0, TAU);
+      if (mixed < 1) {
+        // base puddle in first color, second color as separate blob that gets stirred in
+        const pal = slimePalette(r);
+        c.globalAlpha = 0.35 + 0.65 * mixed;
+        drawCustomSlimeBody(c, r, slimePath, cx, cy, rr, s.t, s.stirAngle * 0.4 + s.t * 0.2, 1);
+        c.globalAlpha = 1;
+        if (pal.length > 0 && mixed < 0.98) {
+          // unmixed dollops
+          const dollops = r.style === "rainbow" ? SLIME_RAINBOW : r.style === "two" ? [slimeHex(r.c2), shade(slimeHex(r.c1), 0.3)] : [shade(slimeHex(r.c1), 0.35)];
+          dollops.forEach((col, i) => {
+            const a = s.stirAngle * 0.6 + (i / dollops.length) * TAU;
+            const d = rr * 0.45 * (1 - mixed);
+            const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.8;
+            c.globalAlpha = (1 - mixed) * 0.9;
+            c.fillStyle = typeof col === "string" && col.startsWith("#") ? col : col;
+            c.beginPath(); c.ellipse(x, y, rr * 0.3, rr * 0.24, a, 0, TAU); c.fill();
+          });
+          c.globalAlpha = 1;
+        }
+      } else {
+        drawCustomSlimeBody(c, r, slimePath, cx, cy, rr, s.t, s.stirAngle * 0.4 + s.t * 0.2, 1);
+      }
+      c.restore();
+    } else {
+      c.fillStyle = "#b08ac0"; c.font = "800 " + Math.round(Math.min(W, H) * 0.05) + "px -apple-system, sans-serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("Tap 🫗 Pour!", cx, cy);
+    }
+
+    // pour animation: bottle + stream + splashes
+    if (s.pourAnim) {
+      const p = s.pourAnim.t / s.pourAnim.dur;
+      const bx = cx + b.rx * 0.55, by = cy - b.ry * 1.25 + Math.sin(p * Math.PI) * -6;
+      c.save();
+      c.translate(bx, by); c.rotate(-0.9 * Math.sin(Math.min(1, p * 1.4) * Math.PI));
+      c.fillStyle = shade(slimeHex(r.c1), 0.1);
+      roundRectPath(c, -16, -10, 32, 54, 9); c.fill();
+      c.fillStyle = "#ffffff"; roundRectPath(c, -8, -26, 16, 18, 4); c.fill();
+      c.restore();
+      if (p > 0.1 && p < 0.9) {
+        c.strokeStyle = slimeHex(r.style === "two" ? r.c2 : r.c1); c.lineWidth = 9; c.lineCap = "round";
+        c.beginPath(); c.moveTo(bx - 18, by + 30); c.quadraticCurveTo(cx + 20, cy - b.ry * 0.5, cx + 6, cy - 4); c.stroke();
+      }
+    }
+    // spoon while stirring
+    if (s.step === "mix" && s.poured > 0 && s.stir < 1) {
+      const a = s.spoon || -0.8;
+      const sx = cx + Math.cos(a) * b.R * 0.5, sy = cy + Math.sin(a) * b.R * 0.4;
+      c.save(); c.translate(sx, sy); c.rotate(a + Math.PI / 2);
+      c.fillStyle = "#f3d9b1"; roundRectPath(c, -4, -b.R * 0.9, 8, b.R * 0.8, 4); c.fill();
+      c.fillStyle = "#ffe9c9"; c.beginPath(); c.ellipse(0, 0, 13, 18, 0, 0, TAU); c.fill();
+      c.restore();
+    }
+    // glass shine on bowl
+    c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = 6; c.lineCap = "round";
+    c.beginPath(); c.ellipse(cx, cy, b.rx * 0.93, b.ry * 0.9, 0, Math.PI * 1.08, Math.PI * 1.42); c.stroke();
+
+    // title / progress text at top of stage
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.font = "900 " + Math.round(Math.min(W * 0.06, 26)) + "px -apple-system, BlinkMacSystemFont, sans-serif";
+    c.fillStyle = "#8a4f9a";
+    const titles = { base: "🧪 Pick a Slime Base", color: "🎨 Pick Colors & Swirl", mixins: "💖 Pick Mix-Ins", mix: "🥣 Pour & Stir!", save: "🏷️ Name Your Slime" };
+    c.fillText(titles[s.step] || "", W / 2, Math.max(22, H * 0.07));
+    if (s.step === "mix") {
+      const pct = Math.round(s.stir * 100);
+      const bw = Math.min(W * 0.7, 300), bh = 18, x0 = W / 2 - bw / 2, y0 = H - Math.max(30, H * 0.08);
+      c.fillStyle = "rgba(255,255,255,0.85)"; roundRectPath(c, x0, y0, bw, bh, bh / 2); c.fill();
+      const mg = c.createLinearGradient(x0, 0, x0 + bw, 0); mg.addColorStop(0, "#ff9fd0"); mg.addColorStop(1, "#a98cf0");
+      c.fillStyle = mg; if (pct > 0) { roundRectPath(c, x0, y0, Math.max(bh, bw * s.stir), bh, bh / 2); c.fill(); }
+      c.font = "800 14px -apple-system, sans-serif"; c.fillStyle = "#8a4f9a";
+      c.fillText(pct >= 100 ? "All mixed! 🎉 Tap Next" : "Mixed: " + pct + "%  ·  swirl your finger in the bowl", W / 2, y0 - 14);
+    }
+    if (s.step === "save") {
+      c.font = "800 " + Math.round(Math.min(W * 0.05, 20)) + "px -apple-system, sans-serif"; c.fillStyle = "#8a4f9a";
+      const nm = ($("slimeName") && $("slimeName").value.trim()) || suggestSlimeName(r);
+      c.fillText("“" + nm + "”", W / 2, H - Math.max(26, H * 0.07));
+    }
+    c.restore();
+  }
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  // ------------------------------------------------ playable custom slime drawing
+  function drawPlayCustomSlime(c) {
+    const R = slime.R, r = slime.custom;
+    c.save();
+    c.fillStyle = "rgba(120,70,140,0.13)";
+    c.beginPath(); c.ellipse(slime.cx, slime.cy + R * 1.02, R * 0.95, R * 0.15, 0, 0, TAU); c.fill();
+    const path = slime.outline();
+    drawCustomSlimeBody(c, r, path, slime.cx, slime.cy, R, slime.t, slime.swirl, 1);
+    c.save(); c.clip(path);
+    // gooey stretch blobs follow finger (tinted with the slime color)
+    const pal = slimePalette(r);
+    for (const b of slime.blobs) {
+      const k = 1 - b.life / b.max;
+      c.globalAlpha = 0.5 * k; c.fillStyle = shade(pal[0], 0.35);
+      c.beginPath(); c.arc(b.x, b.y, b.r * (0.5 + 0.5 * k), 0, TAU); c.fill();
+    }
+    c.globalAlpha = 1;
+    for (const tr of slime.trails) {
+      if (tr.pts.length < 2) continue;
+      const k = 1 - tr.life / tr.max;
+      c.lineCap = "round"; c.lineJoin = "round";
+      c.strokeStyle = "rgba(255,255,255," + ((r.base === "fluffy" ? 0.22 : 0.38) * k) + ")"; c.lineWidth = tr.w * k + 2;
+      c.beginPath(); c.moveTo(tr.pts[0].x, tr.pts[0].y);
+      for (let i = 1; i < tr.pts.length; i++) c.lineTo(tr.pts[i].x, tr.pts[i].y);
+      c.stroke();
+    }
+    // crunch foam pops
+    for (const p of slime.crunchPops) {
+      const k = 1 - p.life / p.max;
+      c.strokeStyle = "rgba(255,255,255," + (0.8 * k) + ")"; c.lineWidth = 2;
+      c.beginPath(); c.arc(p.x, p.y, p.r * (1 + (1 - k) * 0.8), 0, TAU); c.stroke();
+    }
+    c.restore();
+    // name tag
+    c.font = "800 " + Math.round(Math.min(W * 0.042, 17)) + "px -apple-system, BlinkMacSystemFont, sans-serif";
+    c.textAlign = "center"; c.textBaseline = "middle";
+    const label = "🧪 " + r.name;
+    const tw = c.measureText(label).width;
+    const ly = Math.min(H - 18, slime.cy + R * 1.25);
+    c.fillStyle = "rgba(255,255,255,0.82)"; roundRectPath(c, slime.cx - tw / 2 - 12, ly - 14, tw + 24, 28, 14); c.fill();
+    c.fillStyle = "#8a4f9a"; c.fillText(label, slime.cx, ly + 1);
+    c.restore();
+  }
+
+  // ------------------------------------------------ slime hooks (wrap original behavior; Galaxy stays unchanged)
+  const _sl = { down: slime.down, move: slime.move, up: slime.up, update: slime.update, draw: slime.draw, enter: slime.enter, ripple: slime.ripple };
+  slime.down = function (id, x, y) {
+    if (this.studio) { studioPtrs.down(id, x, y); return; }
+    _sl.down.call(this, id, x, y);
+    if (this.custom && this.custom.base === "foam") { Sound.crunch(0.55); this.crunchPops.push({ x, y, r: 10, life: 0, max: 0.45 }); }
+    if (this.custom && this.custom.base === "jelly") this.vwob += 2;
+  };
+  slime.move = function (id, x, y) {
+    if (this.studio) { studioPtrs.move(id, x, y); return; }
+    _sl.move.call(this, id, x, y);
+    if (this.custom && this.custom.base === "foam" && performance.now() - this.lastCrunch > 140) { Sound.crunch(0.35); this.lastCrunch = performance.now(); this.crunchPops.push({ x, y, r: rand(6, 12), life: 0, max: 0.4 }); }
+  };
+  slime.up = function (id) {
+    if (this.studio) { studioPtrs.up(id); return; }
+    _sl.up.call(this, id);
+    if (this.custom && this.custom.base === "fluffy") this.vwob -= 3; // pillowy bounce back
+  };
+  slime.update = function (dt) {
+    if (this.studio) {
+      const s = this.studio;
+      s.t += dt;
+      if (s.pourAnim) { s.pourAnim.t += dt; if (s.pourAnim.t >= s.pourAnim.dur) s.pourAnim = null; }
+      this.t += dt;
+      return;
+    }
+    _sl.update.call(this, dt);
+    for (let i = this.crunchPops.length - 1; i >= 0; i--) { const p = this.crunchPops[i]; p.life += dt; if (p.life > p.max) this.crunchPops.splice(i, 1); }
+  };
+  slime.draw = function (c) {
+    if (this.studio) { drawStudio(c); return; }
+    if (this.custom) { drawPlayCustomSlime(c); return; }
+    _sl.draw.call(this, c);
+  };
+  slime.enter = function () {
+    _sl.enter.call(this);
+    // restore last played custom slime if it still exists
+    const list = loadCustomSlimes();
+    if (this.custom && !list.some((x) => x.id === this.custom.id)) this.custom = null;
+    renderSlimeTools();
+  };
+  slime.leave = function () { this.studio = null; this.pointers.clear(); };
+
+  // ------------------------------------------------ bottom panel UI
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function slimeChip(label, opts) {
+    const b = el("button", "sl-chip" + (opts.active ? " active" : "") + (opts.cls ? " " + opts.cls : ""));
+    b.type = "button";
+    if (opts.swatch) {
+      const sw = el("span", "sl-swatch");
+      sw.style.background = opts.swatch;
+      b.appendChild(sw);
+    }
+    b.appendChild(el("span", "", label));
+    b.setAttribute("aria-pressed", opts.active ? "true" : "false");
+    if (opts.aria) b.setAttribute("aria-label", opts.aria);
+    b.addEventListener("click", () => { unlockSlimeAudio(); opts.onClick(); });
+    return b;
+  }
+  function swatchBg(r) {
+    const pal = slimePalette(r);
+    if (r.style === "rainbow") return "conic-gradient(" + SLIME_RAINBOW.join(",") + "," + SLIME_RAINBOW[0] + ")";
+    if (r.style === "two") return "linear-gradient(135deg," + pal[0] + " 0 50%," + pal[1] + " 50% 100%)";
+    return pal[0];
+  }
+  let pendingDelete = null;
+  function renderSlimeShelf(host) {
+    const shelf = el("div", "sl-shelf");
+    shelf.id = "slimeShelf";
+    shelf.setAttribute("role", "group"); shelf.setAttribute("aria-label", "Slime shelf");
+    const mix = el("button", "mini-pill sl-mix", "🧪 Mix New Slime!");
+    mix.type = "button"; mix.id = "mixSlimeBtn";
+    mix.addEventListener("click", () => { unlockSlimeAudio(); openSlimeStudio(null); });
+    shelf.appendChild(mix);
+    shelf.appendChild(slimeChip("🌌 Galaxy", { active: !slime.custom, onClick: () => slime.selectCustom(null), aria: "Galaxy Slime" }));
+    for (const rec of loadCustomSlimes()) {
+      const wrap = el("span", "sl-saved" + (slime.custom && slime.custom.id === rec.id ? " active" : ""));
+      const chip = slimeChip(rec.name, { active: slime.custom && slime.custom.id === rec.id, swatch: swatchBg(rec), onClick: () => { slime.selectCustom(rec); Sound.play("slime", { vol: 0.6 }); }, aria: "Play " + rec.name });
+      chip.dataset.slimeId = rec.id;
+      wrap.appendChild(chip);
+      const del = el("button", "sl-del", pendingDelete === rec.id ? "Delete?" : "✕");
+      del.type = "button"; del.setAttribute("aria-label", "Delete " + rec.name);
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (pendingDelete !== rec.id) { pendingDelete = rec.id; renderSlimeTools(); setTimeout(() => { if (pendingDelete === rec.id) { pendingDelete = null; renderSlimeTools(); } }, 2600); return; }
+        pendingDelete = null;
+        saveCustomSlimes(loadCustomSlimes().filter((x) => x.id !== rec.id));
+        if (slime.custom && slime.custom.id === rec.id) slime.custom = null;
+        renderSlimeTools();
+      });
+      wrap.appendChild(del);
+      shelf.appendChild(wrap);
+    }
+    host.appendChild(shelf);
+  }
+  function updateStirMeter() { /* meter is drawn on canvas */ }
+  function renderSlimeTools() {
+    const host = $("slimeTools"); if (!host) return;
+    if (mode !== "slime") { host.hidden = true; return; }
+    host.hidden = false;
+    $("modeLabel").hidden = true;
+    host.textContent = "";
+    const s = slime.studio;
+    if (!s) { renderSlimeShelf(host); return; }
+    const r = s.draft;
+    // step tabs + nav
+    const tabs = el("div", "studio-tabs sl-steps");
+    STUDIO_STEPS.forEach((st) => {
+      const t = slimeChip(st.label, { active: s.step === st.id, onClick: () => { s.step = st.id; if (st.id === "save" && !$("slimeName")) {} renderSlimeTools(); } });
+      t.dataset.step = st.id;
+      tabs.appendChild(t);
+    });
+    host.appendChild(tabs);
+    const opts = el("div", "studio-opts sl-opts");
+    opts.id = "slimeOpts";
+    if (s.step === "base") {
+      for (const b of SLIME_BASES) opts.appendChild(slimeChip(b.emoji + " " + b.label, { active: r.base === b.id, onClick: () => { r.base = b.id; Sound.play(b.id === "foam" ? "pop" : "slime", { vol: 0.6 }); if (b.id === "foam") Sound.crunch(0.5); renderSlimeTools(); } }));
+    } else if (s.step === "color") {
+      const styles = el("div", "sl-group");
+      styles.appendChild(slimeChip("1 Color", { active: r.style === "one", onClick: () => { r.style = "one"; renderSlimeTools(); } }));
+      styles.appendChild(slimeChip("2-Color Swirl", { active: r.style === "two", onClick: () => { r.style = "two"; renderSlimeTools(); } }));
+      styles.appendChild(slimeChip("🌈 Rainbow", { active: r.style === "rainbow", onClick: () => { r.style = "rainbow"; renderSlimeTools(); } }));
+      opts.appendChild(styles);
+      if (r.style !== "rainbow") {
+        const pick = (key) => {
+          const g = el("div", "sl-group");
+          if (r.style === "two") g.appendChild(el("span", "sl-lbl", key === "c1" ? "A" : "B"));
+          for (const col of SLIME_COLORS) {
+            const b = el("button", "sl-color" + (r[key] === col.id ? " active" : ""));
+            b.type = "button"; b.style.background = col.hex; b.setAttribute("aria-label", (key === "c2" ? "Swirl color B " : "Color ") + col.name);
+            b.dataset.color = col.id; b.dataset.key = key;
+            b.addEventListener("click", () => { unlockSlimeAudio(); r[key] = col.id; Sound.play("mochi", { vol: 0.4, rate: 1.2 }); renderSlimeTools(); });
+            g.appendChild(b);
+          }
+          opts.appendChild(g);
+        };
+        pick("c1");
+        if (r.style === "two") pick("c2");
+      }
+    } else if (s.step === "mixins") {
+      for (const m of SLIME_MIXINS) {
+        const on = r.mixins.includes(m.id);
+        opts.appendChild(slimeChip(m.emoji + " " + m.label + (on ? " ✓" : ""), { active: on, onClick: () => { r.mixins = on ? r.mixins.filter((x) => x !== m.id) : r.mixins.concat([m.id]); Sound.play("pop", { vol: 0.35, rate: 1.3 }); renderSlimeTools(); } }));
+      }
+    } else if (s.step === "mix") {
+      const pour = el("button", "mini-pill sl-pour", s.poured >= 1 ? "🫗 Poured ✓" : "🫗 Pour");
+      pour.type = "button"; pour.id = "slimePourBtn";
+      pour.addEventListener("click", () => { studioPour(); renderSlimeTools(); });
+      const stir = el("button", "mini-pill sl-stir", "🥄 Stir!");
+      stir.type = "button"; stir.id = "slimeStirBtn";
+      stir.addEventListener("click", () => { unlockSlimeAudio(); studioStirBy(0.2); Sound.play("slime", { vol: 0.6 }); if (s.draft.base === "foam") Sound.crunch(0.4); renderSlimeTools(); });
+      const meter = el("span", "counter sl-meter", "Mixed: " + Math.round(s.stir * 100) + "%");
+      meter.id = "slimeMeter";
+      opts.appendChild(pour); opts.appendChild(stir); opts.appendChild(meter);
+    } else if (s.step === "save") {
+      const inp = el("input", "sl-name");
+      inp.id = "slimeName"; inp.type = "text"; inp.maxLength = 24; inp.autocomplete = "off";
+      inp.placeholder = suggestSlimeName(r);
+      inp.value = s.name || "";
+      inp.setAttribute("aria-label", "Name your slime");
+      inp.addEventListener("input", () => { s.name = inp.value; });
+      const save = el("button", "mini-pill sl-save", "💾 Save & Play!");
+      save.type = "button"; save.id = "slimeSaveBtn";
+      save.addEventListener("click", () => {
+        unlockSlimeAudio();
+        const name = (inp.value || "").trim().slice(0, 24) || suggestSlimeName(r);
+        const list = loadCustomSlimes();
+        const id = s.editId || ("sl" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36));
+        const rec = normalizeSlime({ ...r, id, name });
+        const i = list.findIndex((x) => x.id === id);
+        if (i >= 0) list[i] = rec; else list.push(rec);
+        saveCustomSlimes(list);
+        slime.selectCustom(rec);
+        Sound.play("slime", { vol: 0.8 });
+        if (Sound.ac && Sound.enabled) Sound.chime(Sound.ac.currentTime + 0.05);
+        const h = $("hint"); h.textContent = "Poke, stretch & swirl " + rec.name + "!"; h.classList.remove("hide");
+        clearTimeout(setMode.t); setMode.t = setTimeout(() => h.classList.add("hide"), 2600);
+      });
+      opts.appendChild(inp); opts.appendChild(save);
+    }
+    host.appendChild(opts);
+    // footer nav
+    const nav = el("div", "sl-nav");
+    const idx = STUDIO_STEPS.findIndex((x) => x.id === s.step);
+    const cancel = el("button", "mini-pill sl-cancel", "✕ Cancel");
+    cancel.type = "button"; cancel.id = "slimeCancelBtn";
+    cancel.addEventListener("click", () => closeSlimeStudio());
+    nav.appendChild(cancel);
+    if (idx > 0) {
+      const back = el("button", "mini-pill", "‹ Back"); back.type = "button"; back.id = "slimeBackBtn";
+      back.addEventListener("click", () => { s.step = STUDIO_STEPS[idx - 1].id; renderSlimeTools(); });
+      nav.appendChild(back);
+    }
+    if (idx < STUDIO_STEPS.length - 1) {
+      const next = el("button", "mini-pill accent", "Next ›"); next.type = "button"; next.id = "slimeNextBtn";
+      next.addEventListener("click", () => {
+        s.step = STUDIO_STEPS[idx + 1].id;
+        if (s.step === "mix" && s.poured === 0) { /* wait for pour */ }
+        renderSlimeTools();
+      });
+      nav.appendChild(next);
+    }
+    host.appendChild(nav);
+  }
 
   // ---------------------------------------------------------------- SLOW-RISE PLUSH KITTY
   const GW = 44, GH = 40;
@@ -2699,6 +3418,7 @@
     $("avatarTools").hidden = m !== "avatar";
     $("makerTools").hidden = m !== "maker";
     $("dumplingTools").hidden = m !== "dumplings";
+    $("slimeTools").hidden = m !== "slime";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -2706,7 +3426,7 @@
       dumplings: "🥟 Steamed Squishy Dumplings",
       noodles: "🍜 Bouncy Ramen Noodles",
     };
-    ml.hidden = !labelMap[m] || m === "dumplings";
+    ml.hidden = !labelMap[m] || m === "dumplings" || m === "slime";
     ml.textContent = labelMap[m] || "";
 
     particles.length = 0;
@@ -2773,7 +3493,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-19-saiges-world-5";
+  const APP_BUILD_VERSION = "2026-12-19-saiges-world-6";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -2970,7 +3690,7 @@
     checkUpdate: checkForUpdate,
     setMode,
     sound: Sound,
-    popit, mochi, slime, plush: plush3dMode, dumplings, noodles, tower, maker,
+    popit, mochi, slime, slimeStudio: { open: openSlimeStudio, load: loadCustomSlimes }, plush: plush3dMode, dumplings, noodles, tower, maker,
     ideasBase: IDEAS_BASE
   };
 })();
