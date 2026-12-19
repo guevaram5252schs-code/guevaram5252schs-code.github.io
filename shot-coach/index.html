@@ -36,7 +36,12 @@
           <span id="statusPill" class="pill pill-status">READY</span>
         </div>
         <div class="top-actions">
-          <button id="zoomBtn" class="icon-btn zoom-btn" type="button" title="Digital Zoom 1× / 1.5× / 2×" aria-label="Digital zoom">1×</button>
+          <div class="zoom-group" role="group" aria-label="Zoom 0.5× to 4×">
+            <button id="zoomOutBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom out">−</button>
+            <button id="zoomPill" class="icon-btn zoom-pill" type="button" title="Tap to reset zoom" aria-label="Current zoom, tap to reset">1.0×</button>
+            <button id="zoomInBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom in">+</button>
+          </div>
+          <button id="fitBtn" class="icon-btn fit-btn" type="button" title="Fit = full frame (see basket) · Fill = crop to screen" aria-pressed="true">Fit</button>
           <button id="updateBtn" class="icon-btn update-btn hidden" type="button" title="New update available — tap to reload" aria-label="Update available, tap to reload">⬇</button>
           <button id="soundBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
           <button id="logBtn" class="icon-btn log-btn" type="button" title="Shot Log" aria-label="Open Shot Log">
@@ -136,7 +141,7 @@
           <button id="flipBtn" class="ctrl-btn" type="button" title="Switch Front / Back Camera">🔄 Flip</button>
           <button id="modeBtn" class="ctrl-btn" type="button" title="Toggle Jump Shot / Set Free Throw">🏀 Jump</button>
           <button id="handBtn" class="ctrl-btn" type="button" title="Toggle Right / Left Hand">✋ R</button>
-          <button id="zoomCtrlBtn" class="ctrl-btn" type="button" title="Digital Zoom 1× / 1.5× / 2×">🔍 1×</button>
+          <button id="fitCtrlBtn" class="ctrl-btn" type="button" title="Fit = full frame · Fill = crop to screen">▭ Fit</button>
         </div>
       </section>
 
