@@ -7,10 +7,10 @@
 <meta name="theme-color" content="#ffd6ec">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Squishy ASMR">
+<meta name="apple-mobile-web-app-title" content="Saige's World">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="Saige's Squishy ASMR Touch Game: mochi, pop-it, galaxy slime and a slow-rise kitty plush.">
-<title>Squishy ASMR ✨</title>
+<meta name="description" content="Saige's World: squishy ASMR toys, dumplings, noodles, squishy tower, 3D dress-up, and make-your-own squishy!">
+<title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
@@ -18,22 +18,30 @@
 <body>
 <div id="app">
   <header class="topbar">
-    <h1 class="title"><span aria-hidden="true">🫧</span> Squishy ASMR</h1>
+    <h1 class="title"><span aria-hidden="true">🫧</span> Saige's World</h1>
     <div class="topbtns">
+      <button id="updateBtn" class="pill update" type="button" hidden aria-label="New update available — tap to reload"><span class="upd-arrow" aria-hidden="true">⬇</span><span class="upd-lbl">Update</span></button>
       <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 Sound On</button>
       <button id="ideasBtn" class="pill ideas" type="button" aria-haspopup="dialog">💡 Ideas</button>
     </div>
   </header>
 
-  <nav class="toys" aria-label="Choose a squishy toy">
+  <nav class="toys" aria-label="Choose a toy or studio">
     <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi</span></button>
     <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Pop-It</span></button>
     <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime</span></button>
     <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>Kitty</span></button>
+    <button class="toy" type="button" data-mode="dumplings" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🥟</span><span>Dumplings</span></button>
+    <button class="toy" type="button" data-mode="noodles" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍜</span><span>Noodles</span></button>
+    <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Tower</span></button>
+    <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>3D Me</span></button>
+    <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make</span></button>
   </nav>
 
   <main class="stage">
     <canvas id="game" aria-label="Squishy toy play area"></canvas>
+    <div id="plush3dHost" class="webgl-host" hidden aria-label="3D slow-rise kitty plush"></div>
+    <div id="avatar3dHost" class="webgl-host" hidden aria-label="3D character dress-up stage"></div>
     <div id="hint" class="hint" aria-hidden="true">Poke, squish &amp; stretch me!</div>
   </main>
 
@@ -45,10 +53,35 @@
       <button class="swatch" type="button" data-color="strawberry" aria-label="Strawberry" aria-pressed="false"></button>
       <button class="swatch" type="button" data-color="sky" aria-label="Sky" aria-pressed="false"></button>
     </div>
+
     <div id="popitTools" class="poptools" hidden>
       <div class="counter" id="popCount" aria-live="polite">Popped: 0 / 36</div>
       <button id="flipBtn" class="pill flip" type="button">🔄 Flip &amp; Reset</button>
     </div>
+
+    <div id="towerTools" class="towertools" hidden>
+      <div class="towerrow">
+        <button class="mini-pill" type="button" data-stack="mochi">+ 🍡 Mochi</button>
+        <button class="mini-pill" type="button" data-stack="kitty">+ 🐱 Kitty</button>
+        <button class="mini-pill" type="button" data-stack="dumpling">+ 🥟 Dumpling</button>
+        <button class="mini-pill" type="button" data-stack="noodles">+ 🍜 Noodles</button>
+        <button class="mini-pill" type="button" data-stack="pal">+ 🌟 Mini Pal</button>
+        <button id="towerCustomBtn" class="mini-pill accent" type="button" hidden>+ 🎨 My Squishy</button>
+        <button id="towerWobbleBtn" class="mini-pill wobble" type="button">〰️ Wobble!</button>
+        <button id="towerResetBtn" class="mini-pill reset" type="button">🔄 Reset</button>
+      </div>
+    </div>
+
+    <div id="avatarTools" class="studio-panel" hidden>
+      <div class="studio-tabs" id="avatarTabs" role="tablist" aria-label="Dress-up categories"></div>
+      <div class="studio-opts" id="avatarOpts"></div>
+    </div>
+
+    <div id="makerTools" class="studio-panel" hidden>
+      <div class="studio-tabs" id="makerTabs" role="tablist" aria-label="Squishy maker categories"></div>
+      <div class="studio-opts" id="makerOpts"></div>
+    </div>
+
     <div id="modeLabel" class="modelabel" hidden></div>
   </footer>
 </div>
@@ -59,7 +92,7 @@
     <h2 id="ideasTitle">💡 Ideas &amp; Suggestions</h2>
     <button id="ideasClose" class="close" type="button" aria-label="Close ideas">✕</button>
   </div>
-  <p class="ideashint">What squishy toy should we add next? ✨</p>
+  <p class="ideashint">What should we add to Saige's World next? ✨</p>
   <label class="sr" for="ideaText">Your idea</label>
   <textarea id="ideaText" maxlength="280" rows="3" placeholder="unicorn squishy, rainbow slime..." autocomplete="off" autocapitalize="sentences" spellcheck="true"></textarea>
   <div class="idearow">
@@ -73,5 +106,7 @@
 </section>
 
 <script src="app.js"></script>
+<script type="module" src="plush3d.js"></script>
+<script type="module" src="avatar3d.js"></script>
 </body>
 </html>
