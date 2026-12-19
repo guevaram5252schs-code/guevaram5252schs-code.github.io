@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://mantledb.sh; manifest-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ffd6ec">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Squishy ASMR">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Saige's Squishy ASMR Touch Game: mochi, pop-it, galaxy slime and a slow-rise kitty plush.">
+<title>Squishy ASMR ✨</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <h1 class="title"><span aria-hidden="true">🫧</span> Squishy ASMR</h1>
+    <div class="topbtns">
+      <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 Sound On</button>
+      <button id="ideasBtn" class="pill ideas" type="button" aria-haspopup="dialog">💡 Ideas</button>
+    </div>
+  </header>
+
+  <nav class="toys" aria-label="Choose a squishy toy">
+    <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi</span></button>
+    <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Pop-It</span></button>
+    <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime</span></button>
+    <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>Kitty</span></button>
+  </nav>
+
+  <main class="stage">
+    <canvas id="game" aria-label="Squishy toy play area"></canvas>
+    <div id="hint" class="hint" aria-hidden="true">Poke, squish &amp; stretch me!</div>
+  </main>
+
+  <footer class="bottombar">
+    <div id="colorPicker" class="colors" role="group" aria-label="Mochi color">
+      <button class="swatch active" type="button" data-color="peach" aria-label="Peach" aria-pressed="true"></button>
+      <button class="swatch" type="button" data-color="mint" aria-label="Mint" aria-pressed="false"></button>
+      <button class="swatch" type="button" data-color="lavender" aria-label="Lavender" aria-pressed="false"></button>
+      <button class="swatch" type="button" data-color="strawberry" aria-label="Strawberry" aria-pressed="false"></button>
+      <button class="swatch" type="button" data-color="sky" aria-label="Sky" aria-pressed="false"></button>
+    </div>
+    <div id="popitTools" class="poptools" hidden>
+      <div class="counter" id="popCount" aria-live="polite">Pops: 0</div>
+      <button id="flipBtn" class="pill flip" type="button">🔄 Flip &amp; Reset</button>
+    </div>
+    <div id="modeLabel" class="modelabel" hidden></div>
+  </footer>
+</div>
+
+<div id="ideasBackdrop" class="backdrop" hidden></div>
+<section id="ideasDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="ideasTitle" hidden>
+  <div class="drawerhead">
+    <h2 id="ideasTitle">💡 Ideas &amp; Suggestions</h2>
+    <button id="ideasClose" class="close" type="button" aria-label="Close ideas">✕</button>
+  </div>
+  <p class="ideashint">What squishy toy should we add next? ✨</p>
+  <label class="sr" for="ideaText">Your idea</label>
+  <textarea id="ideaText" maxlength="280" rows="3" placeholder="unicorn squishy, rainbow slime..." autocomplete="off" autocapitalize="sentences" spellcheck="true"></textarea>
+  <div class="idearow">
+    <span id="ideaCount" class="ideacount">0/280</span>
+    <button id="ideaSend" class="pill send" type="button">Send Idea ✨</button>
+  </div>
+  <p id="ideaStatus" class="ideastatus" role="status" aria-live="polite"></p>
+  <h3 class="senttitle">My ideas</h3>
+  <ul id="ideaList" class="idealist"></ul>
+  <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
