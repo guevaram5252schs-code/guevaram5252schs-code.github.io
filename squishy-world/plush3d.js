@@ -458,6 +458,14 @@ if (host) {
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     },
     resize,
+    // Snapshot helper for the Share button: re-render in this same task so the WebGL
+    // drawing buffer (preserveDrawingBuffer=false) is fresh when it is copied into the PNG.
+    snapshotCanvas() {
+      if (!renderer || !scene || !view) return null;
+      applyDeformation();
+      renderer.render(scene, view);
+      return renderer.domElement;
+    },
     // Read-only / test helper for automated verification
     get dentCount() { return dents.length; },
     get maxDepth() { return dents.reduce((m, d) => Math.max(m, d.depth), 0); },
