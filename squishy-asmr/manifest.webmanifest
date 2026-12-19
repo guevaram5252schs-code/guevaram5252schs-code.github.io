@@ -1,7 +1,7 @@
 {
-  "name": "Squishy ASMR",
-  "short_name": "Squishy",
-  "description": "Saige's squishy ASMR touch game: mochi, pop-it, galaxy slime and a slow-rise kitty.",
+  "name": "Saige's World",
+  "short_name": "Saige's World",
+  "description": "Saige's World: squishy ASMR toys, dumplings, noodles, squishy tower, 3D dress-up, and make-your-own squishy!",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
