@@ -387,8 +387,18 @@ if (host) {
     const w = Math.max(100, host.clientWidth || 360);
     const h = Math.max(100, host.clientHeight || 420);
     view.aspect = w / h;
-    // Pull back slightly on narrow portrait phones so the full plush kitty fits comfortably
-    view.position.z = view.aspect < 1 ? Math.min(6.2, 3.25 / Math.max(0.52, view.aspect)) : 3.45;
+    // Regular kitty size (Sir 12/18: "make back to reg size"): frame the whole kitty + ears + pad
+    // with generous margin, matching the original 2D Slow-Rise Kitty proportions on phone & iPad.
+    // Fit by BOTH width and height so portrait phones and iPad mini get the same comfortable framing.
+    const FIT_HALF_W = 1.60;  // world half-width to keep visible (kitty incl. ears ~1.45 + margin)
+    const FIT_HALF_H = 1.50;  // world half-height to keep visible (ear tips to pad + margin)
+    const tanV = Math.tan(THREE.MathUtils.degToRad(view.fov / 2));
+    const distForH = FIT_HALF_H / tanV;
+    const distForW = FIT_HALF_W / (tanV * Math.max(0.3, view.aspect));
+    const dist = Math.max(distForH, distForW);
+    const dir = new THREE.Vector3(0.32, 0.60, 3.55).normalize();
+    view.position.copy(dir.multiplyScalar(dist));
+    view.lookAt(0, -0.04, 0);
     view.updateProjectionMatrix();
     renderer.setSize(w, h, false);
   }
