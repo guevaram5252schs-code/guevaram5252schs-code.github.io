@@ -3,12 +3,12 @@
    Zero video/photo recording, zero canvas export, zero uploads, zero ads, zero TTS.
    Saved data is numbers-only in localStorage (shotCoach.session.v1). */
 
-const APP_VERSION = "2026-12-19-shot-coach-2";
+const APP_VERSION = "2026-12-19-shot-coach-2.1";
 const STORAGE_KEY = "shotCoach.session.v1";
 const PREFS_KEY = "shotCoach.prefs.v1";
 const RELOAD_GUARD_KEY = "shotCoach.reloadedTo";
 const VENDOR_BASE = new URL("../vendor/mediapipe-1.2.3/", location.href).href;
-const ZOOMS = [1, 1.5, 2];
+const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -215,6 +215,11 @@ const GRADE_CODES = {
 const state = {
   mode: "jump", hand: "R", facing: "user", zoom: 1,
   lenses: [], lensIdx: 0, lensFront: true, lensLabel: "Front",
+  fit: "fit",            // "fit" = object-fit contain (default, full frame) | "fill" = cover
+  hwZoom: null,          // hardware zoom capabilities {min,max,step} or null
+  hwApplied: 1,          // hardware zoom currently applied
+  digitalScale: 1,       // client-side scale on top of hardware zoom
+  track: null,
   camActive: false, stream: null, landmarker: null, loadingModel: false, lastVideoTime: -1,
   smoothLms: null, lastPoseAt: 0, lastLiveBox: null,
   phase: "READY", phaseStartMs: 0,
@@ -247,6 +252,7 @@ function loadSession() {
       if (p.hand === "R" || p.hand === "L") state.hand = p.hand;
       if (typeof p.sound === "boolean") Sound.enabled = p.sound;
       if (ZOOMS.includes(p.zoom)) state.zoom = p.zoom;
+      if (p.fit === "fit" || p.fit === "fill") state.fit = p.fit;
     }
   } catch {}
 }
@@ -258,7 +264,7 @@ function saveSession() {
 }
 
 function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom })); } catch {}
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom, fit: state.fit })); } catch {}
 }
 
 // ------------------------------------------------------------ Safe stage (dynamic HUD bounds)
@@ -500,7 +506,87 @@ function renderLogDrawer() {
   }).join("");
 }
 
-function zoomLabel() { return (state.zoom === 1 ? "1" : state.zoom === 1.5 ? "1.5" : "2") + "×"; }
+function zoomLabel() { const z = Math.round(state.zoom * 100) / 100; return (Number.isInteger(z) ? z.toFixed(1) : String(z)) + "×"; }
+
+function lensIsUltra(l) { return !!l && !l.front && /Ultra/.test(l.name); }
+function findLensIdx(pred) { return state.lenses.findIndex(pred); }
+
+function readHwZoomCaps(track) {
+  try {
+    const caps = track && track.getCapabilities ? track.getCapabilities() : null;
+    if (caps && caps.zoom && Number.isFinite(caps.zoom.min) && Number.isFinite(caps.zoom.max) && caps.zoom.max > caps.zoom.min) {
+      return { min: caps.zoom.min, max: caps.zoom.max, step: caps.zoom.step || 0.1 };
+    }
+  } catch {}
+  return null;
+}
+
+async function applyHwZoom(z) {
+  const t = state.track;
+  if (!t || !state.hwZoom) return false;
+  try {
+    await t.applyConstraints({ advanced: [{ zoom: z }] });
+    state.hwApplied = z;
+    return true;
+  } catch { return false; }
+}
+
+// Hybrid hardware + digital zoom. Target is the displayed zoom label (0.5..4).
+async function applyZoomEngine() {
+  const target = state.zoom;
+  if (!state.camActive || !state.track) {
+    state.hwApplied = 1;
+    state.digitalScale = target; // demo mode: visual stage zoom
+    applyZoom();
+    return;
+  }
+  const ultra = lensIsUltra(currentLens());
+  // Optical base: a dedicated ultra-wide lens is ~0.5x of the main lens.
+  const base = ultra ? 0.5 : 1;
+  let hw = 1;
+  if (state.hwZoom) {
+    const want = target / base;
+    hw = clamp(want, state.hwZoom.min, state.hwZoom.max);
+    await applyHwZoom(hw);
+    hw = state.hwApplied;
+  } else {
+    state.hwApplied = 1;
+  }
+  state.digitalScale = clamp(target / (base * hw), 0.25, 8);
+  applyZoom();
+}
+
+async function setZoom(target) {
+  state.zoom = target;
+  // Lens hand-offs on the rear cameras.
+  if (state.camActive && !isFrontLens()) {
+    const cur = currentLens();
+    const uw = findLensIdx(lensIsUltra);
+    const main = findLensIdx((l) => !l.front && /Main/.test(l.name));
+    if (target <= 0.5 && uw >= 0 && !lensIsUltra(cur)) {
+      state.lensIdx = uw;
+      savePrefs();
+      await startCamera({ keepZoom: true });
+      return;
+    }
+    if (target >= 1 && lensIsUltra(cur) && main >= 0 && !state.hwZoom) {
+      state.lensIdx = main;
+      savePrefs();
+      await startCamera({ keepZoom: true });
+      return;
+    }
+  }
+  savePrefs();
+  await applyZoomEngine();
+  syncControlLabels();
+}
+
+function stepZoom(dir) {
+  let i = ZOOMS.indexOf(state.zoom);
+  if (i < 0) i = ZOOMS.indexOf(1);
+  i = clamp(i + dir, 0, ZOOMS.length - 1);
+  return setZoom(ZOOMS[i]);
+}
 
 // Mirror ONLY front-facing lenses; never mirror rear lenses.
 function isFrontLens() {
@@ -518,7 +604,7 @@ function classifyLens(label, idx, total) {
     if (/outer|cover/.test(l)) return { front: true, name: "Outer Front" };
     return { front: true, name: "Front" };
   }
-  if (/ultra/.test(l)) return { front: false, name: "Rear Ultra-Wide 0.5×" };
+  if (/ultra|0[.,]5/.test(l)) return { front: false, name: "Rear Ultra-Wide 0.5×" };
   if (/tele/.test(l)) return { front: false, name: "Rear Telephoto" };
   if (/back|rear|environment|wide/.test(l)) return { front: false, name: "Rear Main 1×" };
   return { front: false, name: "Camera " + (idx + 1) };
@@ -573,7 +659,10 @@ function applyLens() {
 function applyZoom() {
   const v = $("video");
   const mirror = isFrontLens();
-  v.style.transform = (mirror ? "scaleX(-1) " : "") + "scale(" + state.zoom + ")";
+  const sc = state.camActive ? state.digitalScale : 1;
+  v.style.transform = (mirror ? "scaleX(-1) " : "") + "scale(" + sc + ")";
+  v.classList.toggle("fit-fill", state.fit === "fill");
+  v.classList.toggle("fit-fit", state.fit !== "fill");
 }
 
 function syncControlLabels() {
@@ -591,10 +680,16 @@ function syncControlLabels() {
     fl.title = "Switch lens: " + state.lensLabel;
   }
   $("camBtn").classList.toggle("ctrl-active", state.camActive);
-  $("zoomBtn").textContent = zoomLabel();
-  $("zoomCtrlBtn").textContent = "🔍 " + zoomLabel();
-  $("zoomBtn").classList.toggle("zoom-on", state.zoom !== 1);
-  $("zoomCtrlBtn").classList.toggle("zoom-on", state.zoom !== 1);
+  $("zoomPill").textContent = zoomLabel();
+  $("zoomPill").classList.toggle("zoom-on", state.zoom !== 1);
+  $("zoomOutBtn").disabled = state.zoom <= ZOOMS[0];
+  $("zoomInBtn").disabled = state.zoom >= ZOOMS[ZOOMS.length - 1];
+  const fill = state.fit === "fill";
+  $("fitBtn").textContent = fill ? "Fill" : "Fit";
+  $("fitBtn").setAttribute("aria-pressed", String(!fill));
+  $("fitBtn").classList.toggle("fit-fill-on", fill);
+  $("fitCtrlBtn").textContent = fill ? "▣ Fill" : "▭ Fit";
+  $("fitCtrlBtn").classList.toggle("fit-fill-on", fill);
   applyZoom();
 }
 
@@ -885,6 +980,21 @@ function buildDemoPoseLocal(t) {
 }
 
 let demoFit = null;
+// Demo preview zooms out fully to 0.5x; zoom-in is capped at 2x visually so the shooter stays on stage.
+function demoVisualScale() { return Math.min(state.digitalScale, 2); }
+
+function demoBounds() {
+  if (!demoFit) return null;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i <= 40; i++) {
+    for (const p of buildDemoPoseLocal(i / 40)) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+  }
+  minY -= 0.07;
+  return { top: demoFit.oy + minY * demoFit.scale, bottom: demoFit.oy + maxY * demoFit.scale, left: demoFit.ox + minX * demoFit.scale, right: demoFit.ox + maxX * demoFit.scale };
+}
 function computeDemoFit() {
   const safe = safeStage();
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -980,14 +1090,26 @@ function resizeCanvas() {
   demoFit = null;
 }
 
-// Map normalized landmark coords to canvas pixels, matching object-fit: cover + digital zoom + mirror.
+// Pure mapping: normalized landmark -> canvas px, matching the rendered <video> content rect
+// for object-fit contain (letterbox/pillarbox) or cover (crop), front mirror, and CSS digital scale.
+function mapVideoPoint(nx, ny, o) {
+  const s = (o.fit === "fill" ? Math.max(o.cw / o.vw, o.ch / o.vh) : Math.min(o.cw / o.vw, o.ch / o.vh));
+  const dw = o.vw * s, dh = o.vh * s;
+  const ox = (o.cw - dw) / 2, oy = (o.ch - dh) / 2;
+  let px = ox + (o.mirrored ? 1 - nx : nx) * dw;
+  let py = oy + ny * dh;
+  const k = o.cssScale || 1;
+  px = o.cw / 2 + (px - o.cw / 2) * k;
+  py = o.ch / 2 + (py - o.ch / 2) * k;
+  return { x: px, y: py };
+}
+
+// Map normalized landmark coords to canvas pixels, matching object-fit (contain/cover) + digital zoom + mirror.
 function videoMapper(mirrored) {
   const v = $("video");
   const vw = v.videoWidth || 1280, vh = v.videoHeight || 720;
-  const s = Math.max(canvasW / vw, canvasH / vh) * state.zoom;
-  const dw = vw * s, dh = vh * s;
-  const ox = (canvasW - dw) / 2, oy = (canvasH - dh) / 2;
-  return (p) => ({ x: ox + (mirrored ? 1 - p.x : p.x) * dw, y: oy + p.y * dh, v: p.visibility ?? 1 });
+  const o = { vw, vh, cw: canvasW, ch: canvasH, fit: state.fit, mirrored, cssScale: state.digitalScale };
+  return (p) => { const m = mapVideoPoint(p.x, p.y, o); return { x: m.x, y: m.y, v: p.visibility ?? 1 }; };
 }
 const normMapper = (p) => ({ x: p.x * canvasW, y: p.y * canvasH, v: p.visibility ?? 1 });
 
@@ -1205,7 +1327,8 @@ function showToast(msg) {
   el.classList.remove("hidden");
 }
 
-async function startCamera() {
+async function startCamera(opts) {
+  opts = opts || {};
   Sound.init();
   $("startOverlay")?.classList.add("hidden");
   stopCamera();
@@ -1215,14 +1338,19 @@ async function startCamera() {
   }
   try {
     await refreshLenses();
+    // Rear start: auto-prefer the Ultra-Wide lens (Max Wide) when exposed.
+    if (!opts.keepZoom && !isFrontLens()) {
+      const uw = findLensIdx(lensIsUltra);
+      if (uw >= 0) state.lensIdx = uw;
+    }
     applyLens();
     const lens = currentLens();
     showToast("Starting live camera (on-device only)...");
-    const stream = await navigator.mediaDevices.getUserMedia({
+    let stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: Object.assign(
         lens.deviceId ? { deviceId: { exact: lens.deviceId } } : { facingMode: { ideal: lens.facing } },
-        { width: { ideal: 1280 }, height: { ideal: 720 } }
+        { width: { ideal: 1920 }, height: { ideal: 1080 } }
       ),
     });
     state.stream = stream;
@@ -1242,10 +1370,37 @@ async function startCamera() {
       }
     } catch {}
     applyLens();
-    syncControlLabels();
-    applyZoom();
-    await videoEl.play();
+    // Labels may only appear after permission: if a rear main lens opened and an Ultra-Wide exists, switch to it (Max Wide).
+    if (!opts.keepZoom && !isFrontLens() && !lensIsUltra(currentLens())) {
+      const uw = findLensIdx(lensIsUltra);
+      if (uw >= 0) {
+        state.lensIdx = uw;
+        applyLens();
+        stream.getTracks().forEach((t) => t.stop());
+        const ul = currentLens();
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { deviceId: { exact: ul.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        state.stream = stream;
+        videoEl.srcObject = stream;
+      }
+    }
+    state.track = stream.getVideoTracks()[0] || null;
+    state.hwZoom = readHwZoomCaps(state.track);
+    state.hwApplied = 1;
     state.camActive = true;
+    // Rear start: open at Max Wide.
+    if (!opts.keepZoom && !isFrontLens()) {
+      if (lensIsUltra(currentLens()) || (state.hwZoom && state.hwZoom.min < 1) || !currentLens().deviceId) state.zoom = 0.5;
+      else state.zoom = 1;
+    }
+    if (!isFrontLens() && state.hwZoom && !opts.keepZoom && state.zoom <= 0.5) {
+      await applyHwZoom(state.hwZoom.min);
+    }
+    await applyZoomEngine();
+    syncControlLabels();
+    await videoEl.play();
     state.lastVideoTime = -1;
     state.base = null;
     resetShotTracking();
@@ -1278,6 +1433,9 @@ function stopCamera() {
   videoEl.srcObject = null;
   videoEl.classList.remove("active");
   state.camActive = false;
+  state.track = null;
+  state.hwZoom = null;
+  state.digitalScale = state.zoom;
   state.smoothLms = null;
   syncControlLabels();
   showToast("");
@@ -1295,9 +1453,9 @@ function frameLoop(nowMs) {
     lms = stepDemo(nowMs);
     state.demoLms = lms;
     facingDir = -1;
-  } else if (!state.camActive && state.demoLms && !$("startOverlay")?.classList.contains("hidden") === false) {
-    // keep last demo pose visible briefly? no — clear
-    state.demoLms = null;
+  } else if (!state.camActive && state.demoLms) {
+    // keep the last demo pose on stage so zoom controls visibly scale the demo figure
+    lms = demoToScreen(buildDemoPoseLocal(1));
   }
 
   if (!state.demoActive && state.camActive && state.landmarker && videoEl.readyState >= 2) {
@@ -1322,16 +1480,34 @@ function frameLoop(nowMs) {
   }
 
   let box = null;
+  const demoZoom = !state.camActive && state.digitalScale !== 1;
+  if (demoZoom) {
+    const safe = safeStage();
+    let cx = canvasW / 2, cy = (safe.top + safe.bottom) / 2;
+    if (demoFit) {
+      // Anchor demo zoom on the shooter so close-ups stay on the figure.
+      const b = demoBounds();
+      if (b) { cx = (b.left + b.right) / 2; cy = (b.top + b.bottom) / 2; }
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, safe.top - 6, canvasW, safe.bottom - safe.top + 12);
+    ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.scale(demoVisualScale(), demoVisualScale());
+    ctx.translate(-cx, -cy);
+    drawCourtBackdrop();
+  }
   if (lms) box = drawSkeleton(lms, map);
+  if (demoZoom) ctx.restore();
   draw2KShotMeter(nowMs, box, facingDir);
   drawSplashEffects();
   requestAnimationFrame(frameLoop);
 }
 
 // ------------------------------------------------------------ Events
-function cycleZoom() {
-  const i = ZOOMS.indexOf(state.zoom);
-  state.zoom = ZOOMS[(i + 1) % ZOOMS.length];
+function toggleFit() {
+  state.fit = state.fit === "fill" ? "fit" : "fill";
   savePrefs();
   syncControlLabels();
 }
@@ -1353,8 +1529,11 @@ function wireEvents() {
   $("modeBtn")?.addEventListener("click", () => { state.mode = state.mode === "jump" ? "set" : "jump"; demoFit = null; savePrefs(); syncControlLabels(); });
   $("handBtn")?.addEventListener("click", () => { state.hand = state.hand === "R" ? "L" : "R"; savePrefs(); syncControlLabels(); });
   $("soundBtn")?.addEventListener("click", () => { Sound.enabled = !Sound.enabled; if (Sound.enabled) Sound.init(); savePrefs(); syncControlLabels(); });
-  $("zoomBtn")?.addEventListener("click", cycleZoom);
-  $("zoomCtrlBtn")?.addEventListener("click", cycleZoom);
+  $("zoomOutBtn")?.addEventListener("click", () => stepZoom(-1));
+  $("zoomInBtn")?.addEventListener("click", () => stepZoom(1));
+  $("zoomPill")?.addEventListener("click", () => setZoom(1));
+  $("fitBtn")?.addEventListener("click", toggleFit);
+  $("fitCtrlBtn")?.addEventListener("click", toggleFit);
   $("logBtn")?.addEventListener("click", () => { renderLogDrawer(); $("logDrawer")?.classList.toggle("hidden"); });
   $("closeLogBtn")?.addEventListener("click", () => $("logDrawer")?.classList.add("hidden"));
   $("resetBtn")?.addEventListener("click", () => {
@@ -1394,7 +1573,10 @@ function boot() {
       return { top: demoFit.oy + minY * demoFit.scale, bottom: demoFit.oy + maxY * demoFit.scale, left: demoFit.ox + minX * demoFit.scale, right: demoFit.ox + maxX * demoFit.scale };
     },
     lenses: () => ({ list: state.lenses.map((l) => l.name + (l.front ? " [front]" : " [rear]")), idx: state.lensIdx, label: state.lensLabel, front: state.lensFront, transform: $("video").style.transform }),
-    state: () => ({ shots: state.shots.length, streak: state.streak, zoom: state.zoom, mode: state.mode, hand: state.hand }),
+    state: () => ({ shots: state.shots.length, streak: state.streak, zoom: state.zoom, mode: state.mode, hand: state.hand, fit: state.fit, hwZoom: state.hwZoom, hwApplied: state.hwApplied, digitalScale: state.digitalScale, camActive: state.camActive }),
+    mapVideoPoint,
+    videoInfo: () => { const v = $("video"); return { vw: v.videoWidth, vh: v.videoHeight, objectFit: getComputedStyle(v).objectFit, transform: v.style.transform }; },
+    startWithStream: null,
   };
 }
 
