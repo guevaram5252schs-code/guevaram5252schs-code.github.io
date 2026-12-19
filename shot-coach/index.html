@@ -22,7 +22,6 @@
 </head>
 <body>
   <div id="app" class="app">
-    <!-- Live camera + 2K HUD canvas stage -->
     <div id="stage" class="stage">
       <video id="video" class="video" playsinline muted autoplay></video>
       <canvas id="hudCanvas" class="hud-canvas" aria-label="2K Shot Meter and Pose Overlay"></canvas>
@@ -37,6 +36,7 @@
           <span id="statusPill" class="pill pill-status">READY</span>
         </div>
         <div class="top-actions">
+          <button id="zoomBtn" class="icon-btn zoom-btn" type="button" title="Digital Zoom 1× / 1.5× / 2×" aria-label="Digital zoom">1×</button>
           <button id="updateBtn" class="icon-btn update-btn hidden" type="button" title="New update available — tap to reload" aria-label="Update available, tap to reload">⬇</button>
           <button id="soundBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
           <button id="logBtn" class="icon-btn log-btn" type="button" title="Shot Log" aria-label="Open Shot Log">
@@ -62,7 +62,6 @@
 
       <!-- Bottom Broadcast HUD -->
       <section class="bottom-hud" aria-label="Shot Metrics and Controls">
-        <!-- Form Metrics Strip -->
         <div class="metrics-strip">
           <div class="metric-card">
             <span class="metric-label">TIMING</span>
@@ -77,12 +76,26 @@
             <span id="mRelease" class="metric-val">--</span>
           </div>
           <div class="metric-card">
+            <span class="metric-label">LIFT</span>
+            <span id="mLift" class="metric-val">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">HOLD</span>
+            <span id="mHold" class="metric-val">--</span>
+          </div>
+          <div class="metric-card">
             <span class="metric-label">FORM</span>
             <span id="mForm" class="metric-val">--</span>
           </div>
         </div>
 
-        <!-- Timing Bias Bar -->
+        <div class="mech-strip" aria-label="Mechanical Checks">
+          <span id="cLeg" class="mech-chip">LEGS · --</span>
+          <span id="cHeight" class="mech-chip">HEIGHT · --</span>
+          <span id="cElbow" class="mech-chip">TUCK · --</span>
+          <span id="cHold" class="mech-chip">GOOSENECK · --</span>
+        </div>
+
         <div class="bias-row">
           <span class="bias-end">EARLY</span>
           <div class="bias-track" aria-label="Timing Bias Bar">
@@ -91,9 +104,13 @@
             <div id="biasMarker" class="bias-marker"></div>
           </div>
           <span class="bias-end">LATE</span>
+          <div class="stats-inline">
+            <span class="stat-item"><span class="stat-k">GREEN %</span><span id="sGreenPctL" class="stat-v stat-green">0%</span></span>
+            <span class="stat-item"><span class="stat-k">SHOTS</span><span id="sShotsL" class="stat-v">0</span></span>
+            <span class="stat-item"><span class="stat-k">STREAK</span><span id="sStreakL" class="stat-v">0</span></span>
+          </div>
         </div>
 
-        <!-- Session Stats Bar -->
         <div class="stats-row">
           <div class="stat-item">
             <span class="stat-k">GREEN %</span>
@@ -113,24 +130,23 @@
           </div>
         </div>
 
-        <!-- Quick Controls -->
         <div class="controls-row">
           <button id="demoBtn" class="ctrl-btn ctrl-primary" type="button">▶ Demo</button>
           <button id="camBtn" class="ctrl-btn" type="button">📷 Cam</button>
           <button id="flipBtn" class="ctrl-btn" type="button" title="Switch Front / Back Camera">🔄 Flip</button>
           <button id="modeBtn" class="ctrl-btn" type="button" title="Toggle Jump Shot / Set Free Throw">🏀 Jump</button>
           <button id="handBtn" class="ctrl-btn" type="button" title="Toggle Right / Left Hand">✋ R</button>
+          <button id="zoomCtrlBtn" class="ctrl-btn" type="button" title="Digital Zoom 1× / 1.5× / 2×">🔍 1×</button>
         </div>
       </section>
 
-      <!-- Clean Start / Setup Overlay -->
       <div id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
         <div class="start-card">
           <div class="start-logo">🏀</div>
           <h1 id="startTitle" class="start-title">2K SHOT COACH</h1>
-          <p class="start-sub">Real-Time Pose Tracking · 2K Shot Meter · Form Analysis</p>
+          <p class="start-sub">v2 · Side-Profile Form · 2K Shot Meter · One-Motion Timing</p>
           <div class="start-tip">
-            <strong>Quick Setup:</strong> Prop phone 8–10 ft away at a 45° side angle with full body in frame. Works on court (<strong>Jump Shot</strong>) or indoors for dry reps (<strong>Set · Free Throw</strong>).
+            <strong>Quick Setup:</strong> Prop phone 8–10 ft away, landscape side view, full body in frame. If the shooter looks small, use <strong>🔍 Zoom</strong>. Works on court (<strong>Jump Shot</strong>) or indoors (<strong>Set · Free Throw</strong>).
           </div>
           <div class="start-actions">
             <button id="startCamBtn" class="cta-btn cta-green" type="button">📷 Start Live Camera</button>
@@ -142,7 +158,6 @@
         </div>
       </div>
 
-      <!-- Collapsible Shot Log Drawer -->
       <div id="logDrawer" class="log-drawer hidden" role="dialog" aria-label="Session Shot Log">
         <div class="log-header">
           <div>
@@ -166,12 +181,14 @@
                 <th>Grade</th>
                 <th>Timing</th>
                 <th>Elbow</th>
+                <th>Lift</th>
+                <th>Hold</th>
                 <th>Form</th>
-                <th>Mode</th>
+                <th>Checks</th>
               </tr>
             </thead>
             <tbody id="logBody">
-              <tr class="empty-row"><td colspan="6">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>
+              <tr class="empty-row"><td colspan="8">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>
             </tbody>
           </table>
         </div>
