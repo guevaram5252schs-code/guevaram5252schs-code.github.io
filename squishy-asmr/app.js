@@ -2291,9 +2291,14 @@
   $("towerWobbleBtn").addEventListener("click", () => { unlock(); tower.wobbleAll(1.1); });
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
-  // ---------------------------------------------------------------- update-waiting green down-arrow
-  const APP_BUILD_VERSION = "2026-12-18-saiges-world-1";
+  // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
+  const APP_BUILD_VERSION = "2026-12-18-saiges-world-2";
+  window.APP_BUILD_VERSION = APP_BUILD_VERSION;
+  const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
+  let lastResumeCheckAt = 0;
+  let reloadingNow = false;
+
   function showUpdateIndicator(ver) {
     const btn = $("updateBtn");
     if (!btn) return;
@@ -2301,23 +2306,8 @@
     pendingVersion = hasUpdate ? ver : null;
     btn.hidden = !hasUpdate;
   }
-  async function checkForUpdate(fakeVersion) {
-    if (typeof fakeVersion === "string") {
-      showUpdateIndicator(fakeVersion);
-      return pendingVersion !== null;
-    }
-    try {
-      const res = await fetch("./build.json?t=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data && typeof data.version === "string") {
-        showUpdateIndicator(data.version);
-        return data.version !== APP_BUILD_VERSION;
-      }
-    } catch (_) {}
-    return false;
-  }
-  $("updateBtn").addEventListener("click", async () => {
+  async function clearStaleCaches() {
+    // Only Cache Storage + service workers. localStorage (custom squishies, avatar, ideas, sound) is never touched.
     try {
       if (window.caches && caches.keys) {
         const keys = await caches.keys();
@@ -2328,14 +2318,70 @@
         await Promise.all(regs.map((r) => r.unregister()));
       }
     } catch (_) {}
+  }
+  function guardGet() { try { return sessionStorage.getItem(RELOAD_GUARD_KEY); } catch (_) { return null; } }
+  function guardSet(v) { try { sessionStorage.setItem(RELOAD_GUARD_KEY, v); } catch (_) {} }
+
+  // autoReload=true  -> reopen/resume (cold start, pageshow incl. bfcache, visible, focus): reload straight into the new build
+  // autoReload=false -> mid-session periodic check: show the glowing green down-arrow instead of interrupting play
+  async function checkForUpdate(fakeVersion, opts) {
+    if (typeof fakeVersion === "string") {
+      showUpdateIndicator(fakeVersion);
+      return pendingVersion !== null;
+    }
+    const autoReload = Boolean(opts && opts.autoReload);
+    let remote = null;
+    try {
+      const res = await fetch("./build.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return false;
+      const data = await res.json();
+      remote = data && typeof data.version === "string" ? data.version : null;
+    } catch (_) {
+      return false; // offline / network error: keep playing the current build
+    }
+    if (!remote) return false;
+    if (remote === APP_BUILD_VERSION) {
+      showUpdateIndicator(null);
+      return false;
+    }
+    if (!autoReload || reloadingNow) {
+      showUpdateIndicator(remote);
+      return true;
+    }
+    let urlV = null;
+    try { urlV = new URLSearchParams(location.search).get("v"); } catch (_) {}
+    if (guardGet() === remote || urlV === remote) {
+      // Already auto-reloaded once for this version but still got the old build: never loop; offer the button.
+      showUpdateIndicator(remote);
+      return true;
+    }
+    guardSet(remote);
+    reloadingNow = true;
+    await clearStaleCaches();
+    location.replace(location.pathname + "?v=" + encodeURIComponent(remote));
+    return true;
+  }
+  function resumeCheck(force) {
+    const now = Date.now();
+    if (!force && now - lastResumeCheckAt < 2000) return; // visibilitychange + focus + pageshow fire together: one fetch
+    lastResumeCheckAt = now;
+    checkForUpdate(null, { autoReload: true });
+  }
+  $("updateBtn").addEventListener("click", async () => {
+    await clearStaleCaches();
     const v = pendingVersion || String(Date.now());
     location.replace(location.pathname + "?v=" + encodeURIComponent(v));
   });
-  setTimeout(() => checkForUpdate(), 4000);
-  setInterval(() => checkForUpdate(), 30 * 1000);
+  // Cold start
+  resumeCheck(true);
+  // iOS Home Screen reopen / bfcache restore
+  window.addEventListener("pageshow", (e) => { resumeCheck(Boolean(e && e.persisted)); });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkForUpdate();
+    if (document.visibilityState === "visible") resumeCheck(false);
   });
+  window.addEventListener("focus", () => { resumeCheck(false); });
+  // Mid-session: show the green down-arrow only
+  setInterval(() => checkForUpdate(null, { autoReload: false }), 30 * 1000);
 
   // ---------------------------------------------------------------- ideas box (untouched MantleDB)
   const IDEAS_KEY = "squishyAsmr.ideas.v1";
