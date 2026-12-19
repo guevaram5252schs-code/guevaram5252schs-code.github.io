@@ -1,23 +1,22 @@
-/* Shot Coach · 2K Basketball Trainer
+/* Shot Coach v2 · 2K Basketball Trainer
    Privacy: 100% on-device live camera + pose tracking only.
    Zero video/photo recording, zero canvas export, zero uploads, zero ads, zero TTS.
    Saved data is numbers-only in localStorage (shotCoach.session.v1). */
 
-const APP_VERSION = "2026-12-19-shot-coach-1";
+const APP_VERSION = "2026-12-19-shot-coach-2";
 const STORAGE_KEY = "shotCoach.session.v1";
 const PREFS_KEY = "shotCoach.prefs.v1";
 const RELOAD_GUARD_KEY = "shotCoach.reloadedTo";
 const VENDOR_BASE = new URL("../vendor/mediapipe-1.2.3/", location.href).href;
+const ZOOMS = [1, 1.5, 2];
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+const r2 = (v) => Math.round(v * 100) / 100;
 
 function angleDeg(a, b, c) {
-  const v1x = a.x - b.x;
-  const v1y = a.y - b.y;
-  const v2x = c.x - b.x;
-  const v2y = c.y - b.y;
+  const v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
   const denom = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
   if (!denom) return 180;
   return (Math.acos(clamp((v1x * v2x + v1y * v2y) / denom, -1, 1)) * 180) / Math.PI;
@@ -30,21 +29,19 @@ let reloadInFlight = false;
 async function clearCachesAndReload(targetVersion) {
   if (reloadInFlight) return;
   reloadInFlight = true;
-  try {
-    sessionStorage.setItem(RELOAD_GUARD_KEY, String(targetVersion || "manual"));
-  } catch { /* ignore */ }
+  try { sessionStorage.setItem(RELOAD_GUARD_KEY, String(targetVersion || "manual")); } catch {}
   try {
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
     }
-  } catch { /* ignore */ }
+  } catch {}
   try {
     if ("caches" in window) {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
     }
-  } catch { /* ignore */ }
+  } catch {}
   const url = new URL(location.href);
   url.searchParams.set("v", String(targetVersion || Date.now()));
   location.replace(url.toString());
@@ -62,57 +59,33 @@ async function checkBuildVersion(autoReload) {
       return;
     }
     pendingUpdateVersion = liveVer;
-    const alreadyReloadedTo = (() => {
-      try { return sessionStorage.getItem(RELOAD_GUARD_KEY); } catch { return null; }
-    })();
-    if (autoReload && alreadyReloadedTo !== liveVer) {
-      await clearCachesAndReload(liveVer);
-      return;
-    }
+    let guard = null;
+    try { guard = sessionStorage.getItem(RELOAD_GUARD_KEY); } catch {}
+    if (autoReload && guard !== liveVer) { await clearCachesAndReload(liveVer); return; }
     $("updateBtn")?.classList.remove("hidden");
   } catch {
-    // Offline or transient network error — graceful fallback, never loop
+    // offline: stay on the loaded build, never loop
   }
 }
 
 function initUpdateWatcher() {
   checkBuildVersion(true);
-
-  window.addEventListener("pageshow", () => {
-    checkBuildVersion(true);
-  });
-
+  window.addEventListener("pageshow", () => checkBuildVersion(true));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      checkBuildVersion(true);
-    }
+    if (document.visibilityState === "visible") checkBuildVersion(true);
   });
-
-  window.addEventListener("focus", () => {
-    checkBuildVersion(true);
-  });
-
+  window.addEventListener("focus", () => checkBuildVersion(true));
   setInterval(() => {
-    if (document.visibilityState === "visible") {
-      checkBuildVersion(false);
-    }
+    if (document.visibilityState === "visible") checkBuildVersion(false);
   }, 30 * 1000);
-
-  $("updateBtn")?.addEventListener("click", () => {
-    clearCachesAndReload(pendingUpdateVersion || Date.now());
-  });
+  $("updateBtn")?.addEventListener("click", () => clearCachesAndReload(pendingUpdateVersion || Date.now()));
 }
 
 // ------------------------------------------------------------ Web Audio Engine (Zero TTS)
 const Sound = {
-  ac: null,
-  master: null,
-  enabled: true,
+  ac: null, master: null, enabled: true,
   init() {
-    if (this.ac) {
-      if (this.ac.state === "suspended") this.ac.resume().catch(() => {});
-      return;
-    }
+    if (this.ac) { if (this.ac.state === "suspended") this.ac.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
@@ -121,9 +94,7 @@ const Sound = {
       this.master.gain.value = 0.45;
       this.master.connect(this.ac.destination);
       if (this.ac.state === "suspended") this.ac.resume().catch(() => {});
-    } catch {
-      this.ac = null;
-    }
+    } catch { this.ac = null; }
   },
   tone(freq, startOffset, dur, type, vol, endFreq) {
     if (!this.enabled || !this.ac || !this.master) return;
@@ -136,20 +107,15 @@ const Sound = {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g);
-    g.connect(this.master);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + dur + 0.02);
   },
   swish(startOffset) {
     if (!this.enabled || !this.ac || !this.master) return;
     const len = Math.floor(this.ac.sampleRate * 0.22);
     const buf = this.ac.createBuffer(1, len, this.ac.sampleRate);
     const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      const env = Math.sin((i / len) * Math.PI);
-      ch[i] = (Math.random() * 2 - 1) * env * 0.35;
-    }
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI) * 0.35;
     const src = this.ac.createBufferSource();
     src.buffer = buf;
     const filter = this.ac.createBiquadFilter();
@@ -158,33 +124,22 @@ const Sound = {
     filter.Q.value = 1.6;
     const g = this.ac.createGain();
     g.gain.value = 0.28;
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(this.master);
+    src.connect(filter); filter.connect(g); g.connect(this.master);
     src.start(this.ac.currentTime + startOffset);
   },
   playGreen() {
     this.init();
-    this.tone(1318.5, 0.0, 0.34, "triangle", 0.32); // E6
-    this.tone(1975.5, 0.03, 0.42, "sine", 0.26);    // B6
-    this.tone(2637.0, 0.06, 0.48, "sine", 0.20);    // E7
+    this.tone(1318.5, 0.0, 0.34, "triangle", 0.32);
+    this.tone(1975.5, 0.03, 0.42, "sine", 0.26);
+    this.tone(2637.0, 0.06, 0.48, "sine", 0.20);
     this.swish(0.05);
   },
-  playSlightly() {
-    this.init();
-    this.tone(420, 0.0, 0.09, "triangle", 0.22, 290);
-  },
-  playVery() {
-    this.init();
-    this.tone(160, 0.0, 0.16, "sine", 0.28, 78);
-  },
+  playSlightly() { this.init(); this.tone(420, 0.0, 0.09, "triangle", 0.22, 290); },
+  playVery() { this.init(); this.tone(160, 0.0, 0.16, "sine", 0.28, 78); },
   playTakeover() {
     this.init();
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-    notes.forEach((f, idx) => {
-      this.tone(f, 0.12 + idx * 0.055, 0.32, "triangle", 0.18);
-    });
-  }
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.tone(f, 0.12 + i * 0.055, 0.32, "triangle", 0.18));
+  },
 };
 
 // ------------------------------------------------------------ Same-Origin MediaPipe Pose Loader
@@ -205,47 +160,27 @@ async function fetchParts(spec, onStep) {
     chunks.push(decodeB64(await res.text()));
     if (onStep) onStep();
   }
-  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  const total = chunks.reduce((s, c) => s + c.length, 0);
   let bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    bytes.set(c, offset);
-    offset += c.length;
-  }
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.length; }
   if (spec.gzip) {
-    bytes = new Uint8Array(
-      await new Response(
-        new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))
-      ).arrayBuffer()
-    );
+    bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   }
-  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  if (digest !== spec.sha256 || bytes.length !== spec.size) {
-    throw new Error("Pose model integrity check failed — reload page");
-  }
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (digest !== spec.sha256 || bytes.length !== spec.size) throw new Error("Pose model integrity check failed — reload page");
   return bytes;
 }
 
 function loadPoseAssets(onStep) {
   if (!cachedAssetsPromise) {
     cachedAssetsPromise = (async () => {
-      const manifestRes = await fetch(VENDOR_BASE + "manifest.json");
-      if (!manifestRes.ok) throw new Error("Pose manifest unavailable");
-      const manifest = await manifestRes.json();
-      const [wasmBytes, modelBytes] = await Promise.all([
-        fetchParts(manifest.wasm, onStep),
-        fetchParts(manifest.model, onStep),
-      ]);
-      return {
-        wasmUrl: URL.createObjectURL(new Blob([wasmBytes], { type: "application/wasm" })),
-        modelBytes,
-      };
-    })().catch((err) => {
-      cachedAssetsPromise = null;
-      throw err;
-    });
+      const m = await fetch(VENDOR_BASE + "manifest.json");
+      if (!m.ok) throw new Error("Pose manifest unavailable");
+      const manifest = await m.json();
+      const [wasmBytes, modelBytes] = await Promise.all([fetchParts(manifest.wasm, onStep), fetchParts(manifest.model, onStep)]);
+      return { wasmUrl: URL.createObjectURL(new Blob([wasmBytes], { type: "application/wasm" })), modelBytes };
+    })().catch((err) => { cachedAssetsPromise = null; throw err; });
   }
   return cachedAssetsPromise;
 }
@@ -253,30 +188,22 @@ function loadPoseAssets(onStep) {
 async function createPoseLandmarker(onStep) {
   const { wasmUrl, modelBytes } = await loadPoseAssets(onStep);
   const { PoseLandmarker } = await import(VENDOR_BASE + "vision_bundle.mjs");
-  const fileset = {
-    wasmLoaderPath: VENDOR_BASE + "vision_wasm_internal.js",
-    wasmBinaryPath: wasmUrl,
-  };
+  const fileset = { wasmLoaderPath: VENDOR_BASE + "vision_wasm_internal.js", wasmBinaryPath: wasmUrl };
   let lastErr = null;
   for (const delegate of ["GPU", "CPU"]) {
     try {
       const landmarker = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.5,
-        minPosePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
+        runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
       });
       return { landmarker, delegate };
-    } catch (err) {
-      lastErr = err;
-    }
+    } catch (err) { lastErr = err; }
   }
   throw lastErr || new Error("Could not initialize pose tracker");
 }
 
-// ------------------------------------------------------------ App State & Numbers-Only Storage
+// ------------------------------------------------------------ State
 const GRADE_CODES = {
   VE: { code: "VE", label: "VERY EARLY", tier: "red" },
   SE: { code: "SE", label: "SLIGHTLY EARLY", tier: "amber" },
@@ -286,153 +213,134 @@ const GRADE_CODES = {
 };
 
 const state = {
-  mode: "jump",
-  hand: "R",
-  facing: "user",
-  camActive: false,
-  stream: null,
-  landmarker: null,
-  loadingModel: false,
-  lastVideoTime: -1,
-  smoothLms: null,
-  lastPoseAt: 0,
-  phase: "READY",
-  dipMinKnee: 180,
-  setElbow: 90,
-  riseStartMs: 0,
-  hipBaselineY: null,
-  hipPeakY: 1,
-  hipPeakMs: 0,
-  wristPeakY: 1,
-  wristPeakMs: 0,
-  prevWristY: null,
-  prevHipY: null,
-  prevTs: 0,
-  cooldownUntil: 0,
-  meterProgress: 0,
-  meterLocked: false,
-  meterLockVal: 0.82,
-  meterGrade: null,
-  meterBonusMs: 0,
-  meterFlashUntil: 0,
-  splashRings: [],
-  particles: [],
-  shots: [],
-  streak: 0,
-  bestStreak: 0,
-  demoActive: false,
-  demoStartMs: 0,
-  demoIndex: 0,
-  demoScenario: null,
-  demoReleased: false,
+  mode: "jump", hand: "R", facing: "user", zoom: 1,
+  lenses: [], lensIdx: 0, lensFront: true, lensLabel: "Front",
+  camActive: false, stream: null, landmarker: null, loadingModel: false, lastVideoTime: -1,
+  smoothLms: null, lastPoseAt: 0, lastLiveBox: null,
+  phase: "READY", phaseStartMs: 0,
+  hist: [],            // rolling pose history for live detection (numbers per frame)
+  base: null,          // standing baseline (hipY, ankleY, noseY, torso)
+  dipMinKnee: 180, setElbow: 90, setTuck: 0,
+  cooldownUntil: 0, pending: null,
+  apexEstMs: 0, apexConfirmed: false, releaseMs: 0,
+  lastReleaseWrist: null,
+  meterProgress: 0, meterLocked: false, meterGrade: null, meterBonusMs: 0, meterFlashUntil: 0,
+  splashRings: [], particles: [],
+  shots: [], streak: 0, bestStreak: 0,
+  demoActive: false, demoStartMs: 0, demoIndex: 0, demoScenario: null, demoReleased: false,
+  demoLms: null,
 };
 
 function loadSession() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (raw && Array.isArray(raw.shots)) {
-      state.shots = raw.shots
-        .filter((s) => s && typeof s.ms === "number" && typeof s.form === "number" && GRADE_CODES[s.g])
-        .slice(-100);
+      state.shots = raw.shots.filter((s) => s && typeof s.ms === "number" && typeof s.form === "number" && GRADE_CODES[s.g]).slice(-100);
       state.streak = Number.isFinite(raw.streak) ? Math.max(0, Math.round(raw.streak)) : 0;
       state.bestStreak = Number.isFinite(raw.bestStreak) ? Math.max(0, Math.round(raw.bestStreak)) : 0;
     }
-  } catch { /* ignore */ }
+  } catch {}
   try {
-    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
-    if (prefs) {
-      if (prefs.mode === "jump" || prefs.mode === "set") state.mode = prefs.mode;
-      if (prefs.hand === "R" || prefs.hand === "L") state.hand = prefs.hand;
-      if (typeof prefs.sound === "boolean") Sound.enabled = prefs.sound;
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
+    if (p) {
+      if (p.mode === "jump" || p.mode === "set") state.mode = p.mode;
+      if (p.hand === "R" || p.hand === "L") state.hand = p.hand;
+      if (typeof p.sound === "boolean") Sound.enabled = p.sound;
+      if (ZOOMS.includes(p.zoom)) state.zoom = p.zoom;
     }
-  } catch { /* ignore */ }
+  } catch {}
 }
 
 function saveSession() {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        shots: state.shots.slice(-100),
-        streak: state.streak,
-        bestStreak: state.bestStreak,
-      })
-    );
-  } catch { /* ignore */ }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ shots: state.shots.slice(-100), streak: state.streak, bestStreak: state.bestStreak }));
+  } catch {}
 }
 
 function savePrefs() {
-  try {
-    localStorage.setItem(
-      PREFS_KEY,
-      JSON.stringify({
-        mode: state.mode,
-        hand: state.hand,
-        sound: Sound.enabled,
-      })
-    );
-  } catch { /* ignore */ }
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom })); } catch {}
 }
 
-// ------------------------------------------------------------ Grading & Coaching Logic
+// ------------------------------------------------------------ Safe stage (dynamic HUD bounds)
+function safeStage() {
+  const stageR = $("stage").getBoundingClientRect();
+  const tb = document.querySelector(".top-bar").getBoundingClientRect();
+  const bb = document.querySelector(".bottom-hud").getBoundingClientRect();
+  const H = canvasH;
+  let top = tb.bottom - stageR.top;
+  const tk = $("takeoverBanner");
+  if (tk && !tk.classList.contains("hidden")) top = Math.max(top, tk.getBoundingClientRect().bottom - stageR.top);
+  // Always reserve the grade-callout slot so a release banner can never cover the figure.
+  const gc = $("gradeCallout");
+  if (gc) {
+    const wasHidden = gc.classList.contains("hidden");
+    if (wasHidden) { gc.style.visibility = "hidden"; gc.classList.remove("hidden"); }
+    const r = gc.getBoundingClientRect();
+    if (wasHidden) { gc.classList.add("hidden"); gc.style.visibility = ""; }
+    top = Math.max(top, r.bottom - stageR.top);
+  }
+  const bottom = Math.min(H, bb.top - stageR.top);
+  const pad = Math.max(8, Math.round(H * 0.018));
+  top = clamp(top + pad, 0, H);
+  return { top, bottom: Math.max(top + 60, bottom - pad), left: 8, right: canvasW - 8 };
+}
+
+// ------------------------------------------------------------ Grading & Coaching
 function computeGreenWindowMs(setElbow, dipMinKnee) {
   let bonus = 0;
-  if (setElbow >= 78 && setElbow <= 104) bonus += 9;
-  else if (setElbow >= 70 && setElbow <= 112) bonus += 4;
-  if (dipMinKnee <= 152 && dipMinKnee >= 115) bonus += 5;
-  return { halfWindowMs: 32 + bonus, bonusMs: bonus };
+  if (setElbow >= 76 && setElbow <= 106) bonus += 9;
+  else if (setElbow >= 68 && setElbow <= 114) bonus += 4;
+  if (dipMinKnee <= 156 && dipMinKnee >= 110) bonus += 5;
+  return { halfWindowMs: 36 + bonus, bonusMs: bonus };
 }
 
-function gradeShot({ deltaMs, setElbow, releaseExt, dipMinKnee, followHoldSec }) {
-  const { halfWindowMs, bonusMs } = computeGreenWindowMs(setElbow, dipMinKnee);
-  const absDelta = Math.abs(deltaMs);
-  let gradeCode = "GR";
-  if (absDelta <= halfWindowMs) {
-    gradeCode = "GR";
-  } else if (deltaMs < 0) {
-    gradeCode = absDelta <= halfWindowMs + 52 ? "SE" : "VE";
-  } else {
-    gradeCode = absDelta <= halfWindowMs + 52 ? "SL" : "VL";
-  }
+// m: { deltaMs, setElbow, releaseExt, dipMinKnee, lift, relH, tuck, holdSec, demo? }
+function gradeShot(m) {
+  const { halfWindowMs, bonusMs } = computeGreenWindowMs(m.setElbow, m.dipMinKnee);
+  const absDelta = Math.abs(m.deltaMs);
+  let code = "GR";
+  if (absDelta <= halfWindowMs) code = "GR";
+  else if (m.deltaMs < 0) code = absDelta <= halfWindowMs + 52 ? "SE" : "VE";
+  else code = absDelta <= halfWindowMs + 52 ? "SL" : "VL";
+
+  const legOk = state.mode === "set" ? m.dipMinKnee <= 162 : m.lift >= 0.035;
+  const heightOk = m.relH >= 0.02;
+  const tuckOk = m.tuck <= 0.36;
+  const holdOk = m.holdSec >= 0.28;
 
   const timingScore = clamp(40 - (absDelta / 120) * 40, 4, 40);
-  const elbowErr = Math.abs(setElbow - 90);
-  const elbowScore = clamp(25 - (elbowErr / 35) * 25, 5, 25);
-  const extScore = clamp(((releaseExt - 130) / 42) * 14, 2, 14) + clamp((followHoldSec / 0.4) * 6, 1, 6);
-  const dipErr = Math.abs(dipMinKnee - 138);
-  const dipScore = clamp(15 - (dipErr / 38) * 15, 3, 15);
-  const formScore = Math.round(clamp(timingScore + elbowScore + extScore + dipScore, 20, 100));
+  const elbowErr = Math.abs(m.setElbow - 90);
+  const elbowScore = clamp(25 - (elbowErr / 35) * 25, 5, 25) * (tuckOk ? 1 : 0.72);
+  const heightScore = heightOk ? 12 : clamp(12 + m.relH * 30, 3, 12);
+  const holdScore = clamp((m.holdSec / 0.4) * 8, 1, 8);
+  const legScore = legOk ? 15 : 6;
+  const formScore = Math.round(clamp(timingScore + elbowScore + heightScore + holdScore + legScore, 20, 100));
 
-  let cue = "";
-  if (gradeCode === "GR") {
-    if (elbowErr <= 7) {
-      cue = "Money release at apex — elbow locked at " + Math.round(setElbow) + "°!";
-    } else if (followHoldSec >= 0.35) {
-      cue = "Pure green bean! Clean rhythm and silky gooseneck follow-through.";
-    } else {
-      cue = "Cash! Hold that gooseneck wrist snap a beat longer for extra consistency.";
-    }
-  } else if (gradeCode === "SE" || gradeCode === "VE") {
-    cue = state.mode === "jump"
-      ? "Released early — ride the jump to the top before snapping the wrist."
-      : "Rushed the release — let the ball reach full set-point extension.";
+  const sign = m.deltaMs > 0 ? "+" : "";
+  let cue;
+  if (code !== "GR") {
+    cue = m.deltaMs < 0
+      ? (state.mode === "jump" ? "Released " + Math.abs(Math.round(m.deltaMs)) + " ms early — ride the rise to the top before snapping." : "Rushed the release — let the ball reach full set-point extension.")
+      : "Released " + Math.round(m.deltaMs) + " ms late — snap right as the rise peaks.";
+  } else if (!legOk && state.mode === "jump") {
+    cue = "Flat-footed — load knees & lift through release";
+  } else if (!heightOk) {
+    cue = "Low/pushed release — finish higher above forehead";
+  } else if (!tuckOk) {
+    cue = "Elbow flared — tuck under ball";
+  } else if (!holdOk) {
+    cue = "Hold that gooseneck follow-through!";
+  } else if (elbowErr <= 7) {
+    cue = "Money one-motion release at the top — elbow locked at " + Math.round(m.setElbow) + "°!";
   } else {
-    cue = state.mode === "jump"
-      ? "Released on the way down — snap right as you hit peak lift."
-      : "Held slightly late — smooth upward flow right into the release.";
+    cue = "Pure green bean! Clean rhythm and silky gooseneck follow-through.";
   }
 
   return {
-    grade: GRADE_CODES[gradeCode],
-    deltaMs: Math.round(deltaMs),
-    setElbow: Math.round(setElbow),
-    releaseExt: Math.round(releaseExt),
-    dipMinKnee: Math.round(dipMinKnee),
-    followHoldSec: Math.round(followHoldSec * 100) / 100,
-    formScore,
-    bonusMs,
-    halfWindowMs,
-    cue,
+    grade: GRADE_CODES[code], deltaMs: Math.round(m.deltaMs), setElbow: Math.round(m.setElbow),
+    releaseExt: Math.round(m.releaseExt), dipMinKnee: Math.round(m.dipMinKnee),
+    lift: r2(m.lift), relH: r2(m.relH), tuck: r2(m.tuck), holdSec: r2(m.holdSec),
+    legOk, heightOk, tuckOk, holdOk, formScore, bonusMs, halfWindowMs, cue, sign,
   };
 }
 
@@ -442,23 +350,16 @@ function recordShotResult(result) {
   const isGreen = result.grade.code === "GR";
   state.streak = isGreen ? state.streak + 1 : 0;
   if (state.streak > state.bestStreak) state.bestStreak = state.streak;
-
-  const entry = {
-    n: state.shots.length + 1,
-    g: result.grade.code,
-    ms: result.deltaMs,
-    el: result.setElbow,
-    rel: result.releaseExt,
-    dip: result.dipMinKnee,
-    form: result.formScore,
-    m: state.mode === "jump" ? 1 : 0,
-  };
-  state.shots.push(entry);
+  const checks = (result.legOk ? 1 : 0) + (result.heightOk ? 2 : 0) + (result.tuckOk ? 4 : 0) + (result.holdOk ? 8 : 0);
+  state.shots.push({
+    n: state.shots.length + 1, g: result.grade.code, ms: result.deltaMs, el: result.setElbow,
+    rel: result.releaseExt, dip: result.dipMinKnee, form: result.formScore, m: state.mode === "jump" ? 1 : 0,
+    lf: result.lift, hd: result.holdSec, ck: checks,
+  });
   saveSession();
 
   state.meterLocked = true;
-  state.meterLockVal = clamp(0.82 + (result.deltaMs / 160) * 0.30, 0.25, 1.08);
-  state.meterProgress = state.meterLockVal;
+  state.meterProgress = clamp(0.82 + (result.deltaMs / 160) * 0.30, 0.25, 1.08);
   state.meterGrade = result.grade;
   state.meterBonusMs = result.bonusMs;
   state.meterFlashUntil = performance.now() + 1800;
@@ -467,11 +368,8 @@ function recordShotResult(result) {
     Sound.playGreen();
     if (state.streak >= 3) Sound.playTakeover();
     triggerGreenSplash();
-  } else if (result.grade.tier === "amber") {
-    Sound.playSlightly();
-  } else {
-    Sound.playVery();
-  }
+  } else if (result.grade.tier === "amber") Sound.playSlightly();
+  else Sound.playVery();
 
   showGradeCallout(result);
   updateHudNumbers(result);
@@ -480,25 +378,16 @@ function recordShotResult(result) {
 
 function triggerGreenSplash() {
   const flash = $("greenFlash");
-  if (flash) {
-    flash.classList.add("active");
-    setTimeout(() => flash.classList.remove("active"), 260);
-  }
-  const cx = canvasW * (state.hand === "R" ? 0.68 : 0.32);
-  const cy = canvasH * 0.40;
+  if (flash) { flash.classList.add("active"); setTimeout(() => flash.classList.remove("active"), 260); }
+  const safe = safeStage();
+  let cx = canvasW * 0.62, cy = (safe.top + safe.bottom) / 2;
+  if (lastMeterCenter) { cx = lastMeterCenter.x; cy = lastMeterCenter.y; }
   state.splashRings.push({ x: cx, y: cy, r: 16, maxR: 130, alpha: 1 });
   for (let i = 0; i < 24; i++) {
     const ang = (Math.PI * 2 * i) / 24 + Math.random() * 0.2;
     const spd = 2.2 + Math.random() * 4.5;
-    state.particles.push({
-      x: cx,
-      y: cy,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd,
-      size: 2.5 + Math.random() * 3.5,
-      alpha: 1,
-      color: state.streak >= 3 ? (i % 2 === 0 ? "#00ff87" : "#ffb800") : "#00ff87",
-    });
+    state.particles.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, size: 2.5 + Math.random() * 3.5, alpha: 1,
+      color: state.streak >= 3 ? (i % 2 === 0 ? "#00ff87" : "#ffb800") : "#00ff87" });
   }
 }
 
@@ -507,75 +396,83 @@ function showGradeCallout(result) {
   if (!box) return;
   box.classList.remove("hidden", "grade-green", "grade-amber", "grade-red");
   box.classList.add("grade-" + result.grade.tier);
-
   $("gradeTitle").textContent = result.grade.label;
-  const sign = result.deltaMs > 0 ? "+" : "";
   const dir = result.grade.code === "GR" ? "ON TIME" : result.deltaMs < 0 ? "EARLY" : "LATE";
-  $("gradeDelta").textContent = sign + result.deltaMs + " ms · " + dir + " · FORM " + result.formScore;
+  $("gradeDelta").textContent = result.sign + result.deltaMs + " ms · " + dir + " · FORM " + result.formScore + " · HOLD " + result.holdSec.toFixed(2) + "s";
   $("gradeCue").textContent = result.cue;
-
   clearTimeout(gradeHideTimer);
-  gradeHideTimer = setTimeout(() => {
-    box.classList.add("hidden");
-  }, 3200);
+  gradeHideTimer = setTimeout(() => box.classList.add("hidden"), 3400);
 }
 
-function updateHudNumbers(lastResult) {
-  if (lastResult) {
-    const sign = lastResult.deltaMs > 0 ? "+" : "";
-    $("mTiming").textContent = sign + lastResult.deltaMs + "ms";
-    $("mElbow").textContent = lastResult.setElbow + "°";
-    $("mRelease").textContent = lastResult.releaseExt + "°";
-    $("mForm").textContent = String(lastResult.formScore);
-  } else if (state.shots.length === 0) {
-    $("mTiming").textContent = "--";
-    $("mElbow").textContent = "--";
-    $("mRelease").textContent = "--";
-    $("mForm").textContent = "--";
-  } else {
-    const last = state.shots[state.shots.length - 1];
-    const sign = last.ms > 0 ? "+" : "";
-    $("mTiming").textContent = sign + last.ms + "ms";
+function setChip(id, label, ok) {
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove("ok", "warn");
+  if (ok == null) { el.textContent = label + " · --"; return; }
+  el.classList.add(ok ? "ok" : "warn");
+  el.textContent = label + (ok ? " · ✓" : " · FIX");
+}
+
+function updateHudNumbers(r) {
+  const last = r || (state.shots.length ? state.shots[state.shots.length - 1] : null);
+  if (r) {
+    $("mTiming").textContent = r.sign + r.deltaMs + "ms";
+    $("mElbow").textContent = r.setElbow + "°";
+    $("mRelease").textContent = r.releaseExt + "°";
+    $("mLift").textContent = (r.lift >= 0 ? "+" : "") + r.lift.toFixed(2);
+    $("mHold").textContent = r.holdSec.toFixed(2) + "s";
+    $("mForm").textContent = String(r.formScore);
+    setChip("cLeg", "LEGS", r.legOk);
+    setChip("cHeight", "HEIGHT", r.heightOk);
+    setChip("cElbow", "TUCK", r.tuckOk);
+    setChip("cHold", "GOOSENECK", r.holdOk);
+  } else if (last) {
+    $("mTiming").textContent = (last.ms > 0 ? "+" : "") + last.ms + "ms";
     $("mElbow").textContent = last.el + "°";
     $("mRelease").textContent = last.rel + "°";
+    $("mLift").textContent = typeof last.lf === "number" ? (last.lf >= 0 ? "+" : "") + last.lf.toFixed(2) : "--";
+    $("mHold").textContent = typeof last.hd === "number" ? last.hd.toFixed(2) + "s" : "--";
     $("mForm").textContent = String(last.form);
+    const ck = typeof last.ck === "number" ? last.ck : null;
+    setChip("cLeg", "LEGS", ck == null ? null : !!(ck & 1));
+    setChip("cHeight", "HEIGHT", ck == null ? null : !!(ck & 2));
+    setChip("cElbow", "TUCK", ck == null ? null : !!(ck & 4));
+    setChip("cHold", "GOOSENECK", ck == null ? null : !!(ck & 8));
+  } else {
+    for (const id of ["mTiming", "mElbow", "mRelease", "mLift", "mHold", "mForm"]) $(id).textContent = "--";
+    setChip("cLeg", "LEGS", null); setChip("cHeight", "HEIGHT", null); setChip("cElbow", "TUCK", null); setChip("cHold", "GOOSENECK", null);
   }
 
   const total = state.shots.length;
   const greens = state.shots.filter((s) => s.g === "GR").length;
-  const greenPct = total ? Math.round((greens / total) * 100) : 0;
-  const avgForm = total ? Math.round(state.shots.reduce((a, s) => a + s.form, 0) / total) : null;
-
-  $("sGreenPct").textContent = greenPct + "%";
-  $("sShots").textContent = String(total);
-  $("sAvgForm").textContent = avgForm != null ? String(avgForm) : "--";
-  $("sStreak").textContent = String(state.streak);
+  const greenPct = (total ? Math.round((greens / total) * 100) : 0) + "%";
+  const avgForm = total ? String(Math.round(state.shots.reduce((a, s) => a + s.form, 0) / total)) : "--";
+  $("sGreenPct").textContent = greenPct; $("sGreenPctL").textContent = greenPct;
+  $("sShots").textContent = String(total); $("sShotsL").textContent = String(total);
+  $("sAvgForm").textContent = avgForm;
+  $("sStreak").textContent = String(state.streak); $("sStreakL").textContent = String(state.streak);
   $("logCountBadge").textContent = String(total);
   $("logBestStreak").textContent = String(state.bestStreak);
   $("logWindowBonus").textContent = "+" + state.meterBonusMs + " ms";
 
   const recent = state.shots.slice(-10);
   const avgMs = recent.length ? recent.reduce((a, s) => a + s.ms, 0) / recent.length : 0;
-  const pct = clamp(50 + (avgMs / 100) * 42, 8, 92);
   const marker = $("biasMarker");
   if (marker) {
-    marker.style.left = pct + "%";
+    marker.style.left = clamp(50 + (avgMs / 100) * 42, 8, 92) + "%";
     marker.style.backgroundColor = Math.abs(avgMs) <= 28 ? "#00ff87" : Math.abs(avgMs) <= 65 ? "#ffb800" : "#ff3b5c";
   }
 
-  const banner = $("takeoverBanner");
-  const text = $("takeoverText");
+  const banner = $("takeoverBanner"), text = $("takeoverText");
   if (banner && text) {
     if (state.streak >= 3) {
-      banner.classList.remove("hidden");
-      banner.classList.add("on-fire");
+      banner.classList.remove("hidden"); banner.classList.add("on-fire");
       text.textContent = "🔥 ON FIRE · TAKEOVER (" + state.streak + " GREENS)";
     } else if (state.streak >= 1) {
       banner.classList.remove("hidden", "on-fire");
       text.textContent = "GREEN STREAK · " + state.streak;
     } else {
-      banner.classList.add("hidden");
-      banner.classList.remove("on-fire");
+      banner.classList.add("hidden"); banner.classList.remove("on-fire");
     }
   }
 }
@@ -584,24 +481,99 @@ function renderLogDrawer() {
   const tbody = $("logBody");
   if (!tbody) return;
   if (!state.shots.length) {
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="6">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>';
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>';
     return;
   }
-  const rows = [...state.shots].reverse().slice(0, 40).map((s) => {
+  tbody.innerHTML = [...state.shots].reverse().slice(0, 40).map((s) => {
     const info = GRADE_CODES[s.g] || GRADE_CODES.GR;
-    const cls = "tag-" + info.tier;
-    const shortLabel = s.g === "GR" ? "GREEN" : s.g === "SE" ? "S. EARLY" : s.g === "VE" ? "V. EARLY" : s.g === "SL" ? "S. LATE" : "V. LATE";
-    const sign = s.ms > 0 ? "+" : "";
-    return "<tr>" +
-      "<td>" + s.n + "</td>" +
-      '<td class="' + cls + '">' + shortLabel + "</td>" +
-      "<td>" + sign + s.ms + "ms</td>" +
+    const short = s.g === "GR" ? "GREEN" : s.g === "SE" ? "S. EARLY" : s.g === "VE" ? "V. EARLY" : s.g === "SL" ? "S. LATE" : "V. LATE";
+    const ck = typeof s.ck === "number" ? s.ck : null;
+    const checks = ck == null ? "--" : [1, 2, 4, 8].filter((b) => ck & b).length + "/4";
+    return "<tr><td>" + s.n + "</td>" +
+      '<td class="tag-' + info.tier + '">' + short + "</td>" +
+      "<td>" + (s.ms > 0 ? "+" : "") + s.ms + "ms</td>" +
       "<td>" + s.el + "°</td>" +
+      "<td>" + (typeof s.lf === "number" ? s.lf.toFixed(2) : "--") + "</td>" +
+      "<td>" + (typeof s.hd === "number" ? s.hd.toFixed(2) + "s" : "--") + "</td>" +
       "<td>" + s.form + "</td>" +
-      "<td>" + (s.m ? "JUMP" : "SET") + "</td>" +
-      "</tr>";
-  });
-  tbody.innerHTML = rows.join("");
+      "<td>" + checks + "</td></tr>";
+  }).join("");
+}
+
+function zoomLabel() { return (state.zoom === 1 ? "1" : state.zoom === 1.5 ? "1.5" : "2") + "×"; }
+
+// Mirror ONLY front-facing lenses; never mirror rear lenses.
+function isFrontLens() {
+  return !!state.lensFront;
+}
+
+// ------------------------------------------------------------ Multi-lens camera switcher
+function classifyLens(label, idx, total) {
+  const l = (label || "").toLowerCase();
+  if (!l) return null;
+  const front = /front|facetime|user|truedepth|center stage|inner/.test(l) && !/back|rear/.test(l);
+  if (front) {
+    if (/center/.test(l)) return { front: true, name: "Front Center Stage" };
+    if (/inner/.test(l)) return { front: true, name: "Inner Front" };
+    if (/outer|cover/.test(l)) return { front: true, name: "Outer Front" };
+    return { front: true, name: "Front" };
+  }
+  if (/ultra/.test(l)) return { front: false, name: "Rear Ultra-Wide 0.5×" };
+  if (/tele/.test(l)) return { front: false, name: "Rear Telephoto" };
+  if (/back|rear|environment|wide/.test(l)) return { front: false, name: "Rear Main 1×" };
+  return { front: false, name: "Camera " + (idx + 1) };
+}
+
+async function refreshLenses() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const labeled = devs.length > 0 && devs.every((d) => d.label);
+    if (!labeled) {
+      // Before permission (or labels hidden): clean facingMode fallback.
+      state.lenses = [
+        { deviceId: "", facing: "user", front: true, name: "Front" },
+        { deviceId: "", facing: "environment", front: false, name: "Rear" },
+      ];
+    } else {
+      const list = devs.map((d, i) => {
+        const c = classifyLens(d.label, i, devs.length) || { front: false, name: "Camera " + (i + 1) };
+        return { deviceId: d.deviceId, facing: c.front ? "user" : "environment", front: c.front, name: c.name };
+      });
+      // Order: rear main, rear ultra-wide, rear telephoto, then front lenses.
+      const rank = (x) => (x.front ? 4 : x.name.includes("Main") ? 0 : x.name.includes("Ultra") ? 1 : 2);
+      list.sort((a, b) => rank(a) - rank(b));
+      // De-duplicate identical friendly names.
+      const seen = {};
+      for (const x of list) { seen[x.name] = (seen[x.name] || 0) + 1; if (seen[x.name] > 1) x.name += " " + seen[x.name]; }
+      state.lenses = list;
+    }
+    if (state.lensIdx >= state.lenses.length) state.lensIdx = 0;
+  } catch { /* keep fallback */ }
+}
+
+function currentLens() {
+  if (!state.lenses.length) {
+    state.lenses = [
+      { deviceId: "", facing: "user", front: true, name: "Front" },
+      { deviceId: "", facing: "environment", front: false, name: "Rear" },
+    ];
+    state.lensIdx = state.facing === "environment" ? 1 : 0;
+  }
+  return state.lenses[state.lensIdx] || state.lenses[0];
+}
+
+function applyLens() {
+  const l = currentLens();
+  state.facing = l.facing;
+  state.lensFront = l.front;
+  state.lensLabel = l.name;
+}
+
+function applyZoom() {
+  const v = $("video");
+  const mirror = isFrontLens();
+  v.style.transform = (mirror ? "scaleX(-1) " : "") + "scale(" + state.zoom + ")";
 }
 
 function syncControlLabels() {
@@ -612,155 +584,339 @@ function syncControlLabels() {
   $("soundBtn").textContent = Sound.enabled ? "🔊" : "🔇";
   $("soundBtn").setAttribute("aria-pressed", String(Sound.enabled));
   $("camBtn").textContent = state.camActive ? "⏹ Stop" : "📷 Cam";
+  const fl = $("flipBtn");
+  if (fl) {
+    const short = state.lensLabel.replace("Rear ", "R·").replace("Front ", "F·").replace(" Ultra-Wide", " UW").replace(" Telephoto", " Tele").replace(" Center Stage", " Ctr");
+    fl.textContent = "🔄 " + short;
+    fl.title = "Switch lens: " + state.lensLabel;
+  }
   $("camBtn").classList.toggle("ctrl-active", state.camActive);
+  $("zoomBtn").textContent = zoomLabel();
+  $("zoomCtrlBtn").textContent = "🔍 " + zoomLabel();
+  $("zoomBtn").classList.toggle("zoom-on", state.zoom !== 1);
+  $("zoomCtrlBtn").classList.toggle("zoom-on", state.zoom !== 1);
+  applyZoom();
 }
 
-// ------------------------------------------------------------ Pose Analysis (Real Camera)
+// ------------------------------------------------------------ Live pose geometry (aspect-corrected)
+function aspect() {
+  const v = $("video");
+  return v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+}
+
 function smoothLandmarks(raw) {
   if (!state.smoothLms) {
     state.smoothLms = raw.map((p) => ({ x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility ?? 1 }));
     return state.smoothLms;
   }
-  const alpha = 0.45;
   for (let i = 0; i < raw.length; i++) {
-    const p = raw[i];
-    const s = state.smoothLms[i];
-    s.x = lerp(s.x, p.x, alpha);
-    s.y = lerp(s.y, p.y, alpha);
-    s.z = lerp(s.z, p.z || 0, alpha);
+    const p = raw[i], s = state.smoothLms[i];
+    s.x = lerp(s.x, p.x, 0.5); s.y = lerp(s.y, p.y, 0.5); s.z = lerp(s.z, p.z || 0, 0.5);
     s.visibility = p.visibility ?? 1;
   }
   return state.smoothLms;
 }
 
-function getShootingJoints(lms) {
+// Geometry points in "height units" (x scaled by aspect) so angles are true in landscape video.
+function geo(lms) {
+  const a = aspect();
+  return lms.map((p) => ({ x: p.x * a, y: p.y, v: p.visibility ?? 1 }));
+}
+
+function poseFeatures(lms) {
+  const g = geo(lms);
   const isR = state.hand === "R";
+  const S = isR ? 12 : 11, E = isR ? 14 : 13, W = isR ? 16 : 15, H = isR ? 24 : 23, K = isR ? 26 : 25, A = isR ? 28 : 27;
+  const sh = { x: (g[11].x + g[12].x) / 2, y: (g[11].y + g[12].y) / 2 };
+  const hip = { x: (g[23].x + g[24].x) / 2, y: (g[23].y + g[24].y) / 2 };
+  const ank = { x: (g[27].x + g[28].x) / 2, y: (g[27].y + g[28].y) / 2 };
+  const torso = Math.max(0.03, Math.hypot(sh.x - hip.x, sh.y - hip.y));
+  const knee = Math.min(angleDeg(g[23], g[25], g[27]), angleDeg(g[24], g[26], g[28]));
+  const elbow = angleDeg(g[S], g[E], g[W]);
+  // Elbow tuck: perpendicular distance of elbow from the shoulder→wrist line, / torso.
+  const dx = g[W].x - g[S].x, dy = g[W].y - g[S].y;
+  const len = Math.hypot(dx, dy) || 1e-6;
+  const tuck = Math.abs((g[E].x - g[S].x) * dy - (g[E].y - g[S].y) * dx) / len / torso;
   return {
-    nose: lms[0],
-    sh: lms[isR ? 12 : 11],
-    el: lms[isR ? 14 : 13],
-    wr: lms[isR ? 16 : 15],
-    hip: lms[isR ? 24 : 23],
-    knee: lms[isR ? 26 : 25],
-    ank: lms[isR ? 28 : 27],
-    gSh: lms[isR ? 11 : 12],
-    gEl: lms[isR ? 13 : 14],
-    gWr: lms[isR ? 15 : 16],
+    t: 0, sh, hip, ank, torso, knee, elbow, tuck,
+    hipY: hip.y, ankleY: ank.y, noseY: g[0].y, wrY: g[W].y, wrX: g[W].x, noseX: g[0].x,
+    wristAboveSh: (sh.y - g[W].y) / torso,
   };
 }
 
-function processLivePose(lms, nowMs) {
-  const j = getShootingJoints(lms);
-  const elbowAngle = angleDeg(j.sh, j.el, j.wr);
-  const kneeAngle = angleDeg(j.hip, j.knee, j.ank);
-  const torsoH = Math.max(0.08, Math.abs(j.hip.y - j.sh.y));
-  const wristAboveSh = (j.sh.y - j.wr.y) / torsoH;
-  const dt = Math.max(0.008, (nowMs - (state.prevTs || nowMs - 16)) / 1000);
-  const wristVelY = state.prevWristY != null ? (state.prevWristY - j.wr.y) / dt : 0;
-  const hipVelY = state.prevHipY != null ? (state.prevHipY - j.hip.y) / dt : 0;
-
-  state.prevWristY = j.wr.y;
-  state.prevHipY = j.hip.y;
-  state.prevTs = nowMs;
-
-  if (nowMs < state.cooldownUntil) {
-    return { elbowAngle, kneeAngle };
-  }
-
-  if (state.phase === "READY") {
-    state.hipBaselineY = state.hipBaselineY == null ? j.hip.y : lerp(state.hipBaselineY, j.hip.y, 0.05);
-    state.meterProgress = lerp(state.meterProgress, 0, 0.18);
-    state.meterLocked = false;
-    $("statusPill").textContent = "TRACKING";
-
-    if (kneeAngle < 158 || (wristAboveSh > -0.1 && elbowAngle < 125 && wristVelY > 0.25)) {
-      state.phase = "DIP";
-      state.dipMinKnee = kneeAngle;
-      state.setElbow = elbowAngle;
-      state.hipPeakY = j.hip.y;
-      state.hipPeakMs = nowMs;
-      state.wristPeakY = j.wr.y;
-      state.wristPeakMs = nowMs;
-      state.riseStartMs = nowMs;
-    }
-  } else if (state.phase === "DIP") {
-    state.dipMinKnee = Math.min(state.dipMinKnee, kneeAngle);
-    state.meterProgress = clamp(0.18 + (165 - kneeAngle) / 140, 0.12, 0.35);
-    $("statusPill").textContent = "DIP";
-
-    if (wristAboveSh > 0.05 || wristVelY > 0.45) {
-      state.phase = "SET";
-      state.setElbow = elbowAngle;
-      state.riseStartMs = nowMs;
-    } else if (nowMs - state.riseStartMs > 1600) {
-      state.phase = "READY";
-    }
-  } else if (state.phase === "SET") {
-    if (wristAboveSh < 0.55) {
-      state.setElbow = lerp(state.setElbow, elbowAngle, 0.35);
-    }
-    state.meterProgress = clamp(0.35 + wristAboveSh * 0.38, 0.32, 0.68);
-    $("statusPill").textContent = "SET POINT";
-
-    if (wristAboveSh > 0.42 || wristVelY > 0.65) {
-      state.phase = "RISE";
-      state.hipPeakY = j.hip.y;
-      state.hipPeakMs = nowMs;
-      state.wristPeakY = j.wr.y;
-      state.wristPeakMs = nowMs;
-    } else if (nowMs - state.riseStartMs > 1800) {
-      state.phase = "READY";
-    }
-  } else if (state.phase === "RISE") {
-    if (j.hip.y < state.hipPeakY) {
-      state.hipPeakY = j.hip.y;
-      state.hipPeakMs = nowMs;
-    }
-    if (j.wr.y < state.wristPeakY) {
-      state.wristPeakY = j.wr.y;
-      state.wristPeakMs = nowMs;
-    }
-    const extFrac = clamp((elbowAngle - 85) / 85, 0, 1);
-    state.meterProgress = clamp(0.55 + extFrac * 0.42, 0.55, 1.05);
-    $("statusPill").textContent = "RISE";
-
-    const released = elbowAngle >= 148 && wristAboveSh > 0.52;
-    const timedOut = nowMs - state.riseStartMs > 1400;
-    if (released) {
-      const refPeakMs = state.mode === "jump" ? state.hipPeakMs : state.wristPeakMs;
-      let deltaMs = nowMs - refPeakMs;
-      if (state.mode === "jump" && hipVelY > 0.18) {
-        deltaMs = -Math.min(115, Math.round(hipVelY * 180));
-      } else if (state.mode === "set" && wristVelY > 0.45) {
-        deltaMs = -Math.min(95, Math.round((wristVelY - 0.35) * 90));
-      }
-      const res = gradeShot({
-        deltaMs,
-        setElbow: state.setElbow,
-        releaseExt: elbowAngle,
-        dipMinKnee: state.dipMinKnee,
-        followHoldSec: 0.42,
-      });
-      recordShotResult(res);
-      state.phase = "READY";
-      state.cooldownUntil = nowMs + 1350;
-      $("statusPill").textContent = "RELEASE";
-    } else if (timedOut) {
-      state.phase = "READY";
-    }
-  }
-
-  return { elbowAngle, kneeAngle };
+// Facing: +1 = facing/shooting toward screen right, -1 = toward left, 0 = front-on.
+function detectFacingDir(lms) {
+  const g = geo(lms);
+  const shMid = (g[11].x + g[12].x) / 2;
+  const noseDx = g[0].x - shMid;
+  const toeDx = ((g[31].x - g[29].x) + (g[32].x - g[30].x)) / 2;
+  const shoulderSpan = Math.abs(g[11].x - g[12].x);
+  const torso = Math.max(0.03, Math.abs(((g[23].y + g[24].y) / 2) - ((g[11].y + g[12].y) / 2)));
+  const sideProfile = shoulderSpan < torso * 0.55;
+  const score = noseDx * 0.6 + toeDx * 0.8;
+  if (!sideProfile && Math.abs(score) < torso * 0.12) return 0;
+  return score >= 0 ? 1 : -1;
 }
 
-// ------------------------------------------------------------ Interactive Demo Shot Synthesizer
+function resetShotTracking() {
+  state.phase = "READY";
+  state.hist = [];
+  state.pending = null;
+}
+
+function processLivePose(lms, nowMs) {
+  const f = poseFeatures(lms);
+  f.t = nowMs;
+  state.hist.push(f);
+  while (state.hist.length && nowMs - state.hist[0].t > 1600) state.hist.shift();
+
+  // Standing baseline while ready
+  if (state.phase === "READY" && !state.pending) {
+    if (!state.base) state.base = { hipY: f.hipY, ankleY: f.ankleY, torso: f.torso };
+    else if (f.knee > 160) {
+      state.base.hipY = lerp(state.base.hipY, f.hipY, 0.06);
+      state.base.ankleY = lerp(state.base.ankleY, f.ankleY, 0.06);
+      state.base.torso = lerp(state.base.torso, f.torso, 0.06);
+    }
+    state.meterProgress = lerp(state.meterProgress, 0, 0.18);
+    if (nowMs > state.cooldownUntil) state.meterLocked = false;
+    if ($("statusPill").textContent !== "LIVE") $("statusPill").textContent = "TRACKING";
+  }
+
+  // Pending shot: wait for apex confirmation + follow-through hold, then grade.
+  if (state.pending) { finalizePending(nowMs, f); return; }
+  if (nowMs < state.cooldownUntil) return;
+
+  const torso = state.base ? state.base.torso : f.torso;
+  const prev = state.hist.length > 3 ? state.hist[state.hist.length - 4] : state.hist[0];
+  const dt = Math.max(0.02, (nowMs - prev.t) / 1000);
+  const wrVelUp = (prev.wrY - f.wrY) / dt / torso; // torso/s upward
+
+  if (state.phase === "READY") {
+    if (f.knee < 158 || (f.wristAboveSh > -0.05 && f.elbow < 125 && wrVelUp > 0.6)) {
+      state.phase = "DIP"; state.phaseStartMs = nowMs;
+      state.dipMinKnee = f.knee; state.setElbow = f.elbow; state.setTuck = f.tuck;
+    }
+  } else if (state.phase === "DIP") {
+    state.dipMinKnee = Math.min(state.dipMinKnee, f.knee);
+    state.meterProgress = clamp(0.18 + (165 - f.knee) / 140, 0.12, 0.35);
+    $("statusPill").textContent = "DIP";
+    if (f.wristAboveSh > 0.02 || wrVelUp > 1.0) {
+      state.phase = "SET"; state.setElbow = f.elbow; state.setTuck = f.tuck;
+    } else if (nowMs - state.phaseStartMs > 1600) state.phase = "READY";
+  } else if (state.phase === "SET") {
+    if (f.wristAboveSh < 0.6) {
+      state.setElbow = lerp(state.setElbow, f.elbow, 0.35);
+      state.setTuck = lerp(state.setTuck, f.tuck, 0.35);
+    }
+    state.meterProgress = clamp(0.35 + f.wristAboveSh * 0.38, 0.32, 0.68);
+    $("statusPill").textContent = "SET POINT";
+    if (f.wristAboveSh > 0.42 || f.elbow > 125) state.phase = "RISE";
+    else if (nowMs - state.phaseStartMs > 1800) state.phase = "READY";
+  } else if (state.phase === "RISE") {
+    const extFrac = clamp((f.elbow - 85) / 85, 0, 1);
+    state.meterProgress = clamp(0.55 + extFrac * 0.42, 0.55, 1.05);
+    $("statusPill").textContent = "RISE";
+    const released = f.elbow >= 150 && f.wristAboveSh > 0.5;
+    if (released) beginPending(nowMs, f);
+    else if (nowMs - state.phaseStartMs > 1600) state.phase = "READY";
+  }
+}
+
+function beginPending(nowMs, f) {
+  const base = state.base || { hipY: f.hipY, ankleY: f.ankleY, torso: f.torso };
+  const torso = base.torso;
+  const win = state.hist.filter((h) => nowMs - h.t <= 1200);
+  let hipMin = Infinity, hipMinT = nowMs, ankMin = Infinity, kneeMin = state.dipMinKnee;
+  for (const h of win) {
+    if (h.hipY < hipMin) { hipMin = h.hipY; hipMinT = h.t; }
+    if (h.ankleY < ankMin) ankMin = h.ankleY;
+    kneeMin = Math.min(kneeMin, h.knee);
+  }
+  state.pending = {
+    releaseMs: nowMs,
+    releaseExt: f.elbow,
+    relH: (f.noseY - f.wrY) / torso,           // + = wrist above nose/forehead line
+    setElbow: state.setElbow,
+    tuck: state.setTuck,
+    dipMinKnee: kneeMin,
+    hipLift: (base.hipY - hipMin) / torso,
+    ankleLift: (base.ankleY - ankMin) / torso,
+    hipMinT,
+    apexConfirmed: false,
+    apexMs: hipMinT,
+    holdMs: 0,
+    lastT: nowMs,
+    wristApexT: nowMs,
+    wristMinY: f.wrY,
+  };
+  state.phase = "FOLLOW";
+  state.releaseMs = nowMs;
+  $("statusPill").textContent = "RELEASE";
+}
+
+function finalizePending(nowMs, f) {
+  const p = state.pending;
+  const dtMs = nowMs - p.lastT;
+  p.lastT = nowMs;
+  // Gooseneck hold: arm stays extended and wrist stays high after release.
+  if (f.elbow >= 142 && f.wristAboveSh > 0.35) p.holdMs += dtMs;
+  if (f.wrY < p.wristMinY) { p.wristMinY = f.wrY; p.wristApexT = nowMs; }
+
+  // Apex confirmation: hip (jump) — highest point; apex is confirmed once hips start descending.
+  const win = state.hist.filter((h) => h.t >= p.releaseMs - 700);
+  if (state.mode === "jump") {
+    let hipMin = Infinity, hipMinT = p.hipMinT;
+    for (const h of win) if (h.hipY < hipMin) { hipMin = h.hipY; hipMinT = h.t; }
+    p.apexMs = hipMinT;
+    const torso = state.base ? state.base.torso : f.torso;
+    if (f.hipY > hipMin + torso * 0.025 || nowMs - hipMinT > 260) p.apexConfirmed = true;
+  } else {
+    p.apexMs = p.wristApexT;
+    if (nowMs - p.wristApexT > 200) p.apexConfirmed = true;
+  }
+
+  const done = nowMs - p.releaseMs >= 650 || (p.apexConfirmed && nowMs - p.releaseMs >= 420);
+  if (!done) return;
+
+  let deltaMs;
+  if (state.mode === "jump") {
+    const lift = Math.max(p.hipLift, p.ankleLift);
+    if (lift < 0.035) {
+      // One-motion / low-hop or flat-footed: time against the wrist-rise peak instead of a jump apex.
+      deltaMs = clamp(p.releaseMs - p.wristApexT, -60, 140);
+      if (deltaMs < 0) deltaMs *= 0.5;
+    } else {
+      deltaMs = p.releaseMs - p.apexMs;
+      // One-motion shooters release slightly before the peak of a modest hop — allow that as on time.
+      if (deltaMs < 0) deltaMs = deltaMs * 0.55;
+    }
+  } else {
+    deltaMs = p.releaseMs - p.apexMs;
+    if (deltaMs < 0) deltaMs *= 0.6;
+  }
+  deltaMs = clamp(Math.round(deltaMs), -180, 220);
+
+  const res = gradeShot({
+    deltaMs,
+    setElbow: p.setElbow,
+    releaseExt: p.releaseExt,
+    dipMinKnee: p.dipMinKnee,
+    lift: state.mode === "jump" ? Math.max(p.hipLift, p.ankleLift) : Math.max(0, (162 - p.dipMinKnee) / 100),
+    relH: p.relH,
+    tuck: p.tuck,
+    holdSec: Math.min(0.65, p.holdMs / 1000),
+  });
+  recordShotResult(res);
+  state.pending = null;
+  state.phase = "READY";
+  state.cooldownUntil = nowMs + 700;
+}
+
+// ------------------------------------------------------------ Demo (side-profile shooter on the right, shooting left)
+// Local units: hip at origin, y down, body height ~1.0. Shooter faces LEFT (toward hoop).
 const DEMO_SCENARIOS = [
-  { deltaMs: 4, setElbow: 91, releaseExt: 171, dipMinKnee: 136, followHoldSec: 0.48 },
-  { deltaMs: -11, setElbow: 88, releaseExt: 168, dipMinKnee: 140, followHoldSec: 0.44 },
-  { deltaMs: 2, setElbow: 90, releaseExt: 173, dipMinKnee: 137, followHoldSec: 0.50 },
-  { deltaMs: -56, setElbow: 78, releaseExt: 158, dipMinKnee: 154, followHoldSec: 0.28 },
-  { deltaMs: 64, setElbow: 96, releaseExt: 162, dipMinKnee: 144, followHoldSec: 0.32 },
+  { deltaMs: 4, setElbow: 91, releaseExt: 171, dipMinKnee: 136, lift: 0.07, relH: 0.34, tuck: 0.14, holdSec: 0.48 },
+  { deltaMs: -11, setElbow: 88, releaseExt: 168, dipMinKnee: 140, lift: 0.06, relH: 0.31, tuck: 0.16, holdSec: 0.44 },
+  { deltaMs: 2, setElbow: 90, releaseExt: 173, dipMinKnee: 137, lift: 0.08, relH: 0.36, tuck: 0.12, holdSec: 0.50 },
+  { deltaMs: -56, setElbow: 78, releaseExt: 158, dipMinKnee: 154, lift: 0.05, relH: 0.12, tuck: 0.22, holdSec: 0.28 },
+  { deltaMs: 64, setElbow: 96, releaseExt: 162, dipMinKnee: 144, lift: 0.02, relH: 0.05, tuck: 0.40, holdSec: 0.22 },
 ];
+
+// Returns 33 landmarks in local units.
+function buildDemoPoseLocal(t) {
+  const jump = state.mode === "jump";
+  let crouch = 0, hop = 0;
+  if (t < 0.25) { crouch = Math.sin((t / 0.25) * Math.PI / 2); }
+  else if (t < 0.48) { crouch = lerp(1, 0.35, (t - 0.25) / 0.23); }
+  else if (t < 0.9) { const k = (t - 0.48) / 0.42; hop = Math.sin(k * Math.PI); crouch = 0; }
+  const liftAmt = jump ? 0.075 : 0.02;
+  const dy = crouch * 0.05 - hop * liftAmt;
+
+  const hipY = dy;
+  const shY = -0.30 + dy;
+  const headY = -0.43 + dy;
+  const kneeY = 0.25 + dy * 0.6 + crouch * 0.0;
+  const ankY = 0.50 - hop * liftAmt * 0.9;
+  const kneeX = 0.0 - crouch * 0.07; // knees travel forward (left) on the dip
+
+  // Shooting arm (near side), facing left: set point in front of face, release up-forward.
+  let el, wr;
+  if (t < 0.25) {
+    const k = t / 0.25;
+    el = { x: lerp(0.02, -0.06, k), y: lerp(-0.16, -0.20, k) };
+    wr = { x: lerp(-0.08, -0.13, k), y: lerp(-0.20, -0.28, k) };
+  } else if (t < 0.50) {
+    const k = (t - 0.25) / 0.25;
+    el = { x: lerp(-0.06, -0.13, k), y: lerp(-0.20, -0.33, k) };
+    wr = { x: lerp(-0.13, -0.14, k), y: lerp(-0.28, -0.47, k) };
+  } else if (t < 0.72) {
+    const k = (t - 0.50) / 0.22;
+    el = { x: lerp(-0.13, -0.17, k), y: lerp(-0.33, -0.50, k) };
+    wr = { x: lerp(-0.14, -0.27, k), y: lerp(-0.47, -0.66, k) };
+  } else {
+    // gooseneck follow-through: arm extended up-forward, wrist flicked down
+    el = { x: -0.17, y: -0.50 };
+    wr = { x: -0.28, y: -0.65 };
+  }
+  const guideEl = { x: -0.10, y: lerp(-0.20, -0.36, clamp(t * 1.6, 0, 1)) + dy };
+  const guideWr = { x: -0.17, y: lerp(-0.24, -0.45, clamp(t * 1.6, 0, 1)) + dy };
+
+  const P = (x, y) => ({ x, y, z: 0, visibility: 1 });
+  const lms = Array.from({ length: 33 }, () => P(0, hipY));
+  lms[0] = P(-0.02, headY);          // nose (facing left)
+  lms[2] = P(-0.035, headY - 0.01); lms[5] = P(-0.035, headY - 0.01);
+  lms[7] = P(0.035, headY); lms[8] = P(0.035, headY);
+  lms[11] = P(0.012, shY); lms[12] = P(-0.012, shY);
+  const isR = state.hand === "R";
+  const sE = P(el.x, el.y + dy), sW = P(wr.x, wr.y + dy);
+  const gE = P(guideEl.x + 0.03, guideEl.y), gW = P(guideWr.x + 0.03, guideWr.y);
+  if (isR) { lms[14] = sE; lms[16] = sW; lms[13] = gE; lms[15] = gW; }
+  else { lms[13] = sE; lms[15] = sW; lms[14] = gE; lms[16] = gW; }
+  // fingertips slightly beyond the wrist along the forearm direction
+  const fx = sW.x + (sW.x - sE.x) * 0.35, fy = sW.y + (sW.y - sE.y) * 0.35;
+  lms[19] = P(fx, fy); lms[20] = P(fx, fy);
+  lms[23] = P(0.012, hipY); lms[24] = P(-0.012, hipY);
+  lms[25] = P(kneeX + 0.01, kneeY); lms[26] = P(kneeX - 0.01, kneeY);
+  lms[27] = P(0.01, ankY); lms[28] = P(-0.01, ankY);
+  lms[29] = P(0.03, ankY + 0.02); lms[30] = P(0.01, ankY + 0.02);
+  lms[31] = P(-0.06, ankY + 0.025); lms[32] = P(-0.08, ankY + 0.025); // toes point left
+  return lms;
+}
+
+let demoFit = null;
+function computeDemoFit() {
+  const safe = safeStage();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i <= 40; i++) {
+    const lms = buildDemoPoseLocal(i / 40);
+    for (const idx of [0, 7, 8, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]) {
+      const p = lms[idx];
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+  }
+  minY -= 0.07; // head circle above nose
+  const lw = maxX - minX, lh = maxY - minY;
+  const availH = safe.bottom - safe.top;
+  const availW = safe.right - safe.left;
+  // Keep room beside the figure for the 2K meter.
+  const meterRoom = clamp(availH * 0.42, 70, 150);
+  const scale = Math.min((availH * 0.94) / lh, (availW - meterRoom) / lw, availH * 0.92);
+  const figH = lh * scale;
+  const topY = safe.top + (availH - figH) / 2;
+  // Place figure slightly right of center (backyard view: shooter right, hoop left), leaving meter room to its right.
+  const cxAvail = (safe.left + safe.right) / 2 + Math.min(availW * 0.06, 40);
+  const ox = cxAvail - ((minX + maxX) / 2) * scale;
+  const oy = topY - minY * scale;
+  demoFit = { scale, ox, oy, safe };
+  return demoFit;
+}
+
+function demoToScreen(lms) {
+  const fit = demoFit || computeDemoFit();
+  return lms.map((p) => ({ x: (fit.ox + p.x * fit.scale) / canvasW, y: (fit.oy + p.y * fit.scale) / canvasH, visibility: 1, z: 0 }));
+}
 
 function startDemoShot() {
   Sound.init();
@@ -774,397 +930,247 @@ function startDemoShot() {
   state.meterProgress = 0;
   state.meterGrade = null;
   state.phase = "DIP";
+  computeDemoFit();
   $("statusPill").textContent = "DEMO SHOT";
 }
 
-function buildDemoPose(tNorm) {
-  const isR = state.hand === "R";
-  const dir = isR ? 1 : -1;
-  const cx = 0.44;
-
-  let jumpOffset = 0;
-  let kneeBend = 0;
-  if (tNorm < 0.25) {
-    const k = Math.sin((tNorm / 0.25) * (Math.PI / 2));
-    kneeBend = k * 0.055;
-    jumpOffset = k * 0.04;
-  } else if (tNorm < 0.48) {
-    const k = (tNorm - 0.25) / 0.23;
-    kneeBend = lerp(0.055, 0.025, k);
-    jumpOffset = lerp(0.04, 0.01, k);
-  } else if (tNorm < 0.85) {
-    const k = (tNorm - 0.48) / 0.37;
-    const lift = state.mode === "jump" ? -0.10 : -0.022;
-    jumpOffset = Math.sin(k * Math.PI) * lift;
-    kneeBend = 0.008;
-  } else {
-    const k = (tNorm - 0.85) / 0.15;
-    jumpOffset = lerp(0, 0.01, k);
-    kneeBend = lerp(0.008, 0.02, k);
-  }
-
-  const headY = 0.28 + jumpOffset;
-  const shY = 0.36 + jumpOffset;
-  const hipY = 0.52 + jumpOffset;
-  const kneeY = 0.65 + jumpOffset * 0.85 + kneeBend * 0.4;
-  const ankY = 0.76 + jumpOffset * 0.75;
-
-  let elX = cx + dir * 0.07;
-  let elY = shY + 0.06;
-  let wrX = cx + dir * 0.09;
-  let wrY = shY + 0.02;
-
-  if (tNorm < 0.25) {
-    const k = tNorm / 0.25;
-    elX = cx + dir * lerp(0.06, 0.08, k);
-    elY = shY + lerp(0.09, 0.06, k);
-    wrX = cx + dir * lerp(0.08, 0.05, k);
-    wrY = shY + lerp(0.10, 0.02, k);
-  } else if (tNorm < 0.50) {
-    const k = (tNorm - 0.25) / 0.25;
-    elX = cx + dir * lerp(0.08, 0.09, k);
-    elY = shY + lerp(0.06, -0.02, k);
-    wrX = cx + dir * lerp(0.05, 0.07, k);
-    wrY = shY + lerp(0.02, -0.10, k);
-  } else if (tNorm < 0.74) {
-    const k = (tNorm - 0.50) / 0.24;
-    elX = cx + dir * lerp(0.09, 0.08, k);
-    elY = shY + lerp(-0.02, -0.09, k);
-    wrX = cx + dir * lerp(0.07, 0.11, k);
-    wrY = shY + lerp(-0.10, -0.20, k);
-  } else {
-    elX = cx + dir * 0.08;
-    elY = shY - 0.09;
-    wrX = cx + dir * 0.12;
-    wrY = shY - 0.19;
-  }
-
-  const lms = Array.from({ length: 33 }, () => ({ x: cx, y: hipY, z: 0, visibility: 0.98 }));
-  lms[0] = { x: cx, y: headY, z: 0, visibility: 1 };
-  lms[11] = { x: cx - 0.055, y: shY, z: 0, visibility: 1 };
-  lms[12] = { x: cx + 0.055, y: shY, z: 0, visibility: 1 };
-
-  const guideEl = { x: cx - dir * 0.085, y: lerp(shY + 0.06, shY - 0.06, clamp(tNorm * 1.4, 0, 1)), z: 0, visibility: 1 };
-  const guideWr = { x: cx - dir * 0.025, y: lerp(shY + 0.04, shY - 0.10, clamp(tNorm * 1.4, 0, 1)), z: 0, visibility: 1 };
-
-  if (isR) {
-    lms[14] = { x: elX, y: elY, z: 0, visibility: 1 };
-    lms[16] = { x: wrX, y: wrY, z: 0, visibility: 1 };
-    lms[13] = guideEl;
-    lms[15] = guideWr;
-  } else {
-    lms[13] = { x: elX, y: elY, z: 0, visibility: 1 };
-    lms[15] = { x: wrX, y: wrY, z: 0, visibility: 1 };
-    lms[14] = guideEl;
-    lms[16] = guideWr;
-  }
-
-  lms[23] = { x: cx - 0.045, y: hipY, z: 0, visibility: 1 };
-  lms[24] = { x: cx + 0.045, y: hipY, z: 0, visibility: 1 };
-  lms[25] = { x: cx - 0.05 - kneeBend * 0.8, y: kneeY, z: 0, visibility: 1 };
-  lms[26] = { x: cx + 0.05 + kneeBend * 0.8, y: kneeY, z: 0, visibility: 1 };
-  lms[27] = { x: cx - 0.05, y: ankY, z: 0, visibility: 1 };
-  lms[28] = { x: cx + 0.05, y: ankY, z: 0, visibility: 1 };
-
-  return lms;
-}
-
 function stepDemo(nowMs) {
-  const dur = 1350;
-  const elapsed = nowMs - state.demoStartMs;
-  const t = clamp(elapsed / dur, 0, 1);
-  const lms = buildDemoPose(t);
-
+  const dur = 1500;
+  const t = clamp((nowMs - state.demoStartMs) / dur, 0, 1);
   const sc = state.demoScenario;
   const targetReleaseT = clamp(0.70 + sc.deltaMs / 500, 0.56, 0.84);
-
   if (!state.demoReleased) {
-    if (t < 0.25) {
-      state.phase = "DIP";
-      state.meterProgress = (t / 0.25) * 0.24;
-    } else if (t < 0.50) {
-      state.phase = "SET";
-      state.meterProgress = 0.24 + ((t - 0.25) / 0.25) * 0.30;
-    } else {
+    if (t < 0.25) { state.phase = "DIP"; state.meterProgress = (t / 0.25) * 0.24; }
+    else if (t < 0.50) { state.phase = "SET"; state.meterProgress = 0.24 + ((t - 0.25) / 0.25) * 0.30; }
+    else {
       state.phase = "RISE";
       const riseFrac = (t - 0.50) / Math.max(0.1, targetReleaseT - 0.50);
       const targetMeter = clamp(0.82 + (sc.deltaMs / 160) * 0.30, 0.35, 1.05);
       state.meterProgress = lerp(0.54, targetMeter, clamp(riseFrac, 0, 1));
     }
-
     if (t >= targetReleaseT) {
       state.demoReleased = true;
       state.phase = "FOLLOW";
-      const res = gradeShot(sc);
-      recordShotResult(res);
+      recordShotResult(gradeShot(sc));
     }
   }
-
   if (t >= 1) {
     state.demoActive = false;
     state.phase = "READY";
     $("statusPill").textContent = state.camActive ? "TRACKING" : "READY";
   }
-
-  return lms;
+  return demoToScreen(buildDemoPoseLocal(t));
 }
 
-// ------------------------------------------------------------ Canvas Renderer (Skeleton + 2K Meter)
+// ------------------------------------------------------------ Canvas
 const canvas = $("hudCanvas");
 const ctx = canvas.getContext("2d");
 let canvasW = 390;
 let canvasH = 844;
+let lastMeterCenter = null;
 
 function resizeCanvas() {
   const rect = $("stage").getBoundingClientRect();
   canvasW = Math.max(240, Math.round(rect.width));
-  canvasH = Math.max(320, Math.round(rect.height));
+  canvasH = Math.max(240, Math.round(rect.height));
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(canvasW * dpr);
   canvas.height = Math.round(canvasH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  demoFit = null;
 }
 
-const BODY_EDGES = [
-  [11, 12], [11, 23], [12, 24], [23, 24],
-  [23, 25], [25, 27], [24, 26], [26, 28],
-];
+// Map normalized landmark coords to canvas pixels, matching object-fit: cover + digital zoom + mirror.
+function videoMapper(mirrored) {
+  const v = $("video");
+  const vw = v.videoWidth || 1280, vh = v.videoHeight || 720;
+  const s = Math.max(canvasW / vw, canvasH / vh) * state.zoom;
+  const dw = vw * s, dh = vh * s;
+  const ox = (canvasW - dw) / 2, oy = (canvasH - dh) / 2;
+  return (p) => ({ x: ox + (mirrored ? 1 - p.x : p.x) * dw, y: oy + p.y * dh, v: p.visibility ?? 1 });
+}
+const normMapper = (p) => ({ x: p.x * canvasW, y: p.y * canvasH, v: p.visibility ?? 1 });
 
 function drawCourtBackdrop() {
   if (state.camActive) return;
+  const safe = safeStage();
   ctx.save();
   ctx.strokeStyle = "rgba(56, 189, 248, 0.10)";
   ctx.lineWidth = 1.5;
-  const cx = canvasW * 0.5;
-  const cy = canvasH * 0.48;
+  const cx = canvasW * 0.5, cy = (safe.top + safe.bottom) / 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, Math.min(canvasW, canvasH) * 0.34, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, cy);
-  ctx.lineTo(canvasW, cy);
+  ctx.arc(cx, cy, Math.min(canvasW, safe.bottom - safe.top) * 0.42, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
 
-function drawSkeleton(lms, mirrored) {
-  if (!lms || lms.length < 29) return;
-  const toPt = (idx) => {
-    const p = lms[idx];
-    return {
-      x: (mirrored ? 1 - p.x : p.x) * canvasW,
-      y: p.y * canvasH,
-      v: p.visibility ?? 1,
-    };
-  };
+const BODY_EDGES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+
+function skeletonBox(lms, map) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const idx of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32]) {
+    const p = map(lms[idx]);
+    if (p.v < 0.3) continue;
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  if (!isFinite(minY)) return null;
+  return { minX, maxX, minY, maxY, h: Math.max(20, maxY - minY), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+function drawSkeleton(lms, map) {
+  if (!lms || lms.length < 29) return null;
+  const box = skeletonBox(lms, map);
+  if (!box) return null;
+  // Auto-scale stroke/joints by detected body height: small 15–30% shooters stay crisp.
+  const k = clamp(box.h / 300, 0.62, 1.25);
+  const toPt = (i) => map(lms[i]);
 
   ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
 
   if (state.streak >= 3) {
-    const hipL = toPt(23);
-    const hipR = toPt(24);
-    const cx = (hipL.x + hipR.x) * 0.5;
-    const cy = (hipL.y + hipR.y) * 0.5 - 30;
-    const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 120);
+    const r = clamp(box.h * 0.55, 50, 140);
+    const grad = ctx.createRadialGradient(box.cx, box.cy, 8, box.cx, box.cy, r);
     grad.addColorStop(0, "rgba(255, 107, 0, 0.28)");
     grad.addColorStop(0.6, "rgba(0, 255, 135, 0.10)");
     grad.addColorStop(1, "rgba(255, 107, 0, 0)");
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 120, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(box.cx, box.cy, r, 0, Math.PI * 2); ctx.fill();
   }
 
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-  ctx.lineWidth = 3.5;
-  ctx.shadowColor = "rgba(56, 189, 248, 0.6)";
-  ctx.shadowBlur = 10;
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+  ctx.lineWidth = 3.5 * k;
+  ctx.shadowColor = "rgba(56, 189, 248, 0.6)"; ctx.shadowBlur = 10;
   for (const [a, b] of BODY_EDGES) {
-    const pa = toPt(a);
-    const pb = toPt(b);
+    const pa = toPt(a), pb = toPt(b);
     if (pa.v < 0.35 || pb.v < 0.35) continue;
-    ctx.beginPath();
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
   }
 
   const isR = state.hand === "R";
-  const gEdges = isR ? [[11, 13], [13, 15]] : [[12, 14], [14, 16]];
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.85)";
-  ctx.lineWidth = 3;
-  ctx.shadowBlur = 4;
-  for (const [a, b] of gEdges) {
-    const pa = toPt(a);
-    const pb = toPt(b);
-    ctx.beginPath();
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
-    ctx.stroke();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.85)"; ctx.lineWidth = 3 * k; ctx.shadowBlur = 4;
+  for (const [a, b] of isR ? [[11, 13], [13, 15]] : [[12, 14], [14, 16]]) {
+    const pa = toPt(a), pb = toPt(b);
+    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
   }
 
   const sIdx = isR ? [12, 14, 16] : [11, 13, 15];
-  const sSh = toPt(sIdx[0]);
-  const sEl = toPt(sIdx[1]);
-  const sWr = toPt(sIdx[2]);
+  const sSh = toPt(sIdx[0]), sEl = toPt(sIdx[1]), sWr = toPt(sIdx[2]);
   ctx.strokeStyle = state.meterGrade?.code === "GR" && performance.now() < state.meterFlashUntil ? "#00ff87" : "#ffd166";
-  ctx.lineWidth = 5;
-  ctx.shadowColor = "rgba(0, 255, 135, 0.75)";
-  ctx.shadowBlur = 14;
-  ctx.beginPath();
-  ctx.moveTo(sSh.x, sSh.y);
-  ctx.lineTo(sEl.x, sEl.y);
-  ctx.lineTo(sWr.x, sWr.y);
-  ctx.stroke();
+  ctx.lineWidth = 5 * k;
+  ctx.shadowColor = "rgba(0, 255, 135, 0.75)"; ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.moveTo(sSh.x, sSh.y); ctx.lineTo(sEl.x, sEl.y); ctx.lineTo(sWr.x, sWr.y); ctx.stroke();
 
   const nose = toPt(0);
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(nose.x, nose.y, 14, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.9)"; ctx.lineWidth = 2.5 * k;
+  ctx.beginPath(); ctx.arc(nose.x, nose.y, 13 * k, 0, Math.PI * 2); ctx.stroke();
 
-  const nodes = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
   ctx.shadowBlur = 8;
-  for (const idx of nodes) {
+  for (const idx of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
     const p = toPt(idx);
     if (p.v < 0.35) continue;
-    const isShoot = sIdx.includes(idx);
-    ctx.fillStyle = isShoot ? "#00ff87" : "#e0f2fe";
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, isShoot ? 5.5 : 4, 0, Math.PI * 2);
-    ctx.fill();
+    const shoot = sIdx.includes(idx);
+    ctx.fillStyle = shoot ? "#00ff87" : "#e0f2fe";
+    ctx.beginPath(); ctx.arc(p.x, p.y, (shoot ? 5.5 : 4) * k, 0, Math.PI * 2); ctx.fill();
   }
 
-  const liveElbow = Math.round(angleDeg(lms[sIdx[0]], lms[sIdx[1]], lms[sIdx[2]]));
+  // Elbow badge (aspect-corrected angle)
+  const g = geo(lms);
+  const liveElbow = Math.round(angleDeg(g[sIdx[0]], g[sIdx[1]], g[sIdx[2]]));
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "rgba(7, 11, 18, 0.82)";
-  ctx.strokeStyle = "rgba(0, 255, 135, 0.65)";
-  ctx.lineWidth = 1.2;
-  const bx = sEl.x + (isR ? 14 : -54);
-  const by = sEl.y - 12;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, 40, 20, 6);
-  ctx.fill();
-  ctx.stroke();
+  const bw = 40, bh = 20;
+  let bx = sEl.x + (sEl.x < box.cx ? -bw - 10 : 10);
+  let by = sEl.y - 10;
+  bx = clamp(bx, 4, canvasW - bw - 4);
+  ctx.fillStyle = "rgba(7, 11, 18, 0.82)"; ctx.strokeStyle = "rgba(0, 255, 135, 0.65)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#00ff87";
   ctx.font = "800 11px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(liveElbow + "°", bx + 20, by + 10.5);
-
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(liveElbow + "°", bx + bw / 2, by + bh / 2 + 0.5);
   ctx.restore();
+  return box;
 }
 
-function draw2KShotMeter(nowMs) {
-  const isR = state.hand === "R";
-  const radius = Math.min(canvasW * 0.28, 118);
-  const cx = isR ? Math.min(canvasW - 52, canvasW * 0.60) : Math.max(52, canvasW * 0.40);
-  const cy = clamp(canvasH * 0.45, 205, canvasH - 275);
+function draw2KShotMeter(nowMs, box, facingDir) {
+  const safe = safeStage();
+  const safeH = safe.bottom - safe.top;
+  let radius, cx, cy;
+  if (box) {
+    radius = clamp(box.h * 0.42, 46, Math.min(118, safeH * 0.40));
+    // Place meter on the side opposite the hoop direction (behind the shooter), else on shooting-hand side.
+    let side;
+    if (facingDir === -1) side = 1;       // shooting left -> meter to the right
+    else if (facingDir === 1) side = -1;  // shooting right -> meter to the left
+    else side = state.hand === "R" ? 1 : -1;
+    const gap = clamp(box.h * 0.12, 10, 40);
+    cx = side > 0 ? box.maxX + gap + radius * 0.55 : box.minX - gap - radius * 0.55;
+    // If no room on that side, flip.
+    if (cx + radius * 0.75 > safe.right || cx - radius * 0.75 < safe.left) {
+      cx = side > 0 ? box.minX - gap - radius * 0.55 : box.maxX + gap + radius * 0.55;
+    }
+    cy = box.minY + box.h * 0.36;
+  } else {
+    radius = clamp(safeH * 0.26, 46, 118);
+    cx = state.hand === "R" ? canvasW * 0.64 : canvasW * 0.36;
+    cy = (safe.top + safe.bottom) / 2;
+  }
+  const halfW = radius + 14;
+  cx = clamp(cx, safe.left + halfW, safe.right - halfW);
+  cy = clamp(cy, safe.top + radius + 12, safe.bottom - radius - 12);
+  lastMeterCenter = { x: cx, y: cy };
 
-  const startAngle = isR ? 0.42 * Math.PI : 0.58 * Math.PI;
-  const endAngle = isR ? -0.44 * Math.PI : 1.44 * Math.PI;
-  const ccw = isR;
-
-  const angleAt = (frac) => {
-    const f = clamp(frac, 0, 1.08);
-    return startAngle + (endAngle - startAngle) * (f / 1.08);
-  };
+  const isRightSide = cx >= (box ? box.cx : canvasW / 2);
+  const startAngle = isRightSide ? 0.42 * Math.PI : 0.58 * Math.PI;
+  const endAngle = isRightSide ? -0.44 * Math.PI : 1.44 * Math.PI;
+  const ccw = isRightSide;
+  const angleAt = (frac) => startAngle + (endAngle - startAngle) * (clamp(frac, 0, 1.08) / 1.08);
 
   const bonusFrac = (state.meterBonusMs / 14) * 0.04;
-  const greenCenter = 0.82;
-  const greenHalf = 0.075 + bonusFrac;
-  const greenLo = greenCenter - greenHalf;
-  const greenHi = greenCenter + greenHalf;
+  const greenLo = 0.82 - (0.075 + bonusFrac), greenHi = 0.82 + (0.075 + bonusFrac);
 
   ctx.save();
   ctx.lineCap = "round";
-
-  ctx.strokeStyle = "rgba(10, 16, 28, 0.86)";
-  ctx.lineWidth = 20;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, startAngle, endAngle, ccw);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.32)";
-  ctx.lineWidth = 14;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, startAngle, endAngle, ccw);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(0, 255, 135, 0.45)";
-  ctx.lineWidth = 14;
-  ctx.shadowColor = "rgba(0, 255, 135, 0.65)";
-  ctx.shadowBlur = 12;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, angleAt(greenLo), angleAt(greenHi), ccw);
-  ctx.stroke();
+  ctx.strokeStyle = "rgba(10, 16, 28, 0.86)"; ctx.lineWidth = 20;
+  ctx.beginPath(); ctx.arc(cx, cy, radius, startAngle, endAngle, ccw); ctx.stroke();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.32)"; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.arc(cx, cy, radius, startAngle, endAngle, ccw); ctx.stroke();
+  ctx.strokeStyle = "rgba(0, 255, 135, 0.45)"; ctx.lineWidth = 14;
+  ctx.shadowColor = "rgba(0, 255, 135, 0.65)"; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.arc(cx, cy, radius, angleAt(greenLo), angleAt(greenHi), ccw); ctx.stroke();
 
   const fillVal = clamp(state.meterProgress, 0, 1.08);
   if (fillVal > 0.02) {
-    let fillColor = "#38bdf8";
-    if (state.meterLocked && state.meterGrade) {
-      fillColor = state.meterGrade.tier === "green" ? "#00ff87" : state.meterGrade.tier === "amber" ? "#ffb800" : "#ff3b5c";
-    } else if (fillVal >= greenLo && fillVal <= greenHi) {
-      fillColor = "#00ff87";
-    } else if (fillVal > greenHi) {
-      fillColor = "#ff3b5c";
-    } else if (fillVal > 0.55) {
-      fillColor = "#ffb800";
-    }
-
-    ctx.strokeStyle = fillColor;
-    ctx.lineWidth = 11;
-    ctx.shadowColor = fillColor;
+    let c = "#38bdf8";
+    if (state.meterLocked && state.meterGrade) c = state.meterGrade.tier === "green" ? "#00ff87" : state.meterGrade.tier === "amber" ? "#ffb800" : "#ff3b5c";
+    else if (fillVal >= greenLo && fillVal <= greenHi) c = "#00ff87";
+    else if (fillVal > greenHi) c = "#ff3b5c";
+    else if (fillVal > 0.55) c = "#ffb800";
+    ctx.strokeStyle = c; ctx.lineWidth = 11; ctx.shadowColor = c;
     ctx.shadowBlur = state.meterGrade?.code === "GR" && nowMs < state.meterFlashUntil ? 24 : 12;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, startAngle, angleAt(fillVal), ccw);
-    ctx.stroke();
-
-    const aTip = angleAt(fillVal);
-    const tx = cx + Math.cos(aTip) * radius;
-    const ty = cy + Math.sin(aTip) * radius;
-    ctx.fillStyle = "#ffffff";
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(tx, ty, 6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, startAngle, angleAt(fillVal), ccw); ctx.stroke();
+    const a = angleAt(fillVal);
+    ctx.fillStyle = "#ffffff"; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, 6, 0, Math.PI * 2); ctx.fill();
   }
 
-  const aMid = angleAt(greenCenter);
-  const mx1 = cx + Math.cos(aMid) * (radius - 11);
-  const my1 = cy + Math.sin(aMid) * (radius - 11);
-  const mx2 = cx + Math.cos(aMid) * (radius + 11);
-  const my2 = cy + Math.sin(aMid) * (radius + 11);
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 2.5;
-  ctx.shadowBlur = 0;
+  const aMid = angleAt(0.82);
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.shadowBlur = 0;
   ctx.beginPath();
-  ctx.moveTo(mx1, my1);
-  ctx.lineTo(mx2, my2);
+  ctx.moveTo(cx + Math.cos(aMid) * (radius - 11), cy + Math.sin(aMid) * (radius - 11));
+  ctx.lineTo(cx + Math.cos(aMid) * (radius + 11), cy + Math.sin(aMid) * (radius + 11));
   ctx.stroke();
 
-  const lx = cx + (isR ? radius - 22 : -radius + 22);
+  const lx = cx + (isRightSide ? radius - 22 : -radius + 22);
   const ly = cy + radius * 0.56;
-  ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-  ctx.strokeStyle = "rgba(0, 255, 135, 0.4)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(lx - 32, ly - 11, 64, 22, 6);
-  ctx.fill();
-  ctx.stroke();
-
+  ctx.fillStyle = "rgba(15, 23, 42, 0.85)"; ctx.strokeStyle = "rgba(0, 255, 135, 0.4)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(lx - 32, ly - 11, 64, 22, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = state.meterLocked && state.meterGrade?.code === "GR" ? "#00ff87" : "#e2e8f0";
   ctx.font = "900 10px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const lbl = state.meterLocked && state.meterGrade
-    ? (state.meterGrade.code === "GR" ? "GREEN!" : state.meterGrade.code)
-    : state.phase;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const lbl = state.meterLocked && state.meterGrade ? (state.meterGrade.code === "GR" ? "GREEN!" : state.meterGrade.code) : state.phase;
   ctx.fillText(lbl, lx, ly + 0.5);
-
   ctx.restore();
 }
 
@@ -1172,50 +1178,29 @@ function drawSplashEffects() {
   ctx.save();
   for (let i = state.splashRings.length - 1; i >= 0; i--) {
     const r = state.splashRings[i];
-    r.r += 4.5;
-    r.alpha -= 0.032;
-    if (r.alpha <= 0 || r.r >= r.maxR) {
-      state.splashRings.splice(i, 1);
-      continue;
-    }
+    r.r += 4.5; r.alpha -= 0.032;
+    if (r.alpha <= 0 || r.r >= r.maxR) { state.splashRings.splice(i, 1); continue; }
     ctx.strokeStyle = "rgba(0, 255, 135, " + r.alpha.toFixed(3) + ")";
-    ctx.lineWidth = 4;
-    ctx.shadowColor = "#00ff87";
-    ctx.shadowBlur = 16;
-    ctx.beginPath();
-    ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.lineWidth = 4; ctx.shadowColor = "#00ff87"; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2); ctx.stroke();
   }
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const p = state.particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vx *= 0.96;
-    p.vy *= 0.96;
-    p.alpha -= 0.025;
-    if (p.alpha <= 0) {
-      state.particles.splice(i, 1);
-      continue;
-    }
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.96; p.vy *= 0.96; p.alpha -= 0.025;
+    if (p.alpha <= 0) { state.particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.alpha; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
 
-// ------------------------------------------------------------ Camera Lifecycle
+// ------------------------------------------------------------ Camera
 const videoEl = $("video");
 
 function showToast(msg) {
   const el = $("poseToast");
   if (!el) return;
-  if (!msg) {
-    el.classList.add("hidden");
-    return;
-  }
+  if (!msg) { el.classList.add("hidden"); return; }
   el.textContent = msg;
   el.classList.remove("hidden");
 }
@@ -1224,48 +1209,59 @@ async function startCamera() {
   Sound.init();
   $("startOverlay")?.classList.add("hidden");
   stopCamera();
-
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     showToast("Camera unavailable in this browser — use ▶ Demo Shot to test the 2K HUD.");
     return;
   }
-
   try {
+    await refreshLenses();
+    applyLens();
+    const lens = currentLens();
     showToast("Starting live camera (on-device only)...");
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: {
-        facingMode: { ideal: state.facing },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-      },
+      video: Object.assign(
+        lens.deviceId ? { deviceId: { exact: lens.deviceId } } : { facingMode: { ideal: lens.facing } },
+        { width: { ideal: 1280 }, height: { ideal: 720 } }
+      ),
     });
     state.stream = stream;
     videoEl.srcObject = stream;
     videoEl.classList.add("active");
-    videoEl.classList.toggle("mirror", state.facing === "user");
+    // Labels become available only after permission — refresh and sync the active lens.
+    await refreshLenses();
+    try {
+      const track = stream.getVideoTracks()[0];
+      const st = track && track.getSettings ? track.getSettings() : {};
+      if (st.deviceId) {
+        const i = state.lenses.findIndex((l) => l.deviceId === st.deviceId);
+        if (i >= 0) state.lensIdx = i;
+      } else if (st.facingMode) {
+        const i = state.lenses.findIndex((l) => l.facing === st.facingMode);
+        if (i >= 0) state.lensIdx = i;
+      }
+    } catch {}
+    applyLens();
+    syncControlLabels();
+    applyZoom();
     await videoEl.play();
     state.camActive = true;
     state.lastVideoTime = -1;
+    state.base = null;
+    resetShotTracking();
     syncControlLabels();
-
     if (!state.landmarker && !state.loadingModel) {
       state.loadingModel = true;
       let steps = 0;
       showToast("Loading on-device pose tracker (0/9)...");
       try {
-        const res = await createPoseLandmarker(() => {
-          steps++;
-          showToast("Loading on-device pose tracker (" + Math.min(steps, 9) + "/9)...");
-        });
+        const res = await createPoseLandmarker(() => { steps++; showToast("Loading on-device pose tracker (" + Math.min(steps, 9) + "/9)..."); });
         state.landmarker = res.landmarker;
-        $("statusPill").textContent = "LIVE · " + res.delegate;
+        $("statusPill").textContent = "LIVE";
         showToast("");
       } catch (err) {
         showToast("Pose tracker load failed: " + (err?.message || "check connection"));
-      } finally {
-        state.loadingModel = false;
-      }
+      } finally { state.loadingModel = false; }
     } else {
       showToast("");
       $("statusPill").textContent = "TRACKING";
@@ -1278,10 +1274,7 @@ async function startCamera() {
 }
 
 function stopCamera() {
-  if (state.stream) {
-    state.stream.getTracks().forEach((t) => t.stop());
-    state.stream = null;
-  }
+  if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
   videoEl.srcObject = null;
   videoEl.classList.remove("active");
   state.camActive = false;
@@ -1291,18 +1284,23 @@ function stopCamera() {
   $("statusPill").textContent = "READY";
 }
 
-// ------------------------------------------------------------ Main Animation Loop
+// ------------------------------------------------------------ Loop
+let lastFacingDir = -1;
 function frameLoop(nowMs) {
   ctx.clearRect(0, 0, canvasW, canvasH);
   drawCourtBackdrop();
 
-  let activeLms = null;
-  let mirrored = false;
-
+  let lms = null, map = normMapper, facingDir = -1;
   if (state.demoActive) {
-    activeLms = stepDemo(nowMs);
-    mirrored = false;
-  } else if (state.camActive && state.landmarker && videoEl.readyState >= 2) {
+    lms = stepDemo(nowMs);
+    state.demoLms = lms;
+    facingDir = -1;
+  } else if (!state.camActive && state.demoLms && !$("startOverlay")?.classList.contains("hidden") === false) {
+    // keep last demo pose visible briefly? no — clear
+    state.demoLms = null;
+  }
+
+  if (!state.demoActive && state.camActive && state.landmarker && videoEl.readyState >= 2) {
     const vt = videoEl.currentTime;
     if (vt !== state.lastVideoTime) {
       state.lastVideoTime = vt;
@@ -1310,86 +1308,64 @@ function frameLoop(nowMs) {
         const res = state.landmarker.detectForVideo(videoEl, nowMs);
         if (res && res.landmarks && res.landmarks.length > 0) {
           state.lastPoseAt = nowMs;
-          const sm = smoothLandmarks(res.landmarks[0]);
-          processLivePose(sm, nowMs);
+          processLivePose(smoothLandmarks(res.landmarks[0]), nowMs);
         }
-      } catch { /* ignore transient frame error */ }
+      } catch {}
     }
     if (state.smoothLms && nowMs - state.lastPoseAt < 600) {
-      activeLms = state.smoothLms;
-      mirrored = state.facing === "user";
+      lms = state.smoothLms;
+      map = videoMapper(isFrontLens());
+      const fd = detectFacingDir(lms);
+      lastFacingDir = isFrontLens() ? -fd : fd;
+      facingDir = lastFacingDir;
     }
   }
 
-  if (activeLms) {
-    drawSkeleton(activeLms, mirrored);
-  }
-
-  draw2KShotMeter(nowMs);
+  let box = null;
+  if (lms) box = drawSkeleton(lms, map);
+  draw2KShotMeter(nowMs, box, facingDir);
   drawSplashEffects();
-
   requestAnimationFrame(frameLoop);
 }
 
-// ------------------------------------------------------------ Event Wiring & Boot
+// ------------------------------------------------------------ Events
+function cycleZoom() {
+  const i = ZOOMS.indexOf(state.zoom);
+  state.zoom = ZOOMS[(i + 1) % ZOOMS.length];
+  savePrefs();
+  syncControlLabels();
+}
+
 function wireEvents() {
   $("startCamBtn")?.addEventListener("click", () => startCamera());
   $("startDemoBtn")?.addEventListener("click", () => startDemoShot());
   $("demoBtn")?.addEventListener("click", () => startDemoShot());
-
-  $("camBtn")?.addEventListener("click", () => {
-    if (state.camActive) stopCamera();
-    else startCamera();
-  });
-
-  $("flipBtn")?.addEventListener("click", () => {
-    state.facing = state.facing === "user" ? "environment" : "user";
+  $("camBtn")?.addEventListener("click", () => { if (state.camActive) stopCamera(); else startCamera(); });
+  $("flipBtn")?.addEventListener("click", async () => {
+    await refreshLenses();
+    state.lensIdx = (state.lensIdx + 1) % Math.max(1, state.lenses.length);
+    applyLens();
+    syncControlLabels();
     if (state.camActive) startCamera();
+    else showToast("Lens: " + state.lensLabel + (state.lenses.length > 2 ? " (" + (state.lensIdx + 1) + "/" + state.lenses.length + ")" : ""));
+    setTimeout(() => { if (!state.loadingModel && $("poseToast")?.textContent?.startsWith("Lens:")) showToast(""); }, 1800);
   });
-
-  $("modeBtn")?.addEventListener("click", () => {
-    state.mode = state.mode === "jump" ? "set" : "jump";
-    savePrefs();
-    syncControlLabels();
-  });
-
-  $("handBtn")?.addEventListener("click", () => {
-    state.hand = state.hand === "R" ? "L" : "R";
-    savePrefs();
-    syncControlLabels();
-  });
-
-  $("soundBtn")?.addEventListener("click", () => {
-    Sound.enabled = !Sound.enabled;
-    if (Sound.enabled) Sound.init();
-    savePrefs();
-    syncControlLabels();
-  });
-
-  $("logBtn")?.addEventListener("click", () => {
-    renderLogDrawer();
-    $("logDrawer")?.classList.toggle("hidden");
-  });
-
-  $("closeLogBtn")?.addEventListener("click", () => {
-    $("logDrawer")?.classList.add("hidden");
-  });
-
+  $("modeBtn")?.addEventListener("click", () => { state.mode = state.mode === "jump" ? "set" : "jump"; demoFit = null; savePrefs(); syncControlLabels(); });
+  $("handBtn")?.addEventListener("click", () => { state.hand = state.hand === "R" ? "L" : "R"; savePrefs(); syncControlLabels(); });
+  $("soundBtn")?.addEventListener("click", () => { Sound.enabled = !Sound.enabled; if (Sound.enabled) Sound.init(); savePrefs(); syncControlLabels(); });
+  $("zoomBtn")?.addEventListener("click", cycleZoom);
+  $("zoomCtrlBtn")?.addEventListener("click", cycleZoom);
+  $("logBtn")?.addEventListener("click", () => { renderLogDrawer(); $("logDrawer")?.classList.toggle("hidden"); });
+  $("closeLogBtn")?.addEventListener("click", () => $("logDrawer")?.classList.add("hidden"));
   $("resetBtn")?.addEventListener("click", () => {
-    state.shots = [];
-    state.streak = 0;
-    state.bestStreak = 0;
-    state.meterBonusMs = 0;
-    state.meterLocked = false;
-    state.meterProgress = 0;
-    state.meterGrade = null;
-    saveSession();
-    updateHudNumbers(null);
-    renderLogDrawer();
+    state.shots = []; state.streak = 0; state.bestStreak = 0;
+    state.meterBonusMs = 0; state.meterLocked = false; state.meterProgress = 0; state.meterGrade = null;
+    state.demoIndex = 0;
+    saveSession(); updateHudNumbers(null); renderLogDrawer();
   });
-
-  window.addEventListener("resize", resizeCanvas);
-  window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 120));
+  const onResize = () => { resizeCanvas(); };
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", () => setTimeout(onResize, 120));
 }
 
 function boot() {
@@ -1401,6 +1377,25 @@ function boot() {
   wireEvents();
   initUpdateWatcher();
   requestAnimationFrame(frameLoop);
+  refreshLenses().then(() => { applyLens(); syncControlLabels(); });
+  window.__shotCoachDebug = {
+    safe: () => safeStage(),
+    demoFit: () => demoFit,
+    demoBounds: () => {
+      if (!demoFit) return null;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i <= 40; i++) {
+        for (const p of buildDemoPoseLocal(i / 40)) {
+          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        }
+      }
+      minY -= 0.07;
+      return { top: demoFit.oy + minY * demoFit.scale, bottom: demoFit.oy + maxY * demoFit.scale, left: demoFit.ox + minX * demoFit.scale, right: demoFit.ox + maxX * demoFit.scale };
+    },
+    lenses: () => ({ list: state.lenses.map((l) => l.name + (l.front ? " [front]" : " [rear]")), idx: state.lensIdx, label: state.lensLabel, front: state.lensFront, transform: $("video").style.transform }),
+    state: () => ({ shots: state.shots.length, streak: state.streak, zoom: state.zoom, mode: state.mode, hand: state.hand }),
+  };
 }
 
 boot();
