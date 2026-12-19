@@ -13,7 +13,7 @@
 <title>Squishy World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-19-squishy-world-2">
+<link rel="stylesheet" href="styles.css?v=2026-12-19-squishy-world-3">
 </head>
 <body>
 <div id="app">
@@ -21,7 +21,8 @@
     <h1 class="title"><span aria-hidden="true">🫧</span> Squishy World</h1>
     <div class="topbtns">
       <button id="updateBtn" class="pill update" type="button" hidden aria-label="New update available — tap to reload"><span class="upd-arrow" aria-hidden="true">⬇</span><span class="upd-lbl">Update</span></button>
-      <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 Sound On</button>
+      <button id="shareBtn" class="pill share" type="button" data-stamp="Squishy World ✨" data-file="squishy-world" aria-label="Share a picture of my creation">📸 Share</button>
+      <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 <span class="snd-lbl">Sound On</span></button>
     </div>
   </header>
 
@@ -93,8 +94,9 @@
   </footer>
 </div>
 
-<script src="app.js?v=2026-12-19-squishy-world-2"></script>
-<script type="module" src="plush3d.js?v=2026-12-19-squishy-world-2"></script>
-<script type="module" src="avatar3d.js?v=2026-12-19-squishy-world-2"></script>
+<script src="app.js?v=2026-12-19-squishy-world-3"></script>
+<script type="module" src="plush3d.js?v=2026-12-19-squishy-world-3"></script>
+<script type="module" src="avatar3d.js?v=2026-12-19-squishy-world-3"></script>
+<script src="share.js?v=2026-12-19-squishy-world-3"></script>
 </body>
 </html>
