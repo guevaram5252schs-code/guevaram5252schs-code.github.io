@@ -175,7 +175,11 @@
       this.enabled = on;
       try { localStorage.setItem("squishyWorld.sound", on ? "1" : "0"); } catch (e) {}
       const b = $("soundBtn");
-      b.textContent = on ? "🔊 Sound On" : "🔇 Sound Off";
+      b.textContent = on ? "🔊" : "🔇";
+      const sl = document.createElement("span");
+      sl.className = "snd-lbl";
+      sl.textContent = on ? " Sound On" : " Sound Off";
+      b.appendChild(sl);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     }
   };
@@ -2768,7 +2772,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-19-squishy-world-2";
+  const APP_BUILD_VERSION = "2026-12-19-squishy-world-3";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
