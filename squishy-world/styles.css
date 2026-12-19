@@ -211,3 +211,17 @@ body{
   .fd-thumb-svg{width:68px;height:60px}
 }
 
+
+/* Dumpling Unboxing controls */
+.dumptools{gap:10px}
+.pill.unbox{background:linear-gradient(135deg,#ffe29e,#ffb3d1);font-size:15px;white-space:nowrap;box-shadow:0 3px 0 #e3a8c4,0 0 0 3px #ffffffaa}
+.pill.unbox:active{transform:translateY(1.5px) scale(.96)}
+.dexwrap{display:flex;flex-direction:column;align-items:center;gap:3px}
+.dumptools .counter{font-size:14px;padding:5px 12px}
+.dexstrip{display:flex;gap:4px}
+.dexdot{width:13px;height:13px;border-radius:50%;background:#e6dbe4;border:2px solid #fff;box-shadow:0 1px 2px #0002}
+.dexdot.got{background:var(--dc)}
+.dexdot.got.gold{background:linear-gradient(135deg,#fff1a8,#f0b429)}
+.dexdot.got.galaxy{background:radial-gradient(circle at 35% 35%,#c9bcff,#4b3a9e)}
+/* iPhone portrait: keep the Dumplings toolbar on one tidy row */
+@media (max-width:430px){.dumptools{gap:7px}.pill.unbox{font-size:14px;padding-left:11px;padding-right:11px}.dumptools .counter{font-size:13px;padding:5px 9px}.dexdot{width:11px;height:11px}}
