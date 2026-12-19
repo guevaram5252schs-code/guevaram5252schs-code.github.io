@@ -1,0 +1,2420 @@
+/* Squishy World - squishy ASMR touch game.
+   Privacy: zero device capture, zero recording, zero tracking. The only network
+   The only network requests are same-origin files (sounds.json, build.json). */
+(function () {
+  "use strict";
+
+  // ---------------------------------------------------------------- helpers
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const easeOutBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const $ = (id) => document.getElementById(id);
+
+  const canvas = $("game");
+  const ctx = canvas.getContext("2d");
+  const stage = canvas.parentElement;
+  let W = 300, H = 300, DPR = 1;
+
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    W = Math.max(100, Math.floor(r.width));
+    H = Math.max(100, Math.floor(r.height));
+    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    for (const m of Object.values(modes)) if (m.resize) m.resize();
+  }
+
+  // ---------------------------------------------------------------- sound
+  const Sound = {
+    ac: null, master: null, buffers: { mochi: [], slime: [], pop: [], plush: [] },
+    enabled: true, loaded: false, decoded: 0, failed: 0, plays: 0, lastKind: null,
+    init() {
+      if (this.ac) { if (this.ac.state === "suspended") this.ac.resume().catch(() => {}); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        this.ac = new AC();
+        this.master = this.ac.createGain();
+        this.master.gain.value = 0.55; // gentle volume
+        const comp = this.ac.createDynamicsCompressor();
+        comp.threshold.value = -12; comp.ratio.value = 4;
+        this.master.connect(comp); comp.connect(this.ac.destination);
+        if (this.ac.state === "suspended") this.ac.resume().catch(() => {});
+        // silent tick helps unlock on iOS
+        const b = this.ac.createBuffer(1, 1, 22050);
+        const s = this.ac.createBufferSource(); s.buffer = b; s.connect(this.master); s.start(0);
+        this.load();
+      } catch (e) { this.ac = null; }
+    },
+    async load() {
+      try {
+        const res = await fetch("sounds.json", { cache: "force-cache" });
+        const data = await res.json();
+        for (const kind of Object.keys(this.buffers)) {
+          const list = Array.isArray(data[kind]) ? data[kind] : [];
+          for (const b64 of list) {
+            try {
+              const bin = atob(b64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const buf = await this.ac.decodeAudioData(bytes.buffer);
+              this.buffers[kind].push(buf);
+              this.decoded++;
+            } catch (e) { this.failed++; }
+          }
+        }
+      } catch (e) { /* fallback synth will be used */ }
+      this.loaded = true;
+    },
+    play(kind, opts) {
+      if (!this.enabled || !this.ac) return;
+      opts = opts || {};
+      this.plays++; this.lastKind = kind;
+      const list = this.buffers[kind] || [];
+      const t = this.ac.currentTime;
+      if (list.length) {
+        const buf = list[(Math.random() * list.length) | 0];
+        const src = this.ac.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rand(0.92, 1.10) * (opts.rate || 1);
+        const g = this.ac.createGain();
+        g.gain.value = (opts.vol == null ? 1 : opts.vol) * (kind === "pop" ? 0.8 : 0.9);
+        src.connect(g); g.connect(this.master);
+        src.start(t);
+        if (kind === "plush" && opts.chime) this.chime(t + 0.05);
+      } else {
+        this.synth(kind, t, opts);
+      }
+    },
+    chime(t) {
+      const notes = [1318.5, 1568, 1760, 2093];
+      const f = notes[(Math.random() * notes.length) | 0];
+      const o = this.ac.createOscillator(); o.type = "sine"; o.frequency.value = f;
+      const g = this.ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.05, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.5);
+    },
+    // Synthesized fallback if the real clips cannot be decoded.
+    synth(kind, t, opts) {
+      const ac = this.ac;
+      if (kind === "pop") {
+        const o = ac.createOscillator(); o.type = "sine";
+        const f = rand(520, 760) * (opts.rate || 1);
+        o.frequency.setValueAtTime(f * 1.6, t);
+        o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.07);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.35, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+        o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.13);
+      } else if (kind === "plush") {
+        const len = Math.floor(ac.sampleRate * 0.35);
+        const b = ac.createBuffer(1, len, ac.sampleRate);
+        const d = b.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const s = ac.createBufferSource(); s.buffer = b;
+        const flt = ac.createBiquadFilter(); flt.type = "lowpass"; flt.frequency.value = 900;
+        const g = ac.createGain(); g.gain.value = 0.25;
+        s.connect(flt); flt.connect(g); g.connect(this.master); s.start(t);
+        if (opts.chime) this.chime(t + 0.05);
+      } else {
+        const o = ac.createOscillator(); o.type = "sine";
+        const f = (kind === "slime" ? rand(150, 210) : rand(200, 280)) * (opts.rate || 1);
+        o.frequency.setValueAtTime(f * 0.7, t);
+        o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.08);
+        o.frequency.exponentialRampToValueAtTime(f * 0.8, t + 0.3);
+        const flt = ac.createBiquadFilter(); flt.type = "lowpass";
+        flt.frequency.setValueAtTime(400, t); flt.frequency.exponentialRampToValueAtTime(1400, t + 0.1); flt.frequency.exponentialRampToValueAtTime(300, t + 0.32);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        o.connect(flt); flt.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.36);
+      }
+    },
+    setEnabled(on) {
+      this.enabled = on;
+      try { localStorage.setItem("squishyWorld.sound", on ? "1" : "0"); } catch (e) {}
+      const b = $("soundBtn");
+      b.textContent = on ? "🔊 Sound On" : "🔇 Sound Off";
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  };
+  try { if (localStorage.getItem("squishyWorld.sound") === "0") Sound.enabled = false; } catch (e) {}
+
+  // ---------------------------------------------------------------- particles
+  const particles = [];
+  const CONFETTI = ["#ff8fc7", "#ffd166", "#7ee0b8", "#8fc9ff", "#c3a6ff", "#ff9f7a", "#ffffff"];
+  function burst(x, y, n, colors, opts) {
+    opts = opts || {};
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, TAU), sp = rand(opts.sp0 || 60, opts.sp1 || 260);
+      particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (opts.up || 40),
+        life: 0, max: rand(0.5, opts.max || 0.9), size: rand(3, opts.size || 7),
+        color: colors[(Math.random() * colors.length) | 0], shape: opts.shape || "confetti",
+        rot: rand(0, TAU), vr: rand(-8, 8), g: opts.g == null ? 420 : opts.g
+      });
+    }
+  }
+  function ring(x, y, color, r1, dur) { particles.push({ ring: true, x, y, color, r0: 4, r1, life: 0, max: dur || 0.45 }); }
+  function sparkle(x, y, color) {
+    particles.push({ x, y, vx: rand(-20, 20), vy: rand(-40, -5), life: 0, max: rand(0.6, 1.2), size: rand(3, 8),
+      color: color || "#fff7c2", shape: "star", rot: rand(0, TAU), vr: rand(-3, 3), g: -10 });
+  }
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.max) { particles.splice(i, 1); continue; }
+      if (!p.ring) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; }
+    }
+    if (particles.length > 600) particles.splice(0, particles.length - 600);
+  }
+  function drawStar(c, x, y, r, rot) {
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 ? r * 0.42 : r, a = rot + (i * Math.PI) / 4;
+      c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    c.closePath();
+  }
+  function drawParticles(c) {
+    for (const p of particles) {
+      const k = 1 - p.life / p.max;
+      c.save();
+      c.globalAlpha = clamp(k * 1.3, 0, 1);
+      if (p.ring) {
+        const rr = lerp(p.r0, p.r1, 1 - Math.pow(1 - p.life / p.max, 2));
+        c.strokeStyle = p.color; c.lineWidth = 2 + 5 * k;
+        c.beginPath(); c.arc(p.x, p.y, rr, 0, TAU); c.stroke();
+      } else if (p.shape === "star") {
+        c.fillStyle = p.color; drawStar(c, p.x, p.y, p.size * (0.5 + k * 0.5), p.rot); c.fill();
+      } else {
+        c.translate(p.x, p.y); c.rotate(p.rot); c.fillStyle = p.color;
+        c.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      }
+      c.restore();
+    }
+  }
+
+  // ---------------------------------------------------------------- MOCHI BLOB
+  const MOCHI_COLORS = {
+    peach:      { base: "#ffc3a0", dark: "#f29a72", light: "#ffe3d2" },
+    mint:       { base: "#a8ecd0", dark: "#6fcfaa", light: "#dcfaee" },
+    lavender:   { base: "#cdb8ff", dark: "#a48bea", light: "#ece4ff" },
+    strawberry: { base: "#ff9fbe", dark: "#f06f99", light: "#ffd9e6" },
+    sky:        { base: "#a9dcff", dark: "#6fb8ee", light: "#e0f3ff" }
+  };
+  const M = 56;
+  const mochi = {
+    N: M, R: 100, cx: 0, cy: 0, off: new Float32Array(M), vel: new Float32Array(M),
+    color: "peach", pointers: new Map(),
+    sx: 1, vsx: 0, sy: 1, vsy: 0, rot: 0, vrot: 0, px: 0, vpx: 0, py: 0, vpy: 0,
+    blink: 0, nextBlink: 2, happy: 0, lookX: 0, lookY: 0, lookTX: 0, lookTY: 0, idle: 0,
+    lastSound: 0, squishAmt: 0,
+    resize() {
+      this.R = Math.min(W, H) * 0.27;
+      this.cx = W / 2; this.cy = H / 2;
+    },
+    enter() { this.resize(); this.off.fill(0); this.vel.fill(0); },
+    radius(i) { return this.R + this.off[i]; },
+    pointAt(i) {
+      const a = (i / M) * TAU, r = this.radius(i);
+      // body transform: squash/stretch + rotation + momentum offset
+      let x = Math.cos(a) * r * this.sx, y = Math.sin(a) * r * this.sy;
+      const c = Math.cos(this.rot), s = Math.sin(this.rot);
+      return [this.cx + this.px + x * c - y * s, this.cy + this.py + x * s + y * c];
+    },
+    inside(x, y) {
+      const dx = x - this.cx - this.px, dy = y - this.cy - this.py;
+      return Math.hypot(dx, dy) < this.R * 1.25;
+    },
+    indexFor(x, y) {
+      const dx = x - this.cx - this.px, dy = y - this.cy - this.py;
+      let a = Math.atan2(dy, dx); if (a < 0) a += TAU;
+      return Math.round((a / TAU) * M) % M;
+    },
+    dent(x, y, depth, width) {
+      const ci = this.indexFor(x, y);
+      const d = Math.hypot(x - this.cx - this.px, y - this.cy - this.py);
+      const near = clamp(1.25 - Math.abs(d - this.R) / this.R, 0.35, 1.25);
+      for (let k = -width; k <= width; k++) {
+        const i = (ci + k + M) % M;
+        const w = Math.cos((k / (width + 1)) * Math.PI / 2);
+        this.off[i] -= depth * w * w * near;
+      }
+      // keep area roughly: bulge elsewhere a bit
+      for (let i = 0; i < M; i++) {
+        const dist = Math.min((i - ci + M) % M, (ci - i + M) % M);
+        if (dist > width + 2 && dist < width + 12) this.off[i] += depth * 0.12 * near;
+      }
+    },
+    down(id, x, y) {
+      const on = this.inside(x, y);
+      this.pointers.set(id, { x, y, sx: x, sy: y, on, moved: 0 });
+      this.lookTX = x; this.lookTY = y;
+      if (on) {
+        this.dent(x, y, this.R * 0.30, 9);
+        this.happy = 1.0;
+        const dx = x - this.cx, dy = y - this.cy, d = Math.hypot(dx, dy) || 1;
+        // squash along press direction
+        const ax = Math.abs(dx / d), ay = Math.abs(dy / d);
+        this.vsx += (ay - ax) * 2.2 - 0.6; this.vsy += (ax - ay) * 2.2 - 0.6;
+        this.vsx -= 0.8; this.vsy += 0.8;
+        Sound.play("mochi", { vol: 0.95 });
+        this.lastSound = performance.now();
+        burst(x, y, 5, ["#ffffff", "#ffe3f1", "#fff3b0"], { shape: "star", sp1: 120, g: 60, max: 0.6 });
+      }
+    },
+    move(id, x, y) {
+      const p = this.pointers.get(id); if (!p) return;
+      const dx = x - p.x, dy = y - p.y;
+      p.moved += Math.hypot(dx, dy);
+      this.lookTX = x; this.lookTY = y;
+      if (p.on) {
+        // dramatic stretch/pull: body follows the finger, surface pulled outward
+        const pullX = x - p.sx, pullY = y - p.sy;
+        this.px = clamp(pullX * 0.38, -this.R * 0.9, this.R * 0.9);
+        this.py = clamp(pullY * 0.38, -this.R * 0.9, this.R * 0.9);
+        const ci = this.indexFor(x, y);
+        const stretch = clamp(Math.hypot(pullX, pullY) / this.R, 0, 1.6);
+        for (let k = -10; k <= 10; k++) {
+          const i = (ci + k + M) % M;
+          const w = Math.cos((k / 11) * Math.PI / 2);
+          this.off[i] += stretch * this.R * 0.05 * w;
+        }
+        // sides pinch in when stretched
+        for (let k = 12; k <= M - 12; k++) { const i = (ci + k) % M; this.off[i] -= stretch * this.R * 0.006; }
+        const pd = Math.hypot(pullX, pullY) || 1;
+        const ang = Math.atan2(pullY, pullX);
+        this.rot = ang * 0.0;
+        const stretchX = Math.abs(Math.cos(ang)), stretchY = Math.abs(Math.sin(ang));
+        this.sx = 1 + stretch * (stretchX - 0.5) * 0.55;
+        this.sy = 1 + stretch * (stretchY - 0.5) * 0.55;
+        this.happy = Math.max(this.happy, 0.6);
+        this.dent(x, y, this.R * 0.05, 6);
+        if (Math.hypot(dx, dy) > 6 && performance.now() - this.lastSound > 380) {
+          Sound.play("mochi", { vol: 0.55, rate: 1.05 }); this.lastSound = performance.now();
+        }
+      } else if (this.inside(x, y)) {
+        // dragging across the blob from outside = kneading
+        p.on = true;
+        this.dent(x, y, this.R * 0.22, 8);
+      }
+      p.x = x; p.y = y;
+    },
+    up(id) {
+      const p = this.pointers.get(id); if (!p) return;
+      this.pointers.delete(id);
+      if (p.on) {
+        // release: snap back with harmonic wobble
+        this.vpx += -this.px * 6; this.vpy += -this.py * 6;
+        this.vsx += (1 - this.sx) * 10 + rand(-1.2, 1.2);
+        this.vsy += (1 - this.sy) * 10 + rand(-1.2, 1.2);
+        this.vrot += rand(-1.6, 1.6);
+        for (let i = 0; i < M; i++) this.vel[i] += -this.off[i] * 4 + rand(-30, 30);
+        this.happy = 1.2;
+        if (p.moved > 12) Sound.play("mochi", { vol: 0.8, rate: 0.95 });
+        burst(this.cx + this.px, this.cy + this.py - this.R * 0.6, 6, ["#ffffff", "#ffd6ec", "#fff3b0"], { shape: "star", sp1: 150, g: 80, max: 0.7 });
+      }
+    },
+    update(dt) {
+      const n = M, o = this.off, v = this.vel;
+      const k = 150, damp = 3.6, spread = 0.22;
+      const steps = Math.max(1, Math.ceil(dt / 0.008));
+      const h = dt / steps;
+      for (let s = 0; s < steps; s++) {
+        const acc = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const l = o[(i - 1 + n) % n], r = o[(i + 1) % n];
+          acc[i] = -k * o[i] - damp * v[i] + spread * 900 * (l + r - 2 * o[i]) * 0.1;
+        }
+        for (let i = 0; i < n; i++) {
+          v[i] += acc[i] * h; o[i] += v[i] * h;
+          o[i] = clamp(o[i], -this.R * 0.72, this.R * 0.95);
+        }
+      }
+      // whole-body springs (underdamped => lively jiggle)
+      const spring = (x, vv, kk, dd) => { vv += (-kk * (x - 1) - dd * vv) * dt; x += vv * dt; return [x, vv]; };
+      if (this.pointers.size === 0 || ![...this.pointers.values()].some(p => p.on)) {
+        [this.sx, this.vsx] = spring(this.sx, this.vsx, 120, 4.2);
+        [this.sy, this.vsy] = spring(this.sy, this.vsy, 120, 4.2);
+        this.vpx += (-90 * this.px - 5.0 * this.vpx) * dt; this.px += this.vpx * dt;
+        this.vpy += (-90 * this.py - 5.0 * this.vpy) * dt; this.py += this.vpy * dt;
+      } else {
+        this.vsx *= 0.9; this.vsy *= 0.9;
+      }
+      this.vrot += (-60 * this.rot - 3.5 * this.vrot) * dt; this.rot += this.vrot * dt;
+      // idle breathing
+      this.idle += dt;
+      // eyes
+      this.nextBlink -= dt;
+      if (this.nextBlink <= 0) { this.blink = 0.16; this.nextBlink = rand(2.2, 5); }
+      if (this.blink > 0) this.blink -= dt;
+      if (this.happy > 0) this.happy -= dt;
+      this.lookX = lerp(this.lookX, clamp((this.lookTX - this.cx) / this.R, -1, 1), 0.15);
+      this.lookY = lerp(this.lookY, clamp((this.lookTY - this.cy) / this.R, -1, 1), 0.15);
+    },
+    draw(c) {
+      const col = MOCHI_COLORS[this.color];
+      const breathe = 1 + Math.sin(this.idle * 2.2) * 0.012;
+      c.save();
+      // shadow
+      c.fillStyle = "rgba(120,70,130,0.13)";
+      c.beginPath(); c.ellipse(this.cx, this.cy + this.R * 1.08, this.R * 0.95 * this.sx, this.R * 0.16, 0, 0, TAU); c.fill();
+      // body path (smooth closed curve through midpoints)
+      const pts = [];
+      for (let i = 0; i < M; i++) pts.push(this.pointAt(i));
+      const path = new Path2D();
+      let [mx, my] = [(pts[0][0] + pts[M - 1][0]) / 2, (pts[0][1] + pts[M - 1][1]) / 2];
+      path.moveTo(mx, my);
+      for (let i = 0; i < M; i++) {
+        const p = pts[i], q = pts[(i + 1) % M];
+        path.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      }
+      path.closePath();
+      c.translate(this.cx, this.cy); c.scale(breathe, breathe); c.translate(-this.cx, -this.cy);
+      const g = c.createRadialGradient(this.cx - this.R * 0.35 + this.px, this.cy - this.R * 0.4 + this.py, this.R * 0.1, this.cx + this.px, this.cy + this.py, this.R * 1.25);
+      g.addColorStop(0, col.light); g.addColorStop(0.55, col.base); g.addColorStop(1, col.dark);
+      c.fillStyle = g; c.fill(path);
+      c.lineWidth = Math.max(2, this.R * 0.025); c.strokeStyle = "rgba(255,255,255,0.55)"; c.stroke(path);
+      c.clip(path);
+      // glossy specular shine
+      c.fillStyle = "rgba(255,255,255,0.62)";
+      c.beginPath(); c.ellipse(this.cx - this.R * 0.38 + this.px, this.cy - this.R * 0.45 + this.py, this.R * 0.26, this.R * 0.14, -0.6, 0, TAU); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.45)";
+      c.beginPath(); c.arc(this.cx - this.R * 0.12 + this.px, this.cy - this.R * 0.62 + this.py, this.R * 0.06, 0, TAU); c.fill();
+      // bottom soft shade
+      c.fillStyle = "rgba(255,255,255,0.18)";
+      c.beginPath(); c.ellipse(this.cx + this.px, this.cy + this.R * 0.75 + this.py, this.R * 0.7, this.R * 0.18, 0, 0, TAU); c.fill();
+      c.restore();
+      this.drawFace(c);
+    },
+    drawFace(c) {
+      const R = this.R, bx = this.cx + this.px, by = this.cy + this.py + R * 0.05;
+      const ex = R * 0.34 * this.sx, ey = R * 0.08;
+      const happy = this.happy > 0;
+      const blinking = this.blink > 0;
+      c.save();
+      c.lineCap = "round";
+      for (const s of [-1, 1]) {
+        const x = bx + s * ex, y = by - ey;
+        if (happy) {
+          c.strokeStyle = "#4a2c4a"; c.lineWidth = Math.max(3, R * 0.045);
+          c.beginPath(); c.moveTo(x - R * 0.1, y + R * 0.03); c.quadraticCurveTo(x, y - R * 0.1, x + R * 0.1, y + R * 0.03); c.stroke();
+        } else if (blinking) {
+          c.strokeStyle = "#4a2c4a"; c.lineWidth = Math.max(3, R * 0.04);
+          c.beginPath(); c.moveTo(x - R * 0.09, y); c.lineTo(x + R * 0.09, y); c.stroke();
+        } else {
+          c.fillStyle = "#3d2440";
+          c.beginPath(); c.ellipse(x, y, R * 0.085, R * 0.115, 0, 0, TAU); c.fill();
+          c.fillStyle = "#fff";
+          c.beginPath(); c.arc(x - R * 0.028 + this.lookX * R * 0.03, y - R * 0.04 + this.lookY * R * 0.03, R * 0.034, 0, TAU); c.fill();
+          c.beginPath(); c.arc(x + R * 0.03 + this.lookX * R * 0.03, y + R * 0.035 + this.lookY * R * 0.03, R * 0.016, 0, TAU); c.fill();
+          // pupils look toward finger
+          c.fillStyle = "rgba(255,190,220,0.0)";
+        }
+      }
+      // rosy cheeks
+      c.fillStyle = "rgba(255,110,150,0.42)";
+      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(bx + s * R * 0.52, by + R * 0.1, R * 0.13, R * 0.08, 0, 0, TAU); c.fill(); }
+      // mouth
+      c.strokeStyle = "#4a2c4a"; c.lineWidth = Math.max(3, R * 0.038);
+      c.beginPath();
+      if (happy) { c.fillStyle = "#e0557f"; c.moveTo(bx - R * 0.11, by + R * 0.14); c.quadraticCurveTo(bx, by + R * 0.36, bx + R * 0.11, by + R * 0.14); c.closePath(); c.fill(); c.stroke(); }
+      else { c.moveTo(bx - R * 0.09, by + R * 0.15); c.quadraticCurveTo(bx, by + R * 0.25, bx + R * 0.09, by + R * 0.15); c.stroke(); }
+      c.restore();
+    }
+  };
+
+  // ---------------------------------------------------------------- BUBBLE POP-IT
+  const RAINBOW = ["#ff8a9b", "#ffb36b", "#ffe066", "#8fe388", "#7cc8ff", "#c39bff"];
+  const popit = {
+    n: 6, bubbles: [], size: 40, ox: 0, oy: 0, gap: 6, count: 0, flipped: false,
+    flipT: -1, flipDur: 0.9, pointers: new Map(), boardRot: 0, winT: -1,
+    resize() { this.layout(); },
+    enter() { this.layout(); this.showCount(); },
+    showCount() { $("popCount").textContent = "Popped: " + this.count + " / " + (this.n * this.n); },
+    layout() {
+      const n = this.n;
+      const avail = Math.min(W, H) * 0.96;
+      this.gap = Math.max(4, avail * 0.018);
+      this.size = (avail - this.gap * (n + 1)) / n;
+      const total = this.size * n + this.gap * (n + 1);
+      this.ox = (W - total) / 2; this.oy = (H - total) / 2;
+      if (this.bubbles.length !== n * n) {
+        this.bubbles = [];
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) this.bubbles.push({ r, c, popped: false, t: 1, press: 0, wave: 0 });
+      }
+    },
+    center(b) {
+      return [this.ox + this.gap + b.c * (this.size + this.gap) + this.size / 2,
+              this.oy + this.gap + b.r * (this.size + this.gap) + this.size / 2];
+    },
+    hit(x, y) {
+      // nearest bubble whose circle (slightly grown into the gap) contains the point
+      let best = null, bd = Infinity;
+      for (const b of this.bubbles) {
+        const [cx, cy] = this.center(b);
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= this.size * 0.5 + this.gap * 0.5 && d < bd) { bd = d; best = b; }
+      }
+      return best;
+    },
+    pop(b) {
+      if (!b || this.flipT >= 0) return;
+      if (b.popped) {
+        // already popped: stays popped until Flip & Reset; soft muted thud + tiny wiggle
+        b.press = 1;
+        Sound.play("pop", { vol: 0.22, rate: 0.55 });
+        return;
+      }
+      b.popped = true; b.t = 0; this.count++;
+      this.showCount();
+      const [cx, cy] = this.center(b);
+      const col = RAINBOW[this.flipped ? (5 - b.r) : b.r];
+      ring(cx, cy, "#ffffff", this.size * 1.25, 0.42);
+      ring(cx, cy, col, this.size * 0.95, 0.55);
+      burst(cx, cy, 12, CONFETTI, { sp0: 80, sp1: 300, up: 90, max: 0.95, size: 8 });
+      for (let i = 0; i < 3; i++) sparkle(cx + rand(-10, 10), cy + rand(-10, 10));
+      Sound.play("pop", { rate: 0.9 + b.r * 0.04 });
+      if (this.count >= this.n * this.n) {
+        this.winT = 0;
+        burst(W / 2, H / 2, 60, CONFETTI, { sp0: 120, sp1: 420, up: 160, max: 1.4, size: 9 });
+      }
+    },
+    // each bubble is handled at most once per pointer gesture, so jitter or sliding
+    // inside the same bubble can never change it back
+    visit(g, x, y) {
+      const b = this.hit(x, y);
+      if (!b) return;
+      const i = this.bubbles.indexOf(b);
+      if (g.seen.has(i)) return;
+      g.seen.add(i);
+      this.pop(b);
+    },
+    down(id, x, y) {
+      const g = { x, y, seen: new Set() };
+      this.pointers.set(id, g);
+      this.visit(g, x, y);
+    },
+    move(id, x, y) {
+      const g = this.pointers.get(id);
+      if (!g) return;
+      // walk the segment so a fast swipe never skips a bubble
+      const dist = Math.hypot(x - g.x, y - g.y);
+      const steps = Math.max(1, Math.ceil(dist / (this.size * 0.25)));
+      for (let s = 1; s <= steps; s++) this.visit(g, lerp(g.x, x, s / steps), lerp(g.y, y, s / steps));
+      g.x = x; g.y = y;
+    },
+    up(id) { this.pointers.delete(id); },
+    flip() {
+      if (this.flipT >= 0) return;
+      this.flipT = 0; this.switched = false; this.winT = -1;
+      Sound.play("pop", { vol: 0.5, rate: 0.8 });
+    },
+    update(dt) {
+      for (const b of this.bubbles) {
+        if (b.t < 1) b.t = Math.min(1, b.t + dt / 0.38);
+        if (b.press > 0) b.press = Math.max(0, b.press - dt * 4);
+      }
+      if (this.winT >= 0 && this.flipT < 0) {
+        this.winT += dt;
+        if (this.winT > 1.4) { this.winT = -1; this.flip(); }
+      }
+      if (this.flipT >= 0) {
+        this.flipT += dt;
+        const k = this.flipT / this.flipDur;
+        if (k >= 0.5 && !this.switched) {
+          this.switched = true; this.flipped = !this.flipped;
+          for (const b of this.bubbles) { b.popped = false; b.t = 1; b.press = 0; }
+          this.count = 0; this.showCount();
+        }
+        if (k >= 1) { this.flipT = -1; Sound.play("pop", { vol: 0.6, rate: 1.1 }); }
+      }
+    },
+    draw(c) {
+      const n = this.n, total = this.size * n + this.gap * (n + 1);
+      let sx = 1, lift = 0;
+      if (this.flipT >= 0) {
+        const k = this.flipT / this.flipDur;
+        sx = Math.cos(k * Math.PI); // 1 -> -1 : board turns over
+        lift = Math.sin(k * Math.PI) * this.size * 0.35;
+      }
+      c.save();
+      c.translate(W / 2, H / 2 - lift);
+      c.scale(sx, 1 + Math.abs(lift) / (H * 2));
+      c.rotate(this.flipT >= 0 ? Math.sin((this.flipT / this.flipDur) * TAU) * 0.04 : 0);
+      c.translate(-W / 2, -H / 2);
+      // board
+      const bx = this.ox, by = this.oy, rad = this.size * 0.35;
+      c.fillStyle = "rgba(120,70,130,0.12)";
+      roundRect(c, bx + 4, by + 8 + lift, total, total, rad); c.fill();
+      const bg = c.createLinearGradient(bx, by, bx + total, by + total);
+      bg.addColorStop(0, "#ffffff"); bg.addColorStop(1, "#f3e8ff");
+      c.fillStyle = bg; roundRect(c, bx, by, total, total, rad); c.fill();
+      c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,0.9)"; c.stroke();
+      for (const b of this.bubbles) {
+        const [cx, cy] = this.center(b);
+        const row = this.flipped ? 5 - b.r : b.r;
+        const col = RAINBOW[row];
+        const R = this.size / 2;
+        let s = 1;
+        if (!b.popped) {
+          if (b.t < 1) { const k = b.t; s = k < 0.35 ? lerp(1, 0.72, k / 0.35) : lerp(0.72, 1, easeOutBack((k - 0.35) / 0.65)); }
+        } else if (b.t < 1) {
+          // pop: squash down, then settle slightly smaller (never springs back to dome size)
+          const k = b.t;
+          s = k < 0.3 ? lerp(1, 0.7, k / 0.3) : lerp(0.7, 0.9, easeOutBack((k - 0.3) / 0.7));
+        } else s = 0.9;
+        if (b.press > 0) s *= 1 - (b.popped ? 0.05 : 0.06) * Math.sin(b.press * Math.PI);
+        let wx = 0;
+        if (b.press > 0 && b.popped) wx = Math.sin(b.press * Math.PI * 3) * R * 0.05 * b.press;
+        // flip wave: bubbles ripple row by row
+        let wy = 0;
+        if (this.flipT >= 0.5 * this.flipDur) {
+          const k = (this.flipT - 0.5 * this.flipDur) / (0.5 * this.flipDur);
+          const ph = k * 1.6 - (b.r + b.c) / 12 * 0.6;
+          if (ph > 0 && ph < 1) { wy = -Math.sin(ph * Math.PI) * R * 0.35; s *= 1 + Math.sin(ph * Math.PI) * 0.18; }
+        } else if (this.flipT >= 0) {
+          const k = this.flipT / (0.5 * this.flipDur);
+          s *= 1 - 0.08 * Math.sin(k * Math.PI);
+        }
+        c.save();
+        c.translate(cx + wx, cy + wy);
+        c.scale(s, s);
+        if (!b.popped) {
+          // raised glossy 3D silicone dome with soft drop shadow beneath
+          c.fillStyle = "rgba(90,50,100,0.20)";
+          c.beginPath(); c.ellipse(0, R * 0.14, R * 1.0, R * 0.94, 0, 0, TAU); c.fill();
+          c.fillStyle = shade(col, -0.22);
+          c.beginPath(); c.arc(0, R * 0.08, R * 0.98, 0, TAU); c.fill();
+          const g = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.05, 0, 0, R);
+          g.addColorStop(0, shade(col, 0.5)); g.addColorStop(0.6, col); g.addColorStop(1, shade(col, -0.14));
+          c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.fill();
+          c.fillStyle = "rgba(255,255,255,0.78)";
+          c.beginPath(); c.ellipse(-R * 0.32, -R * 0.38, R * 0.26, R * 0.14, -0.6, 0, TAU); c.fill();
+        } else {
+          // popped: deeply sunk concave bowl, pushed down into the tray
+          // 1) tray socket rim (the hole the bubble sank into)
+          c.fillStyle = shade(col, -0.5);
+          c.beginPath(); c.arc(0, 0, R * 0.98, 0, TAU); c.fill();
+          c.fillStyle = shade(col, -0.32);
+          c.beginPath(); c.arc(0, R * 0.03, R * 0.94, 0, TAU); c.fill();
+          // 2) bowl: darker/deeper inner fill, lit from below (inverted lighting)
+          const pr = R * 0.84;
+          const g = c.createRadialGradient(R * 0.08, R * 0.3, R * 0.04, 0, R * 0.05, pr * 1.05);
+          g.addColorStop(0, shade(col, -0.12));
+          g.addColorStop(0.55, shade(col, -0.34));
+          g.addColorStop(1, shade(col, -0.58));
+          c.fillStyle = g; c.beginPath(); c.arc(0, 0, pr, 0, TAU); c.fill();
+          c.save();
+          c.beginPath(); c.arc(0, 0, pr, 0, TAU); c.clip();
+          // 3) strong dark top-inner shadow
+          const top = c.createLinearGradient(0, -pr, 0, pr * 0.45);
+          top.addColorStop(0, "rgba(35,8,30,0.78)");
+          top.addColorStop(0.4, "rgba(35,8,30,0.30)");
+          top.addColorStop(1, "rgba(35,8,30,0)");
+          c.fillStyle = top; c.fillRect(-pr, -pr, pr * 2, pr * 2);
+          // 4) soft bottom-inner rim highlight
+          const bot = c.createLinearGradient(0, pr * 0.1, 0, pr);
+          bot.addColorStop(0, "rgba(255,255,255,0)");
+          bot.addColorStop(1, "rgba(255,255,255,0.62)");
+          c.fillStyle = bot; c.fillRect(-pr, -pr, pr * 2, pr * 2);
+          c.restore();
+          // 5) smaller inner concave ring / dimple at the bottom of the bowl
+          c.strokeStyle = "rgba(30,6,25,0.42)"; c.lineWidth = R * 0.07;
+          c.beginPath(); c.arc(0, R * 0.05, R * 0.36, 0, TAU); c.stroke();
+          c.fillStyle = shade(col, -0.55);
+          c.beginPath(); c.arc(0, R * 0.07, R * 0.24, 0, TAU); c.fill();
+          c.fillStyle = "rgba(255,255,255,0.42)";
+          c.beginPath(); c.ellipse(0, R * 0.17, R * 0.15, R * 0.055, 0, 0, TAU); c.fill();
+          // 6) crisp dark outline of the socket so the sunk edge reads at a glance
+          c.strokeStyle = "rgba(40,10,35,0.45)"; c.lineWidth = R * 0.06;
+          c.beginPath(); c.arc(0, 0, R * 0.93, 0, TAU); c.stroke();
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+  };
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (amt >= 0) { r += (255 - r) * amt; g += (255 - g) * amt; b += (255 - b) * amt; }
+    else { r *= 1 + amt; g *= 1 + amt; b *= 1 + amt; }
+    return "rgb(" + (r | 0) + "," + (g | 0) + "," + (b | 0) + ")";
+  }
+
+  // ---------------------------------------------------------------- GALAXY SLIME
+  const SN = 72;
+  const slime = {
+    off: new Float32Array(SN), vel: new Float32Array(SN), R: 100, cx: 0, cy: 0,
+    pointers: new Map(), trails: [], blobs: [], stars: [], t: 0, lastSound: 0, swirl: 0, wob: 0, vwob: 0,
+    resize() { this.R = Math.min(W, H) * 0.31; this.cx = W / 2; this.cy = H / 2; this.makeStars(); },
+    makeStars() {
+      this.stars = [];
+      for (let i = 0; i < 46; i++) this.stars.push({ a: rand(0, TAU), d: Math.sqrt(Math.random()) * 0.9, s: rand(1.5, 4), p: rand(0, TAU), sp: rand(0.05, 0.2) });
+    },
+    enter() { this.resize(); },
+    idx(x, y) { let a = Math.atan2(y - this.cy, x - this.cx); if (a < 0) a += TAU; return Math.round((a / TAU) * SN) % SN; },
+    ripple(x, y, amp, width) {
+      const ci = this.idx(x, y);
+      for (let k = -width; k <= width; k++) {
+        const i = (ci + k + SN) % SN;
+        this.vel[i] += amp * Math.cos((k / (width + 1)) * Math.PI / 2);
+      }
+    },
+    down(id, x, y) {
+      this.pointers.set(id, { x, y, px: x, py: y });
+      this.ripple(x, y, -520, 7);
+      this.trails.push({ pts: [{ x, y }], life: 0, max: 2.4, w: rand(16, 22) });
+      this.vwob += 2.5;
+      Sound.play("slime", { vol: 0.9 }); this.lastSound = performance.now();
+      for (let i = 0; i < 6; i++) sparkle(x + rand(-20, 20), y + rand(-20, 20), ["#fff7c2", "#ffd6ff", "#c2f0ff"][i % 3]);
+    },
+    move(id, x, y) {
+      const p = this.pointers.get(id); if (!p) return;
+      const dx = x - p.x, dy = y - p.y, dist = Math.hypot(dx, dy);
+      const tr = this.trails[this.trails.length - 1];
+      if (tr && dist > 3) tr.pts.push({ x, y });
+      if (tr && tr.pts.length > 80) tr.pts.shift();
+      // gooey stretch blobs that follow the finger
+      if (dist > 2) this.blobs.push({ x, y, r: rand(14, 26), life: 0, max: rand(0.7, 1.1), vx: dx * 2, vy: dy * 2 });
+      if (this.blobs.length > 60) this.blobs.shift();
+      // wave push along motion
+      this.ripple(x, y, -dist * 9, 6);
+      const ahead = this.idx(x + dx * 3, y + dy * 3);
+      this.vel[ahead] += dist * 5;
+      this.swirl += dist * 0.01;
+      if (dist > 4 && Math.random() < 0.55) sparkle(x + rand(-16, 16), y + rand(-16, 16), ["#fff7c2", "#ffd6ff", "#c2f0ff", "#ffffff"][(Math.random() * 4) | 0]);
+      if (dist > 5 && performance.now() - this.lastSound > 330) { Sound.play("slime", { vol: 0.6, rate: 1.08 }); this.lastSound = performance.now(); }
+      p.x = x; p.y = y;
+    },
+    up(id) {
+      const p = this.pointers.get(id); if (!p) return;
+      this.pointers.delete(id);
+      this.ripple(p.x, p.y, 380, 8);
+      this.vwob -= 2;
+    },
+    update(dt) {
+      this.t += dt;
+      const n = SN, o = this.off, v = this.vel;
+      const steps = Math.max(1, Math.ceil(dt / 0.008)), h = dt / steps;
+      for (let s = 0; s < steps; s++) {
+        const acc = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const l = o[(i - 1 + n) % n], r = o[(i + 1) % n];
+          acc[i] = -34 * o[i] - 1.7 * v[i] + 520 * (l + r - 2 * o[i]);
+        }
+        for (let i = 0; i < n; i++) { v[i] += acc[i] * h; o[i] = clamp(o[i] + v[i] * h, -this.R * 0.55, this.R * 0.7); }
+      }
+      this.vwob += (-40 * this.wob - 2.2 * this.vwob) * dt; this.wob += this.vwob * dt;
+      for (let i = this.trails.length - 1; i >= 0; i--) { const tr = this.trails[i]; tr.life += dt; if (tr.life > tr.max) this.trails.splice(i, 1); }
+      if (this.trails.length > 14) this.trails.shift();
+      for (let i = this.blobs.length - 1; i >= 0; i--) {
+        const b = this.blobs[i]; b.life += dt; b.x += b.vx * dt * 0.2; b.y += b.vy * dt * 0.2;
+        if (b.life > b.max) this.blobs.splice(i, 1);
+      }
+      for (const s of this.stars) { s.a += s.sp * dt; }
+      // ambient drifting sparkles
+      if (Math.random() < dt * 6) {
+        const a = rand(0, TAU), d = Math.sqrt(Math.random()) * this.R * 0.9;
+        sparkle(this.cx + Math.cos(a) * d, this.cy + Math.sin(a) * d, ["#fff7c2", "#ffd6ff", "#c2f0ff"][(Math.random() * 3) | 0]);
+      }
+      this.swirl += dt * 0.25;
+    },
+    outline() {
+      const path = new Path2D(), pts = [];
+      for (let i = 0; i < SN; i++) {
+        const a = (i / SN) * TAU;
+        const idle = Math.sin(a * 3 + this.t * 1.6) * this.R * 0.025 + Math.sin(a * 5 - this.t * 2.1) * this.R * 0.015;
+        const r = this.R + this.off[i] + idle;
+        pts.push([this.cx + Math.cos(a) * r * (1 + this.wob * 0.03), this.cy + Math.sin(a) * r * (1 - this.wob * 0.03)]);
+      }
+      let mx = (pts[0][0] + pts[SN - 1][0]) / 2, my = (pts[0][1] + pts[SN - 1][1]) / 2;
+      path.moveTo(mx, my);
+      for (let i = 0; i < SN; i++) { const p = pts[i], q = pts[(i + 1) % SN]; path.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+      path.closePath();
+      return path;
+    },
+    draw(c) {
+      const R = this.R;
+      c.save();
+      c.fillStyle = "rgba(90,50,140,0.14)";
+      c.beginPath(); c.ellipse(this.cx, this.cy + R * 1.02, R * 0.95, R * 0.15, 0, 0, TAU); c.fill();
+      const path = this.outline();
+      const g = c.createRadialGradient(this.cx - R * 0.3, this.cy - R * 0.35, R * 0.1, this.cx, this.cy, R * 1.2);
+      g.addColorStop(0, "#d9c2ff"); g.addColorStop(0.35, "#a98cf0"); g.addColorStop(0.7, "#6f6ad8"); g.addColorStop(1, "#3f3a8f");
+      c.fillStyle = g; c.fill(path);
+      c.save();
+      c.clip(path);
+      // galaxy swirls
+      c.globalCompositeOperation = "lighter";
+      for (let arm = 0; arm < 3; arm++) {
+        c.beginPath();
+        for (let k = 0; k <= 60; k++) {
+          const tt = k / 60, a = this.swirl + arm * (TAU / 3) + tt * 4.2, rr = tt * R * 0.95;
+          const x = this.cx + Math.cos(a) * rr, y = this.cy + Math.sin(a) * rr * 0.92;
+          if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.strokeStyle = ["rgba(255,170,230,0.28)", "rgba(140,220,255,0.26)", "rgba(255,230,160,0.2)"][arm];
+        c.lineWidth = R * 0.16; c.lineCap = "round"; c.stroke();
+      }
+      // inner wave ripples / slosh
+      c.globalCompositeOperation = "source-over";
+      for (let w = 0; w < 3; w++) {
+        c.beginPath();
+        const rr = R * (0.35 + w * 0.2);
+        for (let i = 0; i <= 64; i++) {
+          const a = (i / 64) * TAU;
+          const wob = Math.sin(a * 4 + this.t * (2 + w) + w) * R * 0.035 + this.off[Math.floor((i / 64) * SN) % SN] * 0.35;
+          const x = this.cx + Math.cos(a) * (rr + wob), y = this.cy + Math.sin(a) * (rr + wob);
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.closePath();
+        c.strokeStyle = "rgba(255,255,255," + (0.16 - w * 0.03) + ")"; c.lineWidth = 2.5; c.stroke();
+      }
+      // stars inside
+      for (const s of this.stars) {
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 3 + s.p);
+        const x = this.cx + Math.cos(s.a) * s.d * R, y = this.cy + Math.sin(s.a) * s.d * R;
+        c.fillStyle = "rgba(255,255,255," + (0.35 + 0.6 * tw) + ")";
+        drawStar(c, x, y, s.s * (0.7 + tw * 0.5), s.p); c.fill();
+      }
+      // gooey stretch blobs
+      for (const b of this.blobs) {
+        const k = 1 - b.life / b.max;
+        c.fillStyle = "rgba(214,180,255," + (0.55 * k) + ")";
+        c.beginPath(); c.arc(b.x, b.y, b.r * (0.5 + 0.5 * k), 0, TAU); c.fill();
+      }
+      // finger-trail swirls
+      for (const tr of this.trails) {
+        if (tr.pts.length < 2) continue;
+        const k = 1 - tr.life / tr.max;
+        c.lineCap = "round"; c.lineJoin = "round";
+        c.strokeStyle = "rgba(255,255,255," + (0.35 * k) + ")"; c.lineWidth = tr.w * k + 2;
+        c.beginPath(); c.moveTo(tr.pts[0].x, tr.pts[0].y);
+        for (let i = 1; i < tr.pts.length; i++) c.lineTo(tr.pts[i].x, tr.pts[i].y);
+        c.stroke();
+        c.strokeStyle = "rgba(255,190,245," + (0.45 * k) + ")"; c.lineWidth = (tr.w * k) * 0.45 + 1;
+        c.stroke();
+      }
+      // glossy shine
+      c.fillStyle = "rgba(255,255,255,0.42)";
+      c.beginPath(); c.ellipse(this.cx - R * 0.38, this.cy - R * 0.48, R * 0.28, R * 0.13, -0.6, 0, TAU); c.fill();
+      c.restore();
+      c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,0.5)"; c.stroke(path);
+      c.restore();
+    }
+  };
+
+  // ---------------------------------------------------------------- SLOW-RISE PLUSH KITTY
+  const GW = 44, GH = 40;
+  const RISE_SECS = 2.5; // dent holds, then puffs back out over ~2.5 s
+  const plush = {
+    depth: new Float32Array(GW * GH), bx: 0, by: 0, rx: 100, ry: 90, earL: 0, vEarL: 0, earR: 0, vEarR: 0,
+    body: 0, vbody: 0, pointers: new Map(), happy: 0, blink: 0, nextBlink: 3, t: 0, lastSound: 0, maxDepthSeen: 0,
+    dents: [],
+    resize() {
+      this.rx = Math.min(W * 0.36, H * 0.40);
+      this.ry = this.rx * 0.86;
+      this.bx = W / 2; this.by = H / 2 + this.ry * 0.18;
+    },
+    enter() { this.resize(); },
+    inside(x, y) {
+      const dx = (x - this.bx) / (this.rx * 1.05), dy = (y - this.by) / (this.ry * 1.05);
+      if (dx * dx + dy * dy < 1) return true;
+      // ears
+      for (const s of [-1, 1]) {
+        const ex = this.bx + s * this.rx * 0.62, ey = this.by - this.ry * 0.95;
+        if (Math.hypot(x - ex, y - ey) < this.rx * 0.38) return true;
+      }
+      return false;
+    },
+    // a dent remembers where the finger pushed; it stays deep while held / just released,
+    // then slowly puffs back out. Several dents can linger at once.
+    addDent(x, y, id, strength) {
+      for (const d of this.dents) {
+        if (Math.hypot(d.x - x, d.y - y) < this.rx * 0.28) {
+          d.x = lerp(d.x, x, 0.3); d.y = lerp(d.y, y, 0.3);
+          d.peak = Math.max(d.peak, strength); d.age = 0; d.hold = id;
+          return;
+        }
+      }
+      this.dents.push({ x, y, peak: strength, age: 0, hold: id, r: this.rx * 0.5 });
+      if (this.dents.length > 6) this.dents.shift();
+    },
+    dentLevel(d) {
+      if (d.age <= 0.2) return d.peak;
+      const k = clamp((d.age - 0.2) / (RISE_SECS - 0.2), 0, 1);
+      return d.peak * Math.pow(1 - k, 1.25);
+    },
+    rebuildDepth() {
+      this.depth.fill(0);
+      const x0 = this.bx - this.rx * 1.1, y0 = this.by - this.ry * 1.6;
+      const cw = (this.rx * 2.2) / GW, ch = (this.ry * 2.7) / GH;
+      let mx = 0;
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d);
+        if (lvl < 0.01) continue;
+        const gx = (d.x - x0) / cw, gy = (d.y - y0) / ch;
+        const gr = d.r / ((cw + ch) / 2);
+        for (let j = Math.max(0, Math.floor(gy - gr)); j <= Math.min(GH - 1, Math.ceil(gy + gr)); j++) {
+          for (let i = Math.max(0, Math.floor(gx - gr)); i <= Math.min(GW - 1, Math.ceil(gx + gr)); i++) {
+            const dd = Math.hypot(i - gx, j - gy) / gr;
+            if (dd < 1) {
+              const w = 0.5 + 0.5 * Math.cos(dd * Math.PI);
+              const k = j * GW + i;
+              this.depth[k] = Math.min(1.6, this.depth[k] + lvl * w);
+            }
+          }
+        }
+      }
+      for (let k = 0; k < this.depth.length; k++) if (this.depth[k] > mx) mx = this.depth[k];
+      this.maxDepthSeen = mx;
+    },
+    down(id, x, y) {
+      const on = this.inside(x, y);
+      this.pointers.set(id, { x, y, on });
+      if (!on) return;
+      this.addDent(x, y, id, 1.15);
+      this.happy = 1.4;
+      const side = x < this.bx ? -1 : 1;
+      if (side < 0) this.vEarL += 9; else this.vEarR += 9;
+      this.vEarL += rand(-2, 2); this.vEarR += rand(-2, 2);
+      this.vbody += 3.2;
+      Sound.play("plush", { chime: Math.random() < 0.5 });
+      this.lastSound = performance.now();
+      for (let i = 0; i < 4; i++) sparkle(x + rand(-18, 18), y + rand(-18, 18), "#fff3d6");
+    },
+    move(id, x, y) {
+      const p = this.pointers.get(id); if (!p) return;
+      const dist = Math.hypot(x - p.x, y - p.y);
+      if (this.inside(x, y)) {
+        p.on = true;
+        if (dist > 2) this.addDent(x, y, id, 1.0);
+        else { for (const d of this.dents) if (d.hold === id) d.age = 0; }
+        this.happy = Math.max(this.happy, 0.8);
+        if (dist > 3) { this.vbody += Math.min(1.2, dist * 0.05) * (x > this.bx ? 1 : -1) * 0.3; }
+        if (dist > 5 && performance.now() - this.lastSound > 420) { Sound.play("plush", { vol: 0.55, chime: false }); this.lastSound = performance.now(); }
+      }
+      p.x = x; p.y = y;
+    },
+    up(id) {
+      const p = this.pointers.get(id); if (!p) return;
+      this.pointers.delete(id);
+      for (const d of this.dents) if (d.hold === id) { d.hold = null; d.age = 0; }
+      if (p.on) { this.vEarL += rand(-3, 3); this.vEarR += rand(-3, 3); this.vbody -= 1.5; }
+    },
+    update(dt) {
+      this.t += dt;
+      for (const d of this.dents) {
+        if (d.hold != null && this.pointers.has(d.hold)) d.age = 0;
+        else { d.hold = null; d.age += dt; }
+      }
+      this.dents = this.dents.filter(d => d.age < RISE_SECS);
+      this.rebuildDepth();
+      const es = (e, v) => { v += (-70 * e - 4.2 * v) * dt; e += v * dt; return [e, v]; };
+      [this.earL, this.vEarL] = es(this.earL, this.vEarL);
+      [this.earR, this.vEarR] = es(this.earR, this.vEarR);
+      this.vbody += (-55 * this.body - 3.6 * this.vbody) * dt; this.body += this.vbody * dt;
+      if (this.happy > 0) this.happy -= dt;
+      this.nextBlink -= dt;
+      if (this.nextBlink <= 0) { this.blink = 0.16; this.nextBlink = rand(2.5, 5); }
+      if (this.blink > 0) this.blink -= dt;
+    },
+    // warp a surface point: pulled inward toward each dent, bulging out on the opposite side
+    warp(x, y, pull) {
+      let wx = x, wy = y;
+      const { bx, by, rx, ry } = this;
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d) / 1.15;
+        if (lvl < 0.01) continue;
+        const dx = d.x - x, dy = d.y - y;
+        const dist = Math.hypot(dx, dy);
+        const infl = d.r * 2.1;
+        if (dist < infl) {
+          const w = 0.5 + 0.5 * Math.cos(Math.PI * dist / infl);
+          wx += dx * pull * lvl * w;
+          wy += dy * pull * lvl * w;
+        }
+        // opposite-side bulge: push outline outward away from the dent
+        const ox = bx - d.x, oy = by - d.y;
+        const olen = Math.hypot(ox, oy);
+        const vx = x - bx, vy = y - by;
+        const vlen = Math.hypot(vx, vy) || 1;
+        const dirx = olen > 1 ? ox / olen : 0, diry = olen > 1 ? oy / olen : 1;
+        const align = (vx * dirx + vy * diry) / vlen;
+        if (align > 0.15) {
+          wx += (vx / vlen) * rx * 0.07 * lvl * align;
+          wy += (vy / vlen) * ry * 0.07 * lvl * align;
+        }
+      }
+      return [wx, wy];
+    },
+    outline() {
+      const { bx, by, rx, ry } = this;
+      const p = new Path2D();
+      const N = 96;
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * TAU;
+        const [x, y] = this.warp(bx + Math.cos(a) * rx, by + Math.sin(a) * ry, 0.16);
+        if (i === 0) p.moveTo(x, y); else p.lineTo(x, y);
+      }
+      p.closePath();
+      return p;
+    },
+    bodyPath() {
+      const { bx, by, rx, ry } = this;
+      const p = this.outline();
+      p.moveTo(bx - rx * 0.92, by - ry * 0.35);
+      return p;
+    },
+    draw(c) {
+      const { bx, by, rx, ry } = this;
+      c.save();
+      // shadow
+      c.fillStyle = "rgba(120,80,90,0.14)";
+      c.beginPath(); c.ellipse(bx, by + ry * 1.02, rx * 0.95, ry * 0.14, 0, 0, TAU); c.fill();
+      // body wobble squash
+      const sq = this.body * 0.03;
+      c.translate(bx, by + ry); c.scale(1 + sq, 1 - sq); c.rotate(this.body * 0.012); c.translate(-bx, -(by + ry));
+      // ears (drawn first, with wobble rotation; tips lean toward a nearby dent)
+      for (const s of [-1, 1]) {
+        const wob = s < 0 ? this.earL : this.earR;
+        c.save();
+        const basex = bx + s * rx * 0.55, basey = by - ry * 0.6;
+        c.translate(basex, basey); c.rotate(s * wob * 0.06); c.translate(-basex, -basey);
+        let lean = 0;
+        for (const d of this.dents) {
+          const tipx = bx + s * rx * 0.7, tipy = by - ry * 1.3;
+          const dist = Math.hypot(d.x - tipx, d.y - tipy);
+          if (dist < rx * 1.3) lean += ((d.x - tipx) / rx) * 0.25 * (this.dentLevel(d) / 1.15) * (1 - dist / (rx * 1.3));
+        }
+        const L = (px, py) => [px + lean * rx * (py < by - ry * 0.8 ? 1 : 0.2), py];
+        c.beginPath();
+        let q = L(bx + s * rx * 0.92, by - ry * 0.3); c.moveTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.78, by - ry * 1.42); c.lineTo(q[0], q[1]);
+        const q1 = L(bx + s * rx * 0.72, by - ry * 1.56), q2 = L(bx + s * rx * 0.57, by - ry * 1.42);
+        c.quadraticCurveTo(q1[0], q1[1], q2[0], q2[1]);
+        q = L(bx + s * rx * 0.2, by - ry * 0.82); c.lineTo(q[0], q[1]);
+        c.closePath();
+        c.fillStyle = "#fff1e3"; c.fill();
+        c.lineWidth = 3; c.strokeStyle = "rgba(230,190,170,0.8)"; c.stroke();
+        c.beginPath();
+        q = L(bx + s * rx * 0.8, by - ry * 0.42); c.moveTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.72, by - ry * 1.26); c.lineTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.38, by - ry * 0.8); c.lineTo(q[0], q[1]);
+        c.closePath();
+        c.fillStyle = "#ffc1d3"; c.fill();
+        c.restore();
+      }
+      // head/body (outline warps inward around dents and bulges on the opposite side)
+      const g = c.createRadialGradient(bx - rx * 0.3, by - ry * 0.4, rx * 0.1, bx, by, rx * 1.2);
+      g.addColorStop(0, "#fffaf3"); g.addColorStop(0.6, "#fff0e2"); g.addColorStop(1, "#f3d3bf");
+      const body = this.outline();
+      c.fillStyle = g; c.fill(body);
+      c.lineWidth = 3; c.strokeStyle = "rgba(230,190,170,0.8)"; c.stroke(body);
+      // dent shading
+      c.save();
+      c.clip(body);
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d) / 1.15;
+        if (lvl < 0.015) continue;
+        const a = clamp(lvl, 0, 1.2);
+        const R = d.r * (0.78 + 0.22 * a);
+        // opposite-side compression bulge highlight
+        const ox = bx + (bx - d.x) * 0.9, oy = by + (by - d.y) * 0.9;
+        const bg = c.createRadialGradient(ox, oy, 0, ox, oy, rx * 0.55);
+        bg.addColorStop(0, "rgba(255,255,255," + (0.28 * a) + ")");
+        bg.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = bg; c.fillRect(ox - rx, oy - rx, rx * 2, rx * 2);
+        // crater floor: deep warm-brown pit
+        const pit = c.createRadialGradient(d.x, d.y + R * 0.08, R * 0.05, d.x, d.y, R);
+        pit.addColorStop(0, "rgba(105,58,48," + (0.78 * a) + ")");
+        pit.addColorStop(0.55, "rgba(140,82,68," + (0.55 * a) + ")");
+        pit.addColorStop(0.85, "rgba(170,110,95," + (0.25 * a) + ")");
+        pit.addColorStop(1, "rgba(170,110,95,0)");
+        c.fillStyle = pit;
+        c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.fill();
+        c.save();
+        c.beginPath(); c.arc(d.x, d.y, R * 0.95, 0, TAU); c.clip();
+        // strong dark top-inner shadow inside the pit
+        const top = c.createLinearGradient(0, d.y - R, 0, d.y + R * 0.35);
+        top.addColorStop(0, "rgba(60,28,24," + (0.62 * a) + ")");
+        top.addColorStop(0.5, "rgba(60,28,24," + (0.22 * a) + ")");
+        top.addColorStop(1, "rgba(60,28,24,0)");
+        c.fillStyle = top; c.fillRect(d.x - R, d.y - R, R * 2, R * 2);
+        c.restore();
+        // lower-inner rim highlight (foam catching the light at the bottom of the pit)
+        c.strokeStyle = "rgba(255,255,255," + (0.75 * a) + ")";
+        c.lineWidth = Math.max(2.5, R * 0.11);
+        c.lineCap = "round";
+        c.beginPath(); c.arc(d.x, d.y, R * 0.86, Math.PI * 0.18, Math.PI * 0.82); c.stroke();
+        // darker rim line around the top edge of the pit
+        c.strokeStyle = "rgba(90,48,40," + (0.45 * a) + ")";
+        c.lineWidth = Math.max(1.5, R * 0.06);
+        c.beginPath(); c.arc(d.x, d.y, R * 0.9, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+        // radial foam-crease lines around the dent edge
+        c.lineCap = "round";
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * TAU + 0.22;
+          const r0 = R * 0.98, r1 = R * (1.22 + 0.12 * ((i * 7) % 3) / 2);
+          c.strokeStyle = "rgba(120,70,60," + (0.42 * a) + ")";
+          c.lineWidth = Math.max(1.5, R * 0.045);
+          c.beginPath();
+          c.moveTo(d.x + Math.cos(ang) * r0, d.y + Math.sin(ang) * r0);
+          c.quadraticCurveTo(
+            d.x + Math.cos(ang + 0.06) * (r0 + r1) / 2, d.y + Math.sin(ang + 0.06) * (r0 + r1) / 2,
+            d.x + Math.cos(ang) * r1, d.y + Math.sin(ang) * r1);
+          c.stroke();
+        }
+      }
+      // soft plush highlight
+      c.fillStyle = "rgba(255,255,255,0.5)";
+      c.beginPath(); c.ellipse(bx - rx * 0.4, by - ry * 0.5, rx * 0.22, ry * 0.1, -0.5, 0, TAU); c.fill();
+      c.restore();
+      // face: features are pulled/squished toward the dent
+      const happy = this.happy > 0;
+      const F = (x, y) => this.warp(x, y, 0.34);
+      c.lineCap = "round"; c.strokeStyle = "#5a3a42"; c.lineWidth = Math.max(3, rx * 0.035);
+      for (const s of [-1, 1]) {
+        const x = bx + s * rx * 0.36, y = by - ry * 0.08;
+        if (happy) {
+          const p0 = F(x - rx * 0.1, y + ry * 0.03), pm = F(x, y - ry * 0.11), p1 = F(x + rx * 0.1, y + ry * 0.03);
+          c.beginPath(); c.moveTo(p0[0], p0[1]); c.quadraticCurveTo(pm[0], pm[1], p1[0], p1[1]); c.stroke();
+        } else if (this.blink > 0) {
+          const p0 = F(x - rx * 0.09, y), p1 = F(x + rx * 0.09, y);
+          c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+        } else {
+          const [ex, ey] = F(x, y);
+          // squash the eye along the direction toward the dent
+          const pull = Math.hypot(ex - x, ey - y);
+          const ang = pull > 0.01 ? Math.atan2(ey - y, ex - x) : 0;
+          const k = clamp(pull / (rx * 0.12), 0, 1);
+          c.save(); c.translate(ex, ey); c.rotate(ang); c.scale(1 - 0.35 * k, 1 + 0.12 * k);
+          c.fillStyle = "#3d2830"; c.beginPath(); c.ellipse(0, 0, rx * 0.08, ry * 0.11, 0, 0, TAU); c.fill();
+          c.fillStyle = "#fff"; c.beginPath(); c.arc(-rx * 0.025, -ry * 0.04, rx * 0.03, 0, TAU); c.fill();
+          c.restore();
+        }
+      }
+      // cheeks
+      c.fillStyle = "rgba(255,140,160,0.45)";
+      for (const s of [-1, 1]) { const [x, y] = F(bx + s * rx * 0.56, by + ry * 0.12); c.beginPath(); c.ellipse(x, y, rx * 0.13, ry * 0.08, 0, 0, TAU); c.fill(); }
+      // nose + mouth
+      c.fillStyle = "#ff9fb5";
+      let p0 = F(bx - rx * 0.06, by + ry * 0.1), p1 = F(bx + rx * 0.06, by + ry * 0.1), p2 = F(bx, by + ry * 0.17);
+      c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.closePath(); c.fill();
+      c.strokeStyle = "#5a3a42"; c.lineWidth = Math.max(2.5, rx * 0.028);
+      let m0 = F(bx, by + ry * 0.17), mc = F(bx - rx * 0.07, by + ry * 0.28), m1 = F(bx - rx * 0.14, by + ry * 0.2);
+      c.beginPath(); c.moveTo(m0[0], m0[1]); c.quadraticCurveTo(mc[0], mc[1], m1[0], m1[1]); c.stroke();
+      mc = F(bx + rx * 0.07, by + ry * 0.28); m1 = F(bx + rx * 0.14, by + ry * 0.2);
+      c.beginPath(); c.moveTo(m0[0], m0[1]); c.quadraticCurveTo(mc[0], mc[1], m1[0], m1[1]); c.stroke();
+      // whiskers
+      c.strokeStyle = "rgba(120,90,90,0.7)"; c.lineWidth = Math.max(2, rx * 0.018);
+      for (const s of [-1, 1]) {
+        for (let k = -1; k <= 1; k++) {
+          const a0 = F(bx + s * rx * 0.5, by + ry * (0.14 + k * 0.07));
+          const a1 = F(bx + s * rx * 0.98, by + ry * (0.08 + k * 0.14) + this.body * 1.5);
+          c.beginPath();
+          c.moveTo(a0[0], a0[1]);
+          c.lineTo(a1[0], a1[1]);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+  };
+
+  // ---------------------------------------------------------------- 5. SQUISHY DUMPLINGS
+  const dumplings = {
+    items: [],
+    steam: [],
+    basketR: 120,
+    cx: 150, cy: 150,
+    ptrs: new Map(),
+    steamTimer: 0,
+    resize() {
+      this.cx = W / 2;
+      this.cy = H / 2 + 8;
+      this.basketR = Math.min(W, H) * 0.40;
+      const offs = [
+        [-0.36, -0.28], [0.36, -0.26],
+        [-0.34, 0.30], [0.36, 0.32],
+      ];
+      const names = ["Bao", "Puff", "Mimi", "Bubu"];
+      if (!this.items.length) {
+        for (let i = 0; i < 4; i++) {
+          this.items.push({
+            id: i, name: names[i],
+            ox: offs[i][0], oy: offs[i][1],
+            x: 0, y: 0, dx: 0, dy: 0, vdx: 0, vdy: 0,
+            sx: 1, sy: 1, vsx: 0, vsy: 0, rot: 0, vrot: 0,
+            happy: 0, tint: i % 2 === 0 ? "#fff6e6" : "#fff1f5",
+          });
+        }
+      }
+      for (const d of this.items) {
+        d.x = this.cx + d.ox * this.basketR;
+        d.y = this.cy + d.oy * this.basketR;
+      }
+    },
+    enter() { this.resize(); this.ptrs.clear(); },
+    pick(x, y) {
+      const r = this.basketR * 0.33;
+      let best = null, bd = r * 1.15;
+      for (const d of this.items) {
+        const dist = Math.hypot(x - (d.x + d.dx), y - (d.y + d.dy));
+        if (dist < bd) { bd = dist; best = d; }
+      }
+      return best;
+    },
+    spawnSteam(x, y, n) {
+      for (let i = 0; i < n; i++) {
+        this.steam.push({
+          x: x + rand(-18, 18), y: y - rand(8, 22),
+          vx: rand(-12, 12), vy: -rand(28, 56),
+          r: rand(9, 18), life: 0, max: rand(1.1, 1.9),
+        });
+      }
+    },
+    down(id, x, y) {
+      const d = this.pick(x, y);
+      if (!d) return;
+      this.ptrs.set(id, { d, lx: x, ly: y });
+      d.sx = 1.24; d.sy = 0.74; d.vsx += 2.2; d.vsy -= 2.4;
+      d.vrot += rand(-2.2, 2.2);
+      d.happy = 1.1;
+      Sound.play("mochi", { vol: 0.72, rate: 1.02 + d.id * 0.06 });
+      this.spawnSteam(d.x + d.dx, d.y + d.dy, 4);
+      burst(x, y, 7, ["#fff6e6", "#ffd6ec", "#ffe8a3"], { shape: "star", sp1: 140, g: 50, max: 0.55 });
+    },
+    move(id, x, y) {
+      const p = this.ptrs.get(id); if (!p) return;
+      const d = p.d;
+      const mx = x - p.lx, my = y - p.ly;
+      p.lx = x; p.ly = y;
+      d.dx = clamp(d.dx + mx * 0.45, -28, 28);
+      d.dy = clamp(d.dy + my * 0.45, -28, 28);
+      d.sx = clamp(1 + Math.abs(mx) * 0.015, 0.85, 1.32);
+      d.sy = clamp(1 - Math.abs(my) * 0.012, 0.72, 1.18);
+      if (Math.hypot(mx, my) > 6 && Math.random() < 0.35) this.spawnSteam(d.x + d.dx, d.y + d.dy, 1);
+    },
+    up(id) {
+      const p = this.ptrs.get(id); if (!p) return;
+      this.ptrs.delete(id);
+      const d = p.d;
+      d.vsx += (1 - d.sx) * 12; d.vsy += (1 - d.sy) * 12;
+      d.happy = 1.3;
+      Sound.play("pop", { vol: 0.45, rate: 1.18 });
+    },
+    update(dt) {
+      this.steamTimer += dt;
+      if (this.steamTimer > 0.42) {
+        this.steamTimer = 0;
+        const d = this.items[Math.floor(Math.random() * this.items.length)];
+        if (d) this.spawnSteam(d.x + d.dx, d.y + d.dy, 1);
+      }
+      for (let i = this.steam.length - 1; i >= 0; i--) {
+        const s = this.steam[i];
+        s.life += dt;
+        if (s.life >= s.max) { this.steam.splice(i, 1); continue; }
+        s.x += (s.vx + Math.sin(s.life * 4) * 10) * dt;
+        s.y += s.vy * dt;
+        s.r += 8 * dt;
+      }
+      for (const d of this.items) {
+        d.vdx += (-120 * d.dx - 7 * d.vdx) * dt; d.dx += d.vdx * dt;
+        d.vdy += (-120 * d.dy - 7 * d.vdy) * dt; d.dy += d.vdy * dt;
+        d.vsx += (-160 * (d.sx - 1) - 6.5 * d.vsx) * dt; d.sx += d.vsx * dt;
+        d.vsy += (-160 * (d.sy - 1) - 6.5 * d.vsy) * dt; d.sy += d.vsy * dt;
+        d.vrot += (-90 * d.rot - 6 * d.vrot) * dt; d.rot += d.vrot * dt;
+        d.happy = Math.max(0, d.happy - dt);
+      }
+    },
+    draw(c) {
+      const R = this.basketR;
+      // Warm bamboo steamer basket
+      c.save();
+      c.translate(this.cx, this.cy);
+      c.fillStyle = "rgba(130, 88, 60, 0.14)";
+      c.beginPath(); c.ellipse(0, R * 0.94, R * 0.95, R * 0.16, 0, 0, TAU); c.fill();
+
+      // Outer bamboo rim
+      const rimG = c.createRadialGradient(-R * 0.25, -R * 0.25, R * 0.1, 0, 0, R * 1.06);
+      rimG.addColorStop(0, "#f2cf96"); rimG.addColorStop(0.8, "#d9a964"); rimG.addColorStop(1, "#b88240");
+      c.fillStyle = rimG;
+      c.beginPath(); c.arc(0, 0, R * 1.04, 0, TAU); c.fill();
+
+      // Inner woven steamer floor
+      const inG = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 0.9);
+      inG.addColorStop(0, "#f8e2b8"); inG.addColorStop(1, "#cfa060");
+      c.fillStyle = inG;
+      c.beginPath(); c.arc(0, 0, R * 0.89, 0, TAU); c.fill();
+
+      // Subtle parchment liner circle with tiny holes
+      c.fillStyle = "rgba(255,250,240,0.58)";
+      c.beginPath(); c.arc(0, 0, R * 0.84, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(184, 130, 64, 0.35)";
+      c.lineWidth = 3;
+      c.beginPath(); c.arc(0, 0, R * 0.89, 0, TAU); c.stroke();
+      c.restore();
+
+      // Draw each plump kawaii dumpling
+      const dr = R * 0.31;
+      for (const d of this.items) {
+        c.save();
+        c.translate(d.x + d.dx, d.y + d.dy);
+        c.rotate(d.rot);
+        c.scale(d.sx, d.sy);
+
+        // Soft shadow
+        c.fillStyle = "rgba(130, 88, 60, 0.16)";
+        c.beginPath(); c.ellipse(0, dr * 0.62, dr * 0.92, dr * 0.32, 0, 0, TAU); c.fill();
+
+        // Dumpling bun body
+        const g = c.createRadialGradient(-dr * 0.3, -dr * 0.35, dr * 0.1, 0, 0, dr * 1.15);
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.55, d.tint);
+        g.addColorStop(1, "#f2d8c2");
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(-dr * 0.96, dr * 0.25);
+        c.bezierCurveTo(-dr * 1.05, -dr * 0.65, -dr * 0.32, -dr * 0.96, 0, -dr * 1.05);
+        c.bezierCurveTo(dr * 0.32, -dr * 0.96, dr * 1.05, -dr * 0.65, dr * 0.96, dr * 0.25);
+        c.bezierCurveTo(dr * 0.88, dr * 0.78, -dr * 0.88, dr * 0.78, -dr * 0.96, dr * 0.25);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = "rgba(210, 170, 140, 0.45)";
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Pleated top folds
+        c.strokeStyle = "rgba(204, 165, 136, 0.55)";
+        c.lineWidth = 2.4;
+        c.lineCap = "round";
+        for (const a of [-0.45, -0.15, 0.15, 0.45]) {
+          c.beginPath();
+          c.moveTo(a * dr * 0.28, -dr * 0.98);
+          c.quadraticCurveTo(a * dr * 0.7, -dr * 0.72, a * dr * 0.95, -dr * 0.52);
+          c.stroke();
+        }
+
+        // Cute kawaii face
+        c.fillStyle = "#5a3a52";
+        if (d.happy > 0.15) {
+          c.lineWidth = 3.2;
+          c.strokeStyle = "#5a3a52";
+          for (const s of [-1, 1]) {
+            c.beginPath(); c.arc(s * dr * 0.32, dr * 0.05, dr * 0.11, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+          }
+        } else {
+          for (const s of [-1, 1]) {
+            c.beginPath(); c.arc(s * dr * 0.32, dr * 0.02, dr * 0.095, 0, TAU); c.fill();
+            c.fillStyle = "#fff";
+            c.beginPath(); c.arc(s * dr * 0.32 - dr * 0.03, -dr * 0.01, dr * 0.032, 0, TAU); c.fill();
+            c.fillStyle = "#5a3a52";
+          }
+        }
+        // Rosy cheeks
+        c.fillStyle = "rgba(255, 152, 195, 0.55)";
+        c.beginPath(); c.ellipse(-dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
+
+        // Smile
+        c.strokeStyle = "#5a3a52"; c.lineWidth = 2.8;
+        c.beginPath(); c.arc(0, dr * 0.12, dr * 0.12, 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
+        c.restore();
+      }
+
+      // Soft rising steam puffs
+      for (const s of this.steam) {
+        const a = Math.sin((s.life / s.max) * Math.PI) * 0.42;
+        c.fillStyle = "rgba(255,255,255," + a.toFixed(3) + ")";
+        c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------- 6. SQUISHY NOODLES
+  const noodles = {
+    cx: 150, cy: 150, R: 120,
+    strands: [],
+    toppings: [],
+    ptrs: new Map(),
+    soundCd: 0,
+    resize() {
+      this.cx = W / 2;
+      this.cy = H / 2 + 6;
+      this.R = Math.min(W, H) * 0.41;
+      if (!this.strands.length) {
+        for (let s = 0; s < 10; s++) {
+          const pts = [];
+          const rowY = -0.58 + (s / 9) * 1.16;
+          for (let j = 0; j < 9; j++) {
+            const tx = -0.68 + (j / 8) * 1.36;
+            const wave = Math.sin(j * 1.35 + s * 0.9) * 0.09;
+            pts.push({ rx: tx, ry: rowY + wave, x: 0, y: 0, vx: 0, vy: 0 });
+          }
+          this.strands.push({ pts, w: 7 + (s % 3) * 1.8, shade: s % 2 === 0 ? "#ffe699" : "#ffd977" });
+        }
+        this.toppings = [
+          { kind: "naruto", ox: -0.34, oy: -0.26, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0 },
+          { kind: "egg", ox: 0.34, oy: -0.22, x: 0, y: 0, vx: 0, vy: 0, rot: 0.25, vrot: 0 },
+          { kind: "scallion", ox: -0.1, oy: 0.34, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0 },
+          { kind: "scallion", ox: 0.28, oy: 0.28, x: 0, y: 0, vx: 0, vy: 0, rot: 0.8, vrot: 0 },
+          { kind: "scallion", ox: -0.42, oy: 0.14, x: 0, y: 0, vx: 0, vy: 0, rot: 1.4, vrot: 0 },
+        ];
+      }
+      for (const st of this.strands) {
+        for (const p of st.pts) {
+          p.x = this.cx + p.rx * this.R * 0.82;
+          p.y = this.cy + p.ry * this.R * 0.78;
+        }
+      }
+      for (const tp of this.toppings) {
+        tp.x = this.cx + tp.ox * this.R;
+        tp.y = this.cy + tp.oy * this.R;
+      }
+    },
+    enter() { this.resize(); this.ptrs.clear(); },
+    swirl(x, y, vx, vy, radius) {
+      for (const st of this.strands) {
+        for (const p of st.pts) {
+          const dx = p.x - x, dy = p.y - y;
+          const d = Math.hypot(dx, dy);
+          if (d < radius) {
+            const f = (1 - d / radius);
+            p.vx += (vx * 0.75 + (dx / (d + 1)) * 40) * f;
+            p.vy += (vy * 0.75 + (dy / (d + 1)) * 40) * f;
+          }
+        }
+      }
+      for (const tp of this.toppings) {
+        const dx = tp.x - x, dy = tp.y - y;
+        const d = Math.hypot(dx, dy);
+        if (d < radius * 1.15) {
+          const f = 1 - d / (radius * 1.15);
+          tp.vx += vx * 0.55 * f;
+          tp.vy += vy * 0.55 * f;
+          tp.vrot += (vx - vy) * 0.008 * f;
+        }
+      }
+    },
+    down(id, x, y) {
+      this.ptrs.set(id, { lx: x, ly: y });
+      this.swirl(x, y, rand(-160, 160), rand(-160, 160), this.R * 0.42);
+      Sound.play("slime", { vol: 0.7, rate: 1.05 + Math.random() * 0.14 });
+      ring(x, y, "rgba(255, 240, 195, 0.75)", this.R * 0.32, 0.45);
+      burst(x, y, 6, ["#fff3c4", "#ffb5d8", "#a8ecd0"], { sp1: 130, g: 40, max: 0.5 });
+    },
+    move(id, x, y) {
+      const p = this.ptrs.get(id); if (!p) return;
+      const vx = (x - p.lx) * 26, vy = (y - p.ly) * 26;
+      p.lx = x; p.ly = y;
+      this.swirl(x, y, vx, vy, this.R * 0.38);
+      if (Math.hypot(vx, vy) > 260 && this.soundCd <= 0) {
+        Sound.play("slime", { vol: 0.45, rate: 0.98 + Math.random() * 0.18 });
+        this.soundCd = 0.22;
+      }
+    },
+    up(id) { this.ptrs.delete(id); },
+    update(dt) {
+      this.soundCd = Math.max(0, this.soundCd - dt);
+      const maxR = this.R * 0.80;
+      for (const st of this.strands) {
+        for (let j = 0; j < st.pts.length; j++) {
+          const p = st.pts[j];
+          const tx = this.cx + p.rx * this.R * 0.82;
+          const ty = this.cy + p.ry * this.R * 0.78;
+          p.vx += ((tx - p.x) * 42 - p.vx * 5.2) * dt;
+          p.vy += ((ty - p.y) * 42 - p.vy * 5.2) * dt;
+          // Neighbor coupling so noodles ripple like elastic strands
+          if (j > 0) {
+            const prev = st.pts[j - 1];
+            p.vx += (prev.x - p.x) * 2.5 * dt;
+            p.vy += (prev.y - p.y) * 2.5 * dt;
+          }
+          if (j < st.pts.length - 1) {
+            const next = st.pts[j + 1];
+            p.vx += (next.x - p.x) * 2.5 * dt;
+            p.vy += (next.y - p.y) * 2.5 * dt;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const dx = p.x - this.cx, dy = p.y - this.cy, d = Math.hypot(dx, dy);
+          if (d > maxR) { p.x = this.cx + (dx / d) * maxR; p.y = this.cy + (dy / d) * maxR; }
+        }
+      }
+      for (const tp of this.toppings) {
+        const tx = this.cx + tp.ox * this.R, ty = this.cy + tp.oy * this.R;
+        tp.vx += ((tx - tp.x) * 18 - tp.vx * 4.5) * dt;
+        tp.vy += ((ty - tp.y) * 18 - tp.vy * 4.5) * dt;
+        tp.x += tp.vx * dt; tp.y += tp.vy * dt;
+        tp.vrot *= Math.pow(0.2, dt);
+        tp.rot += tp.vrot * dt;
+      }
+    },
+    draw(c) {
+      const R = this.R;
+      c.save();
+      c.translate(this.cx, this.cy);
+      // Bowl shadow
+      c.fillStyle = "rgba(110, 68, 120, 0.14)";
+      c.beginPath(); c.ellipse(0, R * 0.94, R * 0.92, R * 0.16, 0, 0, TAU); c.fill();
+
+      // Cute pastel pink ramen bowl rim
+      const bowlG = c.createRadialGradient(-R * 0.25, -R * 0.25, R * 0.1, 0, 0, R * 1.06);
+      bowlG.addColorStop(0, "#ffc7e3"); bowlG.addColorStop(0.82, "#ff97cb"); bowlG.addColorStop(1, "#df6ea8");
+      c.fillStyle = bowlG;
+      c.beginPath(); c.arc(0, 0, R * 1.03, 0, TAU); c.fill();
+
+      // White inner bowl lip
+      c.fillStyle = "#fff9fc";
+      c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.fill();
+
+      // Cozy golden broth
+      const brothG = c.createRadialGradient(-R * 0.2, -R * 0.2, R * 0.08, 0, 0, R * 0.87);
+      brothG.addColorStop(0, "#fff0b8"); brothG.addColorStop(0.7, "#f7c873"); brothG.addColorStop(1, "#e2a24a");
+      c.fillStyle = brothG;
+      c.beginPath(); c.arc(0, 0, R * 0.86, 0, TAU); c.fill();
+      c.restore();
+
+      // Clip noodles inside the broth
+      c.save();
+      c.beginPath(); c.arc(this.cx, this.cy, R * 0.85, 0, TAU); c.clip();
+
+      // Draw wavy springy noodle strands
+      c.lineCap = "round"; c.lineJoin = "round";
+      for (const st of this.strands) {
+        // Soft noodle shadow
+        c.strokeStyle = "rgba(196, 134, 48, 0.35)";
+        c.lineWidth = st.w + 3;
+        c.beginPath();
+        st.pts.forEach((p, idx) => {
+          if (idx === 0) c.moveTo(p.x, p.y + 3);
+          else {
+            const prev = st.pts[idx - 1];
+            c.quadraticCurveTo(prev.x, prev.y + 3, (prev.x + p.x) / 2, (prev.y + p.y) / 2 + 3);
+          }
+        });
+        c.stroke();
+
+        // Main glossy noodle strand
+        c.strokeStyle = st.shade;
+        c.lineWidth = st.w;
+        c.beginPath();
+        st.pts.forEach((p, idx) => {
+          if (idx === 0) c.moveTo(p.x, p.y);
+          else {
+            const prev = st.pts[idx - 1];
+            c.quadraticCurveTo(prev.x, prev.y, (prev.x + p.x) / 2, (prev.y + p.y) / 2);
+          }
+        });
+        c.stroke();
+
+        // Highlight glint
+        c.strokeStyle = "rgba(255,255,255,0.45)";
+        c.lineWidth = st.w * 0.28;
+        c.stroke();
+      }
+
+      // Draw cute floating toppings
+      for (const tp of this.toppings) {
+        c.save();
+        c.translate(tp.x, tp.y);
+        c.rotate(tp.rot);
+        if (tp.kind === "naruto") {
+          const r = R * 0.20;
+          c.fillStyle = "#fff";
+          c.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * TAU;
+            const rr = r * (i % 2 === 0 ? 1.0 : 0.88);
+            if (i === 0) c.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          c.closePath(); c.fill();
+          c.strokeStyle = "#ff85bc"; c.lineWidth = 4; c.lineCap = "round";
+          c.beginPath();
+          for (let t = 0; t < 3.6 * Math.PI; t += 0.2) {
+            const rr = (t / (3.6 * Math.PI)) * r * 0.62;
+            const px = Math.cos(t) * rr, py = Math.sin(t) * rr;
+            if (t === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          }
+          c.stroke();
+        } else if (tp.kind === "egg") {
+          const r = R * 0.21;
+          c.fillStyle = "#fffdf7";
+          c.beginPath(); c.ellipse(0, 0, r * 0.88, r * 1.06, 0, 0, TAU); c.fill();
+          c.fillStyle = "#ffb833";
+          c.beginPath(); c.arc(0, r * 0.14, r * 0.48, 0, TAU); c.fill();
+          c.fillStyle = "rgba(255,255,255,0.45)";
+          c.beginPath(); c.arc(-r * 0.16, -r * 0.04, r * 0.14, 0, TAU); c.fill();
+        } else {
+          const r = R * 0.085;
+          c.strokeStyle = "#5cc976"; c.lineWidth = 5;
+          c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke();
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+  };
+
+  // ---------------------------------------------------------------- SHARED CUSTOM SQUISHY SHELF
+  const CUSTOM_KEY = "squishyWorld.customSquishies.v1";
+  function loadCustomSquishies() {
+    try {
+      const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (_) { return []; }
+  }
+  function saveCustomSquishies(list) {
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list.slice(-24))); } catch (_) {}
+  }
+
+  // Reusable cute custom squishy renderer (used in BOTH Make Your Own Squishy AND Squishy Tower!)
+  function drawCustomSquishy(c, cfg, R, happy, dents) {
+    const base = cfg.color || "#ffb5d8";
+    const light = shade(base, 0.22);
+    const dark = shade(base, -0.14);
+    const shape = cfg.shape || "bear";
+
+    const fillG = c.createRadialGradient(-R * 0.28, -R * 0.34, R * 0.1, 0, 0, R * 1.15);
+    fillG.addColorStop(0, light); fillG.addColorStop(0.58, base); fillG.addColorStop(1, dark);
+
+    // Draw base shape path
+    c.save();
+    const traceShape = () => {
+      c.beginPath();
+      if (shape === "bear") {
+        c.arc(0, R * 0.08, R * 0.84, 0, TAU);
+      } else if (shape === "cat") {
+        c.ellipse(0, R * 0.1, R * 0.9, R * 0.78, 0, 0, TAU);
+      } else if (shape === "dumpling") {
+        c.moveTo(-R * 0.92, R * 0.26);
+        c.bezierCurveTo(-R * 1.0, -R * 0.58, -R * 0.3, -R * 0.88, 0, -R * 0.96);
+        c.bezierCurveTo(R * 0.3, -R * 0.88, R * 1.0, -R * 0.58, R * 0.92, R * 0.26);
+        c.bezierCurveTo(R * 0.82, R * 0.78, -R * 0.82, R * 0.78, -R * 0.92, R * 0.26);
+      } else if (shape === "star") {
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const rr = i % 2 === 0 ? R * 0.96 : R * 0.52;
+          if (i === 0) c.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        c.closePath();
+      } else if (shape === "heart") {
+        c.moveTo(0, R * 0.86);
+        c.bezierCurveTo(-R * 1.15, R * 0.25, -R * 1.05, -R * 0.82, 0, -R * 0.28);
+        c.bezierCurveTo(R * 1.05, -R * 0.82, R * 1.15, R * 0.25, 0, R * 0.86);
+      } else if (shape === "cupcake") {
+        c.arc(0, -R * 0.14, R * 0.78, Math.PI, 0);
+        c.lineTo(R * 0.62, R * 0.82);
+        c.lineTo(-R * 0.62, R * 0.82);
+        c.closePath();
+      } else if (shape === "boba") {
+        roundRect(c, -R * 0.66, -R * 0.76, R * 1.32, R * 1.56, R * 0.28);
+      } else if (shape === "cloud") {
+        c.moveTo(-R * 0.72, R * 0.52);
+        c.bezierCurveTo(-R * 1.08, R * 0.48, -R * 1.05, -R * 0.18, -R * 0.56, -R * 0.24);
+        c.bezierCurveTo(-R * 0.48, -R * 0.88, R * 0.48, -R * 0.88, R * 0.56, -R * 0.24);
+        c.bezierCurveTo(R * 1.05, -R * 0.18, R * 1.08, R * 0.48, R * 0.72, R * 0.52);
+        c.bezierCurveTo(R * 0.45, R * 0.72, -R * 0.45, R * 0.72, -R * 0.72, R * 0.52);
+        c.closePath();
+      } else if (shape === "donut") {
+        c.arc(0, 0, R * 0.9, 0, TAU);
+      }
+    };
+
+    // Ears / straw behind body
+    if (shape === "bear") {
+      c.fillStyle = fillG;
+      for (const s of [-1, 1]) {
+        c.beginPath(); c.arc(s * R * 0.64, -R * 0.56, R * 0.30, 0, TAU); c.fill();
+        c.fillStyle = "#ffbfd8";
+        c.beginPath(); c.arc(s * R * 0.64, -R * 0.56, R * 0.15, 0, TAU); c.fill();
+        c.fillStyle = fillG;
+      }
+    } else if (shape === "cat") {
+      for (const s of [-1, 1]) {
+        c.fillStyle = fillG;
+        c.beginPath();
+        c.moveTo(s * R * 0.24, -R * 0.58);
+        c.lineTo(s * R * 0.78, -R * 0.98);
+        c.lineTo(s * R * 0.80, -R * 0.22);
+        c.closePath(); c.fill();
+        c.fillStyle = "#ffbfd8";
+        c.beginPath();
+        c.moveTo(s * R * 0.38, -R * 0.56);
+        c.lineTo(s * R * 0.69, -R * 0.82);
+        c.lineTo(s * R * 0.70, -R * 0.36);
+        c.closePath(); c.fill();
+      }
+    } else if (shape === "boba") {
+      c.fillStyle = "#ff85c0";
+      roundRect(c, -R * 0.12, -R * 1.18, R * 0.24, R * 0.5, R * 0.08);
+      c.fill();
+    }
+
+    // Fill body
+    traceShape();
+    c.fillStyle = fillG;
+    c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.65)";
+    c.lineWidth = Math.max(2, R * 0.04);
+    c.stroke();
+
+    // Cupcake wrapper stripes / Boba pearls
+    c.save();
+    traceShape();
+    c.clip();
+
+    if (shape === "cupcake") {
+      c.fillStyle = "#ffd6ec";
+      c.fillRect(-R, R * 0.12, R * 2, R);
+      c.strokeStyle = "rgba(210,120,165,0.35)"; c.lineWidth = Math.max(2, R * 0.05);
+      for (let x = -R * 0.5; x <= R * 0.5; x += R * 0.22) {
+        c.beginPath(); c.moveTo(x, R * 0.12); c.lineTo(x * 0.85, R * 0.9); c.stroke();
+      }
+    } else if (shape === "boba") {
+      c.fillStyle = "#4c3242";
+      for (let i = -2; i <= 2; i++) {
+        c.beginPath(); c.arc(i * R * 0.22, R * 0.58 + (i % 2) * R * 0.08, R * 0.1, 0, TAU); c.fill();
+      }
+    }
+
+    // Glaze / frosting drip
+    if (cfg.glaze && cfg.glaze !== "none") {
+      const glazeColors = {
+        strawberry: "#ff8ec6", chocolate: "#7c4c34", matcha: "#9be09e",
+        vanilla: "#fff8e8", galaxy: "#8e6cff",
+      };
+      c.fillStyle = glazeColors[cfg.glaze] || "#ff8ec6";
+      c.beginPath();
+      c.moveTo(-R * 1.1, -R * 1.1);
+      c.lineTo(R * 1.1, -R * 1.1);
+      c.lineTo(R * 1.1, -R * 0.12);
+      for (let i = 4; i >= -4; i--) {
+        const px = (i / 4) * R;
+        const dripY = -R * 0.12 + (i % 2 === 0 ? R * 0.26 : R * 0.04);
+        c.quadraticCurveTo(px + R * 0.12, dripY, px, -R * 0.10);
+      }
+      c.closePath();
+      c.fill();
+    }
+
+    // Sprinkles / sparkles
+    if (cfg.sprinkles && cfg.sprinkles !== "none") {
+      const spPts = [
+        [-0.45, -0.42], [0.42, -0.44], [-0.18, -0.58], [0.16, -0.52],
+        [-0.58, -0.14], [0.56, -0.18], [0, -0.34], [-0.34, -0.22], [0.34, -0.26],
+      ];
+      const spCols = ["#ff6fb5", "#ffe066", "#7be3c8", "#7ecaff", "#c59bff"];
+      spPts.forEach(([sx, sy], idx) => {
+        c.save();
+        c.translate(sx * R, sy * R);
+        c.rotate(idx * 0.8);
+        c.fillStyle = cfg.sprinkles === "pearls" ? "#ffffff" : spCols[idx % spCols.length];
+        if (cfg.sprinkles === "rainbow") {
+          roundRect(c, -R * 0.09, -R * 0.03, R * 0.18, R * 0.06, R * 0.03); c.fill();
+        } else if (cfg.sprinkles === "stars") {
+          drawStar(c, 0, 0, R * 0.08, idx);
+        } else if (cfg.sprinkles === "pearls") {
+          c.beginPath(); c.arc(0, 0, R * 0.055, 0, TAU); c.fill();
+        } else if (cfg.sprinkles === "hearts") {
+          c.fillStyle = "#ff5c9e";
+          c.beginPath();
+          c.arc(-R * 0.03, -R * 0.01, R * 0.038, 0, TAU);
+          c.arc(R * 0.03, -R * 0.01, R * 0.038, 0, TAU);
+          c.moveTo(-R * 0.065, 0); c.lineTo(0, R * 0.075); c.lineTo(R * 0.065, 0);
+          c.fill();
+        }
+        c.restore();
+      });
+    }
+
+    // Small fingertip indents for Slow-Rise Foam feel
+    if (dents && dents.length) {
+      for (const d of dents) {
+        const dr = R * 0.20;
+        const g = c.createRadialGradient(d.x - dr * 0.2, d.y - dr * 0.2, dr * 0.05, d.x, d.y, dr);
+        g.addColorStop(0, "rgba(80, 40, 75, " + (0.34 * d.depth).toFixed(3) + ")");
+        g.addColorStop(0.7, "rgba(80, 40, 75, " + (0.14 * d.depth).toFixed(3) + ")");
+        g.addColorStop(1, "rgba(80, 40, 75, 0)");
+        c.fillStyle = g;
+        c.beginPath(); c.arc(d.x, d.y, dr, 0, TAU); c.fill();
+      }
+    }
+
+    // Gloss highlight
+    c.fillStyle = "rgba(255,255,255,0.42)";
+    c.beginPath(); c.ellipse(-R * 0.32, -R * 0.38, R * 0.22, R * 0.12, -0.45, 0, TAU); c.fill();
+    c.restore();
+
+    // Donut hole
+    if (shape === "donut") {
+      c.fillStyle = "rgba(255, 240, 250, 0.9)";
+      c.beginPath(); c.arc(0, R * 0.02, R * 0.24, 0, TAU); c.fill();
+      c.strokeStyle = "rgba(200,150,185,0.35)"; c.lineWidth = 2; c.stroke();
+    }
+
+    // Cute Face
+    const fy = shape === "donut" ? R * 0.42 : R * 0.12;
+    const face = cfg.face || "happy";
+    c.fillStyle = "#4d2f4e"; c.strokeStyle = "#4d2f4e"; c.lineWidth = Math.max(2, R * 0.045); c.lineCap = "round";
+    for (const s of [-1, 1]) {
+      const ex = s * R * 0.28, ey = fy - R * 0.06;
+      if (face === "sleepy") {
+        c.beginPath(); c.arc(ex, ey, R * 0.09, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
+      } else if ((face === "wink" && s === 1) || happy > 0.2) {
+        c.beginPath(); c.arc(ex, ey + R * 0.02, R * 0.09, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+      } else {
+        c.beginPath(); c.arc(ex, ey, R * 0.085, 0, TAU); c.fill();
+        c.fillStyle = "#fff";
+        c.beginPath(); c.arc(ex - R * 0.028, ey - R * 0.028, R * 0.03, 0, TAU); c.fill();
+        if (face === "starry") {
+          c.fillStyle = "#fff08a";
+          drawStar(c, ex + R * 0.02, ey + R * 0.02, R * 0.038, 0);
+        }
+        c.fillStyle = "#4d2f4e";
+      }
+    }
+    // Rosy cheeks
+    c.fillStyle = "rgba(255, 130, 185, 0.48)";
+    c.beginPath(); c.ellipse(-R * 0.46, fy + R * 0.06, R * 0.12, R * 0.07, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(R * 0.46, fy + R * 0.06, R * 0.12, R * 0.07, 0, 0, TAU); c.fill();
+    // Mouth
+    if (face === "giggles") {
+      c.fillStyle = "#ff6b9e";
+      c.beginPath(); c.arc(0, fy + R * 0.04, R * 0.11, 0, Math.PI); c.fill();
+    } else {
+      c.beginPath(); c.arc(0, fy + R * 0.02, R * 0.11, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    }
+    c.restore();
+  }
+
+  // ---------------------------------------------------------------- 7. SQUISHY TOWER
+  const tower = {
+    stack: [],
+    cx: 150, baseY: 320,
+    ptrs: new Map(),
+    customIdx: 0,
+    resize() {
+      this.cx = W / 2;
+      this.baseY = H - 34;
+    },
+    enter() {
+      this.resize();
+      if (!this.stack.length) {
+        this.add("mochi", true);
+        this.add("kitty", true);
+        this.add("dumpling", true);
+      }
+      this.syncCustomBtn();
+    },
+    syncCustomBtn() {
+      const btn = $("towerCustomBtn");
+      if (!btn) return;
+      const list = loadCustomSquishies();
+      btn.hidden = list.length === 0;
+    },
+    add(kind, silent, customCfg) {
+      if (this.stack.length >= 9) {
+        this.wobbleAll(1.2);
+        if (!silent) Sound.play("pop", { vol: 0.5, rate: 1.25 });
+        return;
+      }
+      const colors = ["#ffb5d8", "#a8ecd0", "#cdb8ff", "#ffd1a8", "#a9dcff"];
+      this.stack.push({
+        kind,
+        custom: customCfg || null,
+        color: colors[this.stack.length % colors.length],
+        ox: 0, vox: rand(-35, 35),
+        sx: 1.25, sy: 0.72, vsx: 0, vsy: 0,
+        rot: 0, vrot: rand(-0.6, 0.6),
+        happy: 0.9,
+      });
+      if (!silent) {
+        Sound.play("mochi", { vol: 0.7, rate: 0.95 + this.stack.length * 0.05 });
+        this.wobbleAll(0.75);
+      }
+    },
+    wobbleAll(strength = 1) {
+      this.stack.forEach((it, idx) => {
+        const dir = idx % 2 === 0 ? 1 : -1;
+        it.vox += dir * (85 + idx * 24) * strength;
+        it.vsx += 2.6 * strength;
+        it.vsy -= 2.4 * strength;
+        it.vrot += dir * (1.2 + idx * 0.25) * strength;
+        it.happy = 1.0;
+      });
+      Sound.play("mochi", { vol: 0.65, rate: 1.05 });
+    },
+    reset() {
+      this.stack = [];
+      this.add("mochi", true);
+      this.add("kitty", true);
+      this.add("dumpling", true);
+      Sound.play("pop", { vol: 0.6, rate: 1.1 });
+    },
+    layerMetrics() {
+      const n = Math.max(1, this.stack.length);
+      const maxH = Math.min(H - 64, 520);
+      const step = clamp(maxH / Math.max(n, 3.6), 44, 88);
+      const r = step * 0.56;
+      return { step, r };
+    },
+    down(id, x, y) {
+      const { step, r } = this.layerMetrics();
+      let hitIdx = -1;
+      for (let i = 0; i < this.stack.length; i++) {
+        const ly = this.baseY - r - i * step * 0.88;
+        const lx = this.cx + this.stack[i].ox;
+        if (Math.hypot(x - lx, y - ly) < r * 1.25) { hitIdx = i; break; }
+      }
+      if (hitIdx === -1 && this.stack.length) hitIdx = this.stack.length - 1;
+      if (hitIdx >= 0) {
+        this.ptrs.set(id, { idx: hitIdx, lx: x });
+        const it = this.stack[hitIdx];
+        it.sx = 1.32; it.sy = 0.68; it.happy = 1.2;
+        it.vox += (x - this.cx) * 1.8;
+        // Propagate playful wave up and down the tower
+        for (let j = 0; j < this.stack.length; j++) {
+          const dist = Math.abs(j - hitIdx);
+          if (dist > 0) {
+            this.stack[j].vox += (j > hitIdx ? 1 : -1) * (95 / dist);
+            this.stack[j].vsy -= 1.8 / dist;
+          }
+        }
+        Sound.play("mochi", { vol: 0.72, rate: 0.92 + hitIdx * 0.06 });
+        burst(x, y, 7, ["#ffd6ec", "#cdb8ff", "#fff0a6"], { shape: "star", sp1: 150, g: 60, max: 0.55 });
+      }
+    },
+    move(id, x) {
+      const p = this.ptrs.get(id); if (!p) return;
+      const it = this.stack[p.idx]; if (!it) return;
+      const dx = x - p.lx; p.lx = x;
+      it.ox = clamp(it.ox + dx * 0.55, -65, 65);
+      it.vrot += dx * 0.03;
+    },
+    up(id) { this.ptrs.delete(id); },
+    update(dt) {
+      for (let i = 0; i < this.stack.length; i++) {
+        const it = this.stack[i];
+        const below = i > 0 ? this.stack[i - 1].ox : 0;
+        // Spring toward layer below + gentle sway
+        it.vox += ((below - it.ox) * 95 - it.ox * 28 - it.vox * 4.2) * dt;
+        it.ox += it.vox * dt;
+        it.vsx += (-160 * (it.sx - 1) - 6 * it.vsx) * dt; it.sx += it.vsx * dt;
+        it.vsy += (-160 * (it.sy - 1) - 6 * it.vsy) * dt; it.sy += it.vsy * dt;
+        it.vrot += (-80 * it.rot - 5.2 * it.vrot) * dt; it.rot += it.vrot * dt;
+        it.happy = Math.max(0, it.happy - dt);
+      }
+    },
+    draw(c) {
+      const { step, r } = this.layerMetrics();
+      // Cute pastel platform
+      c.fillStyle = "rgba(180, 120, 180, 0.16)";
+      c.beginPath(); c.ellipse(this.cx, this.baseY + 4, r * 1.9, 14, 0, 0, TAU); c.fill();
+
+      for (let i = 0; i < this.stack.length; i++) {
+        const it = this.stack[i];
+        const lx = this.cx + it.ox;
+        const ly = this.baseY - r * 0.85 - i * step * 0.88;
+        c.save();
+        c.translate(lx, ly);
+        c.rotate(it.rot + it.ox * 0.004);
+        c.scale(it.sx, it.sy);
+
+        if (it.kind === "custom" && it.custom) {
+          drawCustomSquishy(c, it.custom, r * 0.96, it.happy, null);
+        } else if (it.kind === "kitty") {
+          drawCustomSquishy(c, { shape: "cat", color: "#ffdfc6", face: "happy", glaze: "none", sprinkles: "none" }, r * 0.96, it.happy, null);
+        } else if (it.kind === "dumpling") {
+          drawCustomSquishy(c, { shape: "dumpling", color: "#fff6e6", face: "happy", glaze: "none", sprinkles: "none" }, r * 0.96, it.happy, null);
+        } else if (it.kind === "noodles") {
+          // Mini ramen cup
+          c.fillStyle = "#ff97cb";
+          roundRect(c, -r * 0.82, -r * 0.56, r * 1.64, r * 1.24, r * 0.34); c.fill();
+          c.fillStyle = "#ffe07d";
+          c.beginPath(); c.ellipse(0, -r * 0.45, r * 0.72, r * 0.24, 0, 0, TAU); c.fill();
+          c.fillStyle = "#4d2f4e";
+          c.beginPath(); c.arc(-r * 0.25, r * 0.08, r * 0.08, 0, TAU); c.arc(r * 0.25, r * 0.08, r * 0.08, 0, TAU); c.fill();
+          c.strokeStyle = "#4d2f4e"; c.lineWidth = 2.5;
+          c.beginPath(); c.arc(0, r * 0.16, r * 0.1, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+        } else if (it.kind === "pal") {
+          drawCustomSquishy(c, { shape: "star", color: "#ffe28a", face: "starry", glaze: "none", sprinkles: "none" }, r * 0.96, it.happy, null);
+        } else {
+          drawCustomSquishy(c, { shape: "cloud", color: it.color, face: "happy", glaze: "none", sprinkles: "none" }, r * 0.94, it.happy, null);
+        }
+        c.restore();
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------- 8. MAKE YOUR OWN SQUISHY STUDIO
+  const MAKER_SHAPES = [
+    { id: "bear", name: "🐻 Bear" }, { id: "cat", name: "🐱 Cat" }, { id: "dumpling", name: "🥟 Dumpling" },
+    { id: "star", name: "⭐ Star" }, { id: "heart", name: "💖 Heart" }, { id: "cupcake", name: "🧁 Cupcake" },
+    { id: "boba", name: "🧋 Boba" }, { id: "cloud", name: "☁️ Cloud" }, { id: "donut", name: "🍩 Donut" },
+  ];
+  const MAKER_COLORS = [
+    { id: "#ffb5d8", name: "Pink" }, { id: "#ffc3a0", name: "Peach" }, { id: "#a8ecd0", name: "Mint" },
+    { id: "#cdb8ff", name: "Lavender" }, { id: "#a9dcff", name: "Sky" }, { id: "#ffe68f", name: "Butter" },
+    { id: "#fff5e6", name: "Cream" }, { id: "#ff9bb5", name: "Berry" }, { id: "#c9f299", name: "Matcha" },
+  ];
+  const MAKER_GLAZES = [
+    { id: "none", name: "None" }, { id: "strawberry", name: "🍓 Pink" }, { id: "chocolate", name: "🍫 Choco" },
+    { id: "matcha", name: "🍵 Matcha" }, { id: "vanilla", name: "🍦 Vanilla" }, { id: "galaxy", name: "🌌 Galaxy" },
+  ];
+  const MAKER_SPRINKLES = [
+    { id: "none", name: "None" }, { id: "rainbow", name: "🌈 Rainbow" }, { id: "stars", name: "✨ Stars" },
+    { id: "pearls", name: "⚪ Pearls" }, { id: "hearts", name: "💕 Hearts" },
+  ];
+  const MAKER_FACES = [
+    { id: "happy", name: "😊 Happy" }, { id: "starry", name: "🤩 Starry" }, { id: "wink", name: "😉 Wink" },
+    { id: "giggles", name: "😄 Giggles" }, { id: "sleepy", name: "😴 Sleepy" },
+  ];
+  const MAKER_FEELS = [
+    { id: "mochi", name: "🍡 Jiggly Mochi" }, { id: "foam", name: "☁️ Slow-Rise" }, { id: "pop", name: "🫧 Bubbly Pop" },
+  ];
+  const MAKER_TABS = [
+    { id: "shape", label: "Shape" }, { id: "color", label: "Color" }, { id: "glaze", label: "Glaze" },
+    { id: "sprinkles", label: "Sparkles" }, { id: "face", label: "Face" }, { id: "feel", label: "Feel" },
+    { id: "shelf", label: "⭐ Shelf" },
+  ];
+
+  const maker = {
+    cfg: { name: "My Squishy", shape: "bear", color: "#ffb5d8", glaze: "strawberry", sprinkles: "rainbow", face: "happy", feel: "mochi" },
+    tab: "shape",
+    cx: 150, cy: 150, R: 110,
+    sx: 1, sy: 1, vsx: 0, vsy: 0, dx: 0, dy: 0, vdx: 0, vdy: 0, happy: 0,
+    dents: [],
+    ptrs: new Map(),
+    resize() {
+      this.cx = W / 2;
+      this.cy = H / 2 + 4;
+      this.R = Math.min(W, H) * 0.34;
+    },
+    enter() { this.resize(); this.renderUI(); },
+    down(id, x, y) {
+      if (Math.hypot(x - this.cx, y - this.cy) > this.R * 1.25) return;
+      this.ptrs.set(id, { lx: x, ly: y });
+      this.happy = 1.0;
+      if (this.cfg.feel === "foam") {
+        this.dents.push({ x: x - this.cx, y: y - this.cy, depth: 1.0, hold: 0.35 });
+        if (this.dents.length > 8) this.dents.shift();
+        this.sx = 1.12; this.sy = 0.88;
+        Sound.play("plush", { vol: 0.72, rate: 0.96 });
+      } else if (this.cfg.feel === "pop") {
+        this.sx = 1.28; this.sy = 0.74; this.vsx += 3; this.vsy -= 3;
+        Sound.play("pop", { vol: 0.78, rate: 1.08 + Math.random() * 0.16 });
+        ring(x, y, "#ff9fd0", this.R * 0.55, 0.4);
+        burst(x, y, 8, ["#ffffff", "#ffd6ec", "#a9dcff"], { shape: "star", sp1: 180, g: 50, max: 0.55 });
+      } else {
+        this.sx = 1.26; this.sy = 0.76; this.vsx += 2.5; this.vsy -= 2.5;
+        Sound.play("mochi", { vol: 0.75, rate: 1.02 + Math.random() * 0.14 });
+        burst(x, y, 6, ["#fff", "#ffd6ec", "#fff0a6"], { shape: "star", sp1: 150, g: 55, max: 0.5 });
+      }
+    },
+    move(id, x, y) {
+      const p = this.ptrs.get(id); if (!p) return;
+      const mx = x - p.lx, my = y - p.ly; p.lx = x; p.ly = y;
+      this.dx = clamp(this.dx + mx * 0.45, -36, 36);
+      this.dy = clamp(this.dy + my * 0.45, -36, 36);
+    },
+    up(id) {
+      if (!this.ptrs.has(id)) return;
+      this.ptrs.delete(id);
+      this.vsx += (1 - this.sx) * 12; this.vsy += (1 - this.sy) * 12;
+    },
+    update(dt) {
+      this.vdx += (-110 * this.dx - 6.5 * this.vdx) * dt; this.dx += this.vdx * dt;
+      this.vdy += (-110 * this.dy - 6.5 * this.vdy) * dt; this.dy += this.vdy * dt;
+      this.vsx += (-150 * (this.sx - 1) - 5.8 * this.vsx) * dt; this.sx += this.vsx * dt;
+      this.vsy += (-150 * (this.sy - 1) - 5.8 * this.vsy) * dt; this.sy += this.vsy * dt;
+      this.happy = Math.max(0, this.happy - dt);
+      for (let i = this.dents.length - 1; i >= 0; i--) {
+        const d = this.dents[i];
+        if (d.hold > 0) d.hold -= dt;
+        else { d.depth -= dt / 2.4; if (d.depth <= 0) this.dents.splice(i, 1); }
+      }
+    },
+    draw(c) {
+      c.save();
+      c.translate(this.cx + this.dx, this.cy + this.dy);
+      c.fillStyle = "rgba(150, 95, 155, 0.14)";
+      c.beginPath(); c.ellipse(0, this.R * 0.92, this.R * 0.85, this.R * 0.16, 0, 0, TAU); c.fill();
+      c.scale(this.sx, this.sy);
+      drawCustomSquishy(c, this.cfg, this.R, this.happy, this.dents);
+      c.restore();
+    },
+    renderUI() {
+      const tabsEl = $("makerTabs"), optsEl = $("makerOpts");
+      if (!tabsEl || !optsEl) return;
+      tabsEl.textContent = "";
+      for (const t of MAKER_TABS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "stab" + (this.tab === t.id ? " active" : "");
+        b.textContent = t.label;
+        b.addEventListener("click", () => { this.tab = t.id; this.renderUI(); });
+        tabsEl.appendChild(b);
+      }
+
+      optsEl.textContent = "";
+      const addChips = (arr, key) => {
+        for (const it of arr) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "opt-chip" + (this.cfg[key] === it.id ? " active" : "");
+          b.textContent = it.name;
+          b.addEventListener("click", () => {
+            this.cfg[key] = it.id;
+            this.sx = 1.18; this.sy = 0.84; this.happy = 0.8;
+            Sound.play("pop", { vol: 0.55, rate: 1.1 });
+            this.renderUI();
+          });
+          optsEl.appendChild(b);
+        }
+      };
+
+      if (this.tab === "shape") addChips(MAKER_SHAPES, "shape");
+      else if (this.tab === "color") {
+        for (const col of MAKER_COLORS) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "opt-dot" + (this.cfg.color === col.id ? " active" : "");
+          b.style.background = col.id;
+          b.setAttribute("aria-label", col.name);
+          b.addEventListener("click", () => {
+            this.cfg.color = col.id;
+            this.sx = 1.16; this.sy = 0.86;
+            Sound.play("pop", { vol: 0.55, rate: 1.12 });
+            this.renderUI();
+          });
+          optsEl.appendChild(b);
+        }
+      } else if (this.tab === "glaze") addChips(MAKER_GLAZES, "glaze");
+      else if (this.tab === "sprinkles") addChips(MAKER_SPRINKLES, "sprinkles");
+      else if (this.tab === "face") addChips(MAKER_FACES, "face");
+      else if (this.tab === "feel") addChips(MAKER_FEELS, "feel");
+      else if (this.tab === "shelf") {
+        const row = document.createElement("div");
+        row.className = "maker-save-row";
+        const inp = document.createElement("input");
+        inp.type = "text"; inp.maxLength = 24; inp.className = "maker-name";
+        inp.placeholder = "Name squishy..."; inp.value = this.cfg.name || "";
+        inp.setAttribute("aria-label", "Squishy name");
+        inp.addEventListener("input", () => { this.cfg.name = inp.value; });
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button"; saveBtn.className = "opt-chip active";
+        saveBtn.textContent = "💾 Save";
+        saveBtn.addEventListener("click", () => {
+          const nm = (inp.value || "My Squishy").trim().slice(0, 24) || "My Squishy";
+          const list = loadCustomSquishies();
+          list.push({ ...this.cfg, name: nm, id: Date.now().toString(36) });
+          saveCustomSquishies(list);
+          tower.syncCustomBtn();
+          Sound.play("mochi", { vol: 0.7, rate: 1.16 });
+          this.happy = 1.2;
+          this.renderUI();
+        });
+        row.appendChild(inp); row.appendChild(saveBtn);
+        optsEl.appendChild(row);
+
+        const list = loadCustomSquishies();
+        for (const item of list.slice().reverse()) {
+          const card = document.createElement("div");
+          card.className = "shelf-card";
+          const loadB = document.createElement("button");
+          loadB.type = "button"; loadB.className = "shelf-load";
+          loadB.textContent = "✨ " + item.name;
+          loadB.addEventListener("click", () => {
+            this.cfg = { ...item };
+            this.sx = 1.2; this.sy = 0.82; this.happy = 1.0;
+            Sound.play("mochi", { vol: 0.65, rate: 1.08 });
+            this.renderUI();
+          });
+          const delB = document.createElement("button");
+          delB.type = "button"; delB.className = "shelf-del";
+          delB.setAttribute("aria-label", "Delete " + item.name);
+          delB.textContent = "✕";
+          delB.addEventListener("click", () => {
+            const next = loadCustomSquishies().filter((x) => x.id !== item.id);
+            saveCustomSquishies(next);
+            tower.syncCustomBtn();
+            this.renderUI();
+          });
+          card.appendChild(loadB); card.appendChild(delB);
+          optsEl.appendChild(card);
+        }
+      }
+    }
+  };
+
+  // 3D mode shims (delegated to plush3d.js and avatar3d.js)
+  const plush3dMode = {
+    is3D: true,
+    enter() { if (window.__plush3d) window.__plush3d.enter(); },
+    leave() { if (window.__plush3d) window.__plush3d.leave(); },
+    resize() { if (window.__plush3d) window.__plush3d.resize(); },
+    down() {}, move() {}, up() {}, update() {}, draw() {},
+  };
+  const avatarMode = {
+    is3D: true,
+    enter() { if (window.__avatar3d) window.__avatar3d.enter(); },
+    leave() { if (window.__avatar3d) window.__avatar3d.leave(); },
+    resize() { if (window.__avatar3d) window.__avatar3d.resize(); },
+    down() {}, move() {}, up() {}, update() {}, draw() {},
+  };
+
+  // ---------------------------------------------------------------- mode manager
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker };
+  let mode = "mochi";
+  const hints = {
+    mochi: "Poke, squish & stretch me!",
+    popit: "Pop the bubbles!",
+    slime: "Swirl & squish the slime!",
+    plush: "Press the 3D kitty — watch the fingertip dimple slowly rise!",
+    dumplings: "Poke the warm squishy dumplings!",
+    noodles: "Swirl & stretch the bouncy noodles!",
+    tower: "Tap any layer to wobble the squishy tower!",
+    avatar: "Tap your doll to wave & sparkle! ✨",
+    maker: "Design your squishy & tap to squish it!",
+  };
+
+  function setMode(m) {
+    if (!modes[m]) return;
+    if (modes[mode] && modes[mode].leave) modes[mode].leave();
+    mode = m;
+    for (const b of document.querySelectorAll(".toy")) {
+      const on = b.dataset.mode === m;
+      b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    const isPlush3D = m === "plush";
+    const isAvatar3D = m === "avatar";
+    canvas.hidden = isPlush3D || isAvatar3D;
+    $("plush3dHost").hidden = !isPlush3D;
+    $("avatar3dHost").hidden = !isAvatar3D;
+
+    $("colorPicker").hidden = m !== "mochi";
+    $("popitTools").hidden = m !== "popit";
+    $("towerTools").hidden = m !== "tower";
+    $("avatarTools").hidden = m !== "avatar";
+    $("makerTools").hidden = m !== "maker";
+    const ml = $("modeLabel");
+    const labelMap = {
+      slime: "🌌 Galaxy Slime",
+      plush: "🐱 3D Slow-Rise Kitty",
+      dumplings: "🥟 Steamed Squishy Dumplings",
+      noodles: "🍜 Bouncy Ramen Noodles",
+    };
+    ml.hidden = !labelMap[m];
+    ml.textContent = labelMap[m] || "";
+
+    particles.length = 0;
+    resize();
+    modes[m].enter();
+    const h = $("hint"); h.textContent = hints[m] || ""; h.classList.remove("hide");
+    clearTimeout(setMode.t); setMode.t = setTimeout(() => h.classList.add("hide"), 2800);
+  }
+
+  // ---------------------------------------------------------------- pointer input (2D canvas)
+  const active = new Map();
+  function pos(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function unlock() { Sound.init(); }
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); unlock();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    const [x, y] = pos(e);
+    active.set(e.pointerId, true);
+    modes[mode].down(e.pointerId, x, y);
+    $("hint").classList.add("hide");
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!active.has(e.pointerId)) return;
+    e.preventDefault();
+    const [x, y] = pos(e);
+    modes[mode].move(e.pointerId, x, y);
+  });
+  const end = (e) => {
+    if (!active.has(e.pointerId)) return;
+    active.delete(e.pointerId);
+    modes[mode].up(e.pointerId);
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("lostpointercapture", end);
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("pointerdown", unlock, { passive: true });
+
+  for (const b of document.querySelectorAll(".toy")) b.addEventListener("click", () => { unlock(); setMode(b.dataset.mode); });
+  for (const s of document.querySelectorAll(".swatch")) s.addEventListener("click", () => {
+    mochi.color = s.dataset.color;
+    for (const o of document.querySelectorAll(".swatch")) { const on = o === s; o.classList.toggle("active", on); o.setAttribute("aria-pressed", on ? "true" : "false"); }
+    mochi.happy = 0.8;
+    Sound.play("mochi", { vol: 0.6, rate: 1.1 });
+  });
+  $("flipBtn").addEventListener("click", () => { unlock(); popit.flip(); });
+  $("soundBtn").addEventListener("click", () => { unlock(); Sound.setEnabled(!Sound.enabled); });
+  Sound.setEnabled(Sound.enabled);
+
+  // Tower buttons
+  for (const tb of document.querySelectorAll("[data-stack]")) {
+    tb.addEventListener("click", () => { unlock(); tower.add(tb.dataset.stack, false); });
+  }
+  $("towerCustomBtn").addEventListener("click", () => {
+    unlock();
+    const list = loadCustomSquishies();
+    if (!list.length) return;
+    const cfg = list[tower.customIdx % list.length];
+    tower.customIdx++;
+    tower.add("custom", false, cfg);
+  });
+  $("towerWobbleBtn").addEventListener("click", () => { unlock(); tower.wobbleAll(1.1); });
+  $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
+
+  // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
+  const APP_BUILD_VERSION = "2026-12-19-squishy-world-1";
+  window.APP_BUILD_VERSION = APP_BUILD_VERSION;
+  const RELOAD_GUARD_KEY = "__reloadedBuild";
+  let pendingVersion = null;
+  let lastResumeCheckAt = 0;
+  let reloadingNow = false;
+
+  function showUpdateIndicator(ver) {
+    const btn = $("updateBtn");
+    if (!btn) return;
+    const hasUpdate = Boolean(ver && ver !== APP_BUILD_VERSION);
+    pendingVersion = hasUpdate ? ver : null;
+    btn.hidden = !hasUpdate;
+  }
+  async function clearStaleCaches() {
+    // Only Cache Storage + service workers. localStorage (custom squishies, avatar, closet, sound) is never touched.
+    try {
+      if (window.caches && caches.keys) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch (_) {}
+  }
+  function guardGet() { try { return sessionStorage.getItem(RELOAD_GUARD_KEY); } catch (_) { return null; } }
+  function guardSet(v) { try { sessionStorage.setItem(RELOAD_GUARD_KEY, v); } catch (_) {} }
+
+  // autoReload=true  -> reopen/resume (cold start, pageshow incl. bfcache, visible, focus): reload straight into the new build
+  // autoReload=false -> mid-session periodic check: show the glowing green down-arrow instead of interrupting play
+  async function checkForUpdate(fakeVersion, opts) {
+    if (typeof fakeVersion === "string") {
+      showUpdateIndicator(fakeVersion);
+      return pendingVersion !== null;
+    }
+    const autoReload = Boolean(opts && opts.autoReload);
+    let remote = null;
+    try {
+      const res = await fetch("./build.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return false;
+      const data = await res.json();
+      remote = data && typeof data.version === "string" ? data.version : null;
+    } catch (_) {
+      return false; // offline / network error: keep playing the current build
+    }
+    if (!remote) return false;
+    if (remote === APP_BUILD_VERSION) {
+      showUpdateIndicator(null);
+      return false;
+    }
+    if (!autoReload || reloadingNow) {
+      showUpdateIndicator(remote);
+      return true;
+    }
+    let urlV = null;
+    try { urlV = new URLSearchParams(location.search).get("v"); } catch (_) {}
+    if (guardGet() === remote || urlV === remote) {
+      // Already auto-reloaded once for this version but still got the old build: never loop; offer the button.
+      showUpdateIndicator(remote);
+      return true;
+    }
+    guardSet(remote);
+    reloadingNow = true;
+    await clearStaleCaches();
+    location.replace(location.pathname + "?v=" + encodeURIComponent(remote));
+    return true;
+  }
+  function resumeCheck(force) {
+    const now = Date.now();
+    if (!force && now - lastResumeCheckAt < 2000) return; // visibilitychange + focus + pageshow fire together: one fetch
+    lastResumeCheckAt = now;
+    checkForUpdate(null, { autoReload: true });
+  }
+  $("updateBtn").addEventListener("click", async () => {
+    await clearStaleCaches();
+    const v = pendingVersion || String(Date.now());
+    location.replace(location.pathname + "?v=" + encodeURIComponent(v));
+  });
+  // Cold start
+  resumeCheck(true);
+  // iOS Home Screen reopen / bfcache restore
+  window.addEventListener("pageshow", (e) => { resumeCheck(Boolean(e && e.persisted)); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") resumeCheck(false);
+  });
+  window.addEventListener("focus", () => { resumeCheck(false); });
+  // Mid-session: show the green down-arrow only
+  setInterval(() => checkForUpdate(null, { autoReload: false }), 30 * 1000);
+
+  // ---------------------------------------------------------------- loop
+  let last = performance.now();
+  let frames = 0;
+  function frame(now) {
+    let dt = (now - last) / 1000; last = now;
+    dt = clamp(dt, 0.001, 0.034);
+    if (!modes[mode].is3D) {
+      modes[mode].update(dt);
+      updateParticles(dt);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      modes[mode].draw(ctx);
+      drawParticles(ctx);
+    }
+    frames++;
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", () => setTimeout(resize, 150));
+  if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stage);
+  resize();
+  setMode("mochi");
+  requestAnimationFrame(frame);
+
+  // Debug/test hook (read-only state + local test helpers; no data leaves the device)
+  window.__squishy = {
+    get mode() { return mode; },
+    get frames() { return frames; },
+    buildVersion: APP_BUILD_VERSION,
+    checkUpdate: checkForUpdate,
+    setMode,
+    sound: Sound,
+    popit, mochi, slime, plush: plush3dMode, dumplings, noodles, tower, maker
+  };
+})();
