@@ -439,9 +439,10 @@
   const RAINBOW = ["#ff8a9b", "#ffb36b", "#ffe066", "#8fe388", "#7cc8ff", "#c39bff"];
   const popit = {
     n: 6, bubbles: [], size: 40, ox: 0, oy: 0, gap: 6, count: 0, flipped: false,
-    flipT: -1, flipDur: 0.9, pointers: new Map(), boardRot: 0,
+    flipT: -1, flipDur: 0.9, pointers: new Map(), boardRot: 0, winT: -1,
     resize() { this.layout(); },
-    enter() { this.layout(); },
+    enter() { this.layout(); this.showCount(); },
+    showCount() { $("popCount").textContent = "Popped: " + this.count + " / " + (this.n * this.n); },
     layout() {
       const n = this.n;
       const avail = Math.min(W, H) * 0.96;
@@ -459,17 +460,25 @@
               this.oy + this.gap + b.r * (this.size + this.gap) + this.size / 2];
     },
     hit(x, y) {
+      // nearest bubble whose circle (slightly grown into the gap) contains the point
+      let best = null, bd = Infinity;
       for (const b of this.bubbles) {
         const [cx, cy] = this.center(b);
-        if (Math.hypot(x - cx, y - cy) <= this.size * 0.52) return b;
+        const d = Math.hypot(x - cx, y - cy);
+        if (d <= this.size * 0.5 + this.gap * 0.5 && d < bd) { bd = d; best = b; }
       }
-      return null;
+      return best;
     },
     pop(b) {
       if (!b || this.flipT >= 0) return;
-      if (b.popped) { b.press = 1; return; }
+      if (b.popped) {
+        // already popped: stays popped until Flip & Reset; soft muted thud + tiny wiggle
+        b.press = 1;
+        Sound.play("pop", { vol: 0.22, rate: 0.55 });
+        return;
+      }
       b.popped = true; b.t = 0; this.count++;
-      $("popCount").textContent = "Pops: " + this.count;
+      this.showCount();
       const [cx, cy] = this.center(b);
       const col = RAINBOW[this.flipped ? (5 - b.r) : b.r];
       ring(cx, cy, "#ffffff", this.size * 1.25, 0.42);
@@ -477,13 +486,39 @@
       burst(cx, cy, 12, CONFETTI, { sp0: 80, sp1: 300, up: 90, max: 0.95, size: 8 });
       for (let i = 0; i < 3; i++) sparkle(cx + rand(-10, 10), cy + rand(-10, 10));
       Sound.play("pop", { rate: 0.9 + b.r * 0.04 });
+      if (this.count >= this.n * this.n) {
+        this.winT = 0;
+        burst(W / 2, H / 2, 60, CONFETTI, { sp0: 120, sp1: 420, up: 160, max: 1.4, size: 9 });
+      }
     },
-    down(id, x, y) { this.pointers.set(id, true); this.pop(this.hit(x, y)); },
-    move(id, x, y) { if (this.pointers.get(id)) this.pop(this.hit(x, y)); },
+    // each bubble is handled at most once per pointer gesture, so jitter or sliding
+    // inside the same bubble can never change it back
+    visit(g, x, y) {
+      const b = this.hit(x, y);
+      if (!b) return;
+      const i = this.bubbles.indexOf(b);
+      if (g.seen.has(i)) return;
+      g.seen.add(i);
+      this.pop(b);
+    },
+    down(id, x, y) {
+      const g = { x, y, seen: new Set() };
+      this.pointers.set(id, g);
+      this.visit(g, x, y);
+    },
+    move(id, x, y) {
+      const g = this.pointers.get(id);
+      if (!g) return;
+      // walk the segment so a fast swipe never skips a bubble
+      const dist = Math.hypot(x - g.x, y - g.y);
+      const steps = Math.max(1, Math.ceil(dist / (this.size * 0.25)));
+      for (let s = 1; s <= steps; s++) this.visit(g, lerp(g.x, x, s / steps), lerp(g.y, y, s / steps));
+      g.x = x; g.y = y;
+    },
     up(id) { this.pointers.delete(id); },
     flip() {
       if (this.flipT >= 0) return;
-      this.flipT = 0; this.switched = false;
+      this.flipT = 0; this.switched = false; this.winT = -1;
       Sound.play("pop", { vol: 0.5, rate: 0.8 });
     },
     update(dt) {
@@ -491,12 +526,17 @@
         if (b.t < 1) b.t = Math.min(1, b.t + dt / 0.38);
         if (b.press > 0) b.press = Math.max(0, b.press - dt * 4);
       }
+      if (this.winT >= 0 && this.flipT < 0) {
+        this.winT += dt;
+        if (this.winT > 1.4) { this.winT = -1; this.flip(); }
+      }
       if (this.flipT >= 0) {
         this.flipT += dt;
         const k = this.flipT / this.flipDur;
         if (k >= 0.5 && !this.switched) {
           this.switched = true; this.flipped = !this.flipped;
-          for (const b of this.bubbles) { b.popped = false; b.t = 1; }
+          for (const b of this.bubbles) { b.popped = false; b.t = 1; b.press = 0; }
+          this.count = 0; this.showCount();
         }
         if (k >= 1) { this.flipT = -1; Sound.play("pop", { vol: 0.6, rate: 1.1 }); }
       }
@@ -528,8 +568,16 @@
         const col = RAINBOW[row];
         const R = this.size / 2;
         let s = 1;
-        if (b.t < 1) { const k = b.t; s = k < 0.35 ? lerp(1, 0.72, k / 0.35) : lerp(0.72, 1, easeOutBack((k - 0.35) / 0.65)); }
-        if (b.press > 0) s *= 1 - 0.06 * Math.sin(b.press * Math.PI);
+        if (!b.popped) {
+          if (b.t < 1) { const k = b.t; s = k < 0.35 ? lerp(1, 0.72, k / 0.35) : lerp(0.72, 1, easeOutBack((k - 0.35) / 0.65)); }
+        } else if (b.t < 1) {
+          // pop: squash down, then settle slightly smaller (never springs back to dome size)
+          const k = b.t;
+          s = k < 0.3 ? lerp(1, 0.7, k / 0.3) : lerp(0.7, 0.9, easeOutBack((k - 0.3) / 0.7));
+        } else s = 0.9;
+        if (b.press > 0) s *= 1 - (b.popped ? 0.05 : 0.06) * Math.sin(b.press * Math.PI);
+        let wx = 0;
+        if (b.press > 0 && b.popped) wx = Math.sin(b.press * Math.PI * 3) * R * 0.05 * b.press;
         // flip wave: bubbles ripple row by row
         let wy = 0;
         if (this.flipT >= 0.5 * this.flipDur) {
@@ -541,28 +589,57 @@
           s *= 1 - 0.08 * Math.sin(k * Math.PI);
         }
         c.save();
-        c.translate(cx, cy + wy);
+        c.translate(cx + wx, cy + wy);
         c.scale(s, s);
         if (!b.popped) {
-          // raised silicone bubble
-          c.fillStyle = shade(col, -0.18);
+          // raised glossy 3D silicone dome with soft drop shadow beneath
+          c.fillStyle = "rgba(90,50,100,0.20)";
+          c.beginPath(); c.ellipse(0, R * 0.14, R * 1.0, R * 0.94, 0, 0, TAU); c.fill();
+          c.fillStyle = shade(col, -0.22);
           c.beginPath(); c.arc(0, R * 0.08, R * 0.98, 0, TAU); c.fill();
           const g = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.05, 0, 0, R);
-          g.addColorStop(0, shade(col, 0.45)); g.addColorStop(0.6, col); g.addColorStop(1, shade(col, -0.12));
+          g.addColorStop(0, shade(col, 0.5)); g.addColorStop(0.6, col); g.addColorStop(1, shade(col, -0.14));
           c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.fill();
-          c.fillStyle = "rgba(255,255,255,0.7)";
+          c.fillStyle = "rgba(255,255,255,0.78)";
           c.beginPath(); c.ellipse(-R * 0.32, -R * 0.38, R * 0.26, R * 0.14, -0.6, 0, TAU); c.fill();
         } else {
-          // popped inward
-          c.fillStyle = shade(col, -0.22);
-          c.beginPath(); c.arc(0, 0, R * 0.92, 0, TAU); c.fill();
-          const g = c.createRadialGradient(R * 0.2, R * 0.25, R * 0.05, 0, 0, R * 0.9);
-          g.addColorStop(0, shade(col, 0.15)); g.addColorStop(0.7, shade(col, -0.1)); g.addColorStop(1, shade(col, -0.35));
-          c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 0.8, 0, TAU); c.fill();
-          c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = R * 0.08;
-          c.beginPath(); c.arc(0, 0, R * 0.86, Math.PI * 1.05, Math.PI * 1.8); c.stroke();
-          c.fillStyle = "rgba(255,255,255,0.35)";
-          c.beginPath(); c.ellipse(R * 0.22, R * 0.3, R * 0.2, R * 0.1, -0.6, 0, TAU); c.fill();
+          // popped: deeply sunk concave bowl, pushed down into the tray
+          // 1) tray socket rim (the hole the bubble sank into)
+          c.fillStyle = shade(col, -0.5);
+          c.beginPath(); c.arc(0, 0, R * 0.98, 0, TAU); c.fill();
+          c.fillStyle = shade(col, -0.32);
+          c.beginPath(); c.arc(0, R * 0.03, R * 0.94, 0, TAU); c.fill();
+          // 2) bowl: darker/deeper inner fill, lit from below (inverted lighting)
+          const pr = R * 0.84;
+          const g = c.createRadialGradient(R * 0.08, R * 0.3, R * 0.04, 0, R * 0.05, pr * 1.05);
+          g.addColorStop(0, shade(col, -0.12));
+          g.addColorStop(0.55, shade(col, -0.34));
+          g.addColorStop(1, shade(col, -0.58));
+          c.fillStyle = g; c.beginPath(); c.arc(0, 0, pr, 0, TAU); c.fill();
+          c.save();
+          c.beginPath(); c.arc(0, 0, pr, 0, TAU); c.clip();
+          // 3) strong dark top-inner shadow
+          const top = c.createLinearGradient(0, -pr, 0, pr * 0.45);
+          top.addColorStop(0, "rgba(35,8,30,0.78)");
+          top.addColorStop(0.4, "rgba(35,8,30,0.30)");
+          top.addColorStop(1, "rgba(35,8,30,0)");
+          c.fillStyle = top; c.fillRect(-pr, -pr, pr * 2, pr * 2);
+          // 4) soft bottom-inner rim highlight
+          const bot = c.createLinearGradient(0, pr * 0.1, 0, pr);
+          bot.addColorStop(0, "rgba(255,255,255,0)");
+          bot.addColorStop(1, "rgba(255,255,255,0.62)");
+          c.fillStyle = bot; c.fillRect(-pr, -pr, pr * 2, pr * 2);
+          c.restore();
+          // 5) smaller inner concave ring / dimple at the bottom of the bowl
+          c.strokeStyle = "rgba(30,6,25,0.42)"; c.lineWidth = R * 0.07;
+          c.beginPath(); c.arc(0, R * 0.05, R * 0.36, 0, TAU); c.stroke();
+          c.fillStyle = shade(col, -0.55);
+          c.beginPath(); c.arc(0, R * 0.07, R * 0.24, 0, TAU); c.fill();
+          c.fillStyle = "rgba(255,255,255,0.42)";
+          c.beginPath(); c.ellipse(0, R * 0.17, R * 0.15, R * 0.055, 0, 0, TAU); c.fill();
+          // 6) crisp dark outline of the socket so the sunk edge reads at a glance
+          c.strokeStyle = "rgba(40,10,35,0.45)"; c.lineWidth = R * 0.06;
+          c.beginPath(); c.arc(0, 0, R * 0.93, 0, TAU); c.stroke();
         }
         c.restore();
       }
@@ -747,9 +824,11 @@
 
   // ---------------------------------------------------------------- SLOW-RISE PLUSH KITTY
   const GW = 44, GH = 40;
+  const RISE_SECS = 2.5; // dent holds, then puffs back out over ~2.5 s
   const plush = {
     depth: new Float32Array(GW * GH), bx: 0, by: 0, rx: 100, ry: 90, earL: 0, vEarL: 0, earR: 0, vEarR: 0,
     body: 0, vbody: 0, pointers: new Map(), happy: 0, blink: 0, nextBlink: 3, t: 0, lastSound: 0, maxDepthSeen: 0,
+    dents: [],
     resize() {
       this.rx = Math.min(W * 0.36, H * 0.40);
       this.ry = this.rx * 0.86;
@@ -766,28 +845,53 @@
       }
       return false;
     },
-    press(x, y, amount, radius) {
-      // grid coordinates over the body bounding box
+    // a dent remembers where the finger pushed; it stays deep while held / just released,
+    // then slowly puffs back out. Several dents can linger at once.
+    addDent(x, y, id, strength) {
+      for (const d of this.dents) {
+        if (Math.hypot(d.x - x, d.y - y) < this.rx * 0.28) {
+          d.x = lerp(d.x, x, 0.3); d.y = lerp(d.y, y, 0.3);
+          d.peak = Math.max(d.peak, strength); d.age = 0; d.hold = id;
+          return;
+        }
+      }
+      this.dents.push({ x, y, peak: strength, age: 0, hold: id, r: this.rx * 0.5 });
+      if (this.dents.length > 6) this.dents.shift();
+    },
+    dentLevel(d) {
+      if (d.age <= 0.2) return d.peak;
+      const k = clamp((d.age - 0.2) / (RISE_SECS - 0.2), 0, 1);
+      return d.peak * Math.pow(1 - k, 1.25);
+    },
+    rebuildDepth() {
+      this.depth.fill(0);
       const x0 = this.bx - this.rx * 1.1, y0 = this.by - this.ry * 1.6;
       const cw = (this.rx * 2.2) / GW, ch = (this.ry * 2.7) / GH;
-      const gx = (x - x0) / cw, gy = (y - y0) / ch;
-      const gr = radius / ((cw + ch) / 2);
-      for (let j = Math.max(0, Math.floor(gy - gr)); j <= Math.min(GH - 1, Math.ceil(gy + gr)); j++) {
-        for (let i = Math.max(0, Math.floor(gx - gr)); i <= Math.min(GW - 1, Math.ceil(gx + gr)); i++) {
-          const d = Math.hypot(i - gx, j - gy) / gr;
-          if (d < 1) {
-            const w = 0.5 + 0.5 * Math.cos(d * Math.PI);
-            const k = j * GW + i;
-            this.depth[k] = Math.min(1.35, this.depth[k] + amount * w);
+      let mx = 0;
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d);
+        if (lvl < 0.01) continue;
+        const gx = (d.x - x0) / cw, gy = (d.y - y0) / ch;
+        const gr = d.r / ((cw + ch) / 2);
+        for (let j = Math.max(0, Math.floor(gy - gr)); j <= Math.min(GH - 1, Math.ceil(gy + gr)); j++) {
+          for (let i = Math.max(0, Math.floor(gx - gr)); i <= Math.min(GW - 1, Math.ceil(gx + gr)); i++) {
+            const dd = Math.hypot(i - gx, j - gy) / gr;
+            if (dd < 1) {
+              const w = 0.5 + 0.5 * Math.cos(dd * Math.PI);
+              const k = j * GW + i;
+              this.depth[k] = Math.min(1.6, this.depth[k] + lvl * w);
+            }
           }
         }
       }
+      for (let k = 0; k < this.depth.length; k++) if (this.depth[k] > mx) mx = this.depth[k];
+      this.maxDepthSeen = mx;
     },
     down(id, x, y) {
       const on = this.inside(x, y);
       this.pointers.set(id, { x, y, on });
       if (!on) return;
-      this.press(x, y, 0.85, this.rx * 0.55);
+      this.addDent(x, y, id, 1.15);
       this.happy = 1.4;
       const side = x < this.bx ? -1 : 1;
       if (side < 0) this.vEarL += 9; else this.vEarR += 9;
@@ -802,7 +906,8 @@
       const dist = Math.hypot(x - p.x, y - p.y);
       if (this.inside(x, y)) {
         p.on = true;
-        this.press(x, y, Math.min(0.35, 0.08 + dist * 0.01), this.rx * 0.48);
+        if (dist > 2) this.addDent(x, y, id, 1.0);
+        else { for (const d of this.dents) if (d.hold === id) d.age = 0; }
         this.happy = Math.max(this.happy, 0.8);
         if (dist > 3) { this.vbody += Math.min(1.2, dist * 0.05) * (x > this.bx ? 1 : -1) * 0.3; }
         if (dist > 5 && performance.now() - this.lastSound > 420) { Sound.play("plush", { vol: 0.55, chime: false }); this.lastSound = performance.now(); }
@@ -812,17 +917,17 @@
     up(id) {
       const p = this.pointers.get(id); if (!p) return;
       this.pointers.delete(id);
+      for (const d of this.dents) if (d.hold === id) { d.hold = null; d.age = 0; }
       if (p.on) { this.vEarL += rand(-3, 3); this.vEarR += rand(-3, 3); this.vbody -= 1.5; }
     },
     update(dt) {
       this.t += dt;
-      // slow rise: exponential recovery, ~2 s to come back (about 95% back at 2.1 s)
-      const held = [...this.pointers.values()].some(p => p.on);
-      const tau = held ? 1.4 : 0.70;
-      const decay = Math.exp(-dt / tau);
-      let mx = 0;
-      for (let k = 0; k < this.depth.length; k++) { this.depth[k] *= decay; if (this.depth[k] > mx) mx = this.depth[k]; }
-      this.maxDepthSeen = mx;
+      for (const d of this.dents) {
+        if (d.hold != null && this.pointers.has(d.hold)) d.age = 0;
+        else { d.hold = null; d.age += dt; }
+      }
+      this.dents = this.dents.filter(d => d.age < RISE_SECS);
+      this.rebuildDepth();
       const es = (e, v) => { v += (-70 * e - 4.2 * v) * dt; e += v * dt; return [e, v]; };
       [this.earL, this.vEarL] = es(this.earL, this.vEarL);
       [this.earR, this.vEarR] = es(this.earR, this.vEarR);
@@ -832,20 +937,51 @@
       if (this.nextBlink <= 0) { this.blink = 0.16; this.nextBlink = rand(2.5, 5); }
       if (this.blink > 0) this.blink -= dt;
     },
-    bodyPath() {
+    // warp a surface point: pulled inward toward each dent, bulging out on the opposite side
+    warp(x, y, pull) {
+      let wx = x, wy = y;
+      const { bx, by, rx, ry } = this;
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d) / 1.15;
+        if (lvl < 0.01) continue;
+        const dx = d.x - x, dy = d.y - y;
+        const dist = Math.hypot(dx, dy);
+        const infl = d.r * 2.1;
+        if (dist < infl) {
+          const w = 0.5 + 0.5 * Math.cos(Math.PI * dist / infl);
+          wx += dx * pull * lvl * w;
+          wy += dy * pull * lvl * w;
+        }
+        // opposite-side bulge: push outline outward away from the dent
+        const ox = bx - d.x, oy = by - d.y;
+        const olen = Math.hypot(ox, oy);
+        const vx = x - bx, vy = y - by;
+        const vlen = Math.hypot(vx, vy) || 1;
+        const dirx = olen > 1 ? ox / olen : 0, diry = olen > 1 ? oy / olen : 1;
+        const align = (vx * dirx + vy * diry) / vlen;
+        if (align > 0.15) {
+          wx += (vx / vlen) * rx * 0.07 * lvl * align;
+          wy += (vy / vlen) * ry * 0.07 * lvl * align;
+        }
+      }
+      return [wx, wy];
+    },
+    outline() {
       const { bx, by, rx, ry } = this;
       const p = new Path2D();
-      // ears
+      const N = 96;
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * TAU;
+        const [x, y] = this.warp(bx + Math.cos(a) * rx, by + Math.sin(a) * ry, 0.16);
+        if (i === 0) p.moveTo(x, y); else p.lineTo(x, y);
+      }
+      p.closePath();
+      return p;
+    },
+    bodyPath() {
+      const { bx, by, rx, ry } = this;
+      const p = this.outline();
       p.moveTo(bx - rx * 0.92, by - ry * 0.35);
-      p.lineTo(bx - rx * 0.78, by - ry * 1.42);
-      p.quadraticCurveTo(bx - rx * 0.72, by - ry * 1.55, bx - rx * 0.58, by - ry * 1.42);
-      p.lineTo(bx - rx * 0.22, by - ry * 0.86);
-      p.quadraticCurveTo(bx, by - ry * 0.98, bx + rx * 0.22, by - ry * 0.86);
-      p.lineTo(bx + rx * 0.58, by - ry * 1.42);
-      p.quadraticCurveTo(bx + rx * 0.72, by - ry * 1.55, bx + rx * 0.78, by - ry * 1.42);
-      p.lineTo(bx + rx * 0.92, by - ry * 0.35);
-      p.moveTo(bx + rx, by);
-      p.ellipse(bx, by, rx, ry, 0, 0, TAU);
       return p;
     },
     draw(c) {
@@ -857,88 +993,146 @@
       // body wobble squash
       const sq = this.body * 0.03;
       c.translate(bx, by + ry); c.scale(1 + sq, 1 - sq); c.rotate(this.body * 0.012); c.translate(-bx, -(by + ry));
-      // ears (drawn first, with wobble rotation around base)
+      // ears (drawn first, with wobble rotation; tips lean toward a nearby dent)
       for (const s of [-1, 1]) {
         const wob = s < 0 ? this.earL : this.earR;
         c.save();
         const basex = bx + s * rx * 0.55, basey = by - ry * 0.6;
         c.translate(basex, basey); c.rotate(s * wob * 0.06); c.translate(-basex, -basey);
+        let lean = 0;
+        for (const d of this.dents) {
+          const tipx = bx + s * rx * 0.7, tipy = by - ry * 1.3;
+          const dist = Math.hypot(d.x - tipx, d.y - tipy);
+          if (dist < rx * 1.3) lean += ((d.x - tipx) / rx) * 0.25 * (this.dentLevel(d) / 1.15) * (1 - dist / (rx * 1.3));
+        }
+        const L = (px, py) => [px + lean * rx * (py < by - ry * 0.8 ? 1 : 0.2), py];
         c.beginPath();
-        c.moveTo(bx + s * rx * 0.92, by - ry * 0.3);
-        c.lineTo(bx + s * rx * 0.78, by - ry * 1.42);
-        c.quadraticCurveTo(bx + s * rx * 0.72, by - ry * 1.56, bx + s * rx * 0.57, by - ry * 1.42);
-        c.lineTo(bx + s * rx * 0.2, by - ry * 0.82);
+        let q = L(bx + s * rx * 0.92, by - ry * 0.3); c.moveTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.78, by - ry * 1.42); c.lineTo(q[0], q[1]);
+        const q1 = L(bx + s * rx * 0.72, by - ry * 1.56), q2 = L(bx + s * rx * 0.57, by - ry * 1.42);
+        c.quadraticCurveTo(q1[0], q1[1], q2[0], q2[1]);
+        q = L(bx + s * rx * 0.2, by - ry * 0.82); c.lineTo(q[0], q[1]);
         c.closePath();
         c.fillStyle = "#fff1e3"; c.fill();
         c.lineWidth = 3; c.strokeStyle = "rgba(230,190,170,0.8)"; c.stroke();
         c.beginPath();
-        c.moveTo(bx + s * rx * 0.8, by - ry * 0.42);
-        c.lineTo(bx + s * rx * 0.72, by - ry * 1.26);
-        c.lineTo(bx + s * rx * 0.38, by - ry * 0.8);
+        q = L(bx + s * rx * 0.8, by - ry * 0.42); c.moveTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.72, by - ry * 1.26); c.lineTo(q[0], q[1]);
+        q = L(bx + s * rx * 0.38, by - ry * 0.8); c.lineTo(q[0], q[1]);
         c.closePath();
         c.fillStyle = "#ffc1d3"; c.fill();
         c.restore();
       }
-      // head/body
+      // head/body (outline warps inward around dents and bulges on the opposite side)
       const g = c.createRadialGradient(bx - rx * 0.3, by - ry * 0.4, rx * 0.1, bx, by, rx * 1.2);
       g.addColorStop(0, "#fffaf3"); g.addColorStop(0.6, "#fff0e2"); g.addColorStop(1, "#f3d3bf");
-      c.beginPath(); c.ellipse(bx, by, rx, ry, 0, 0, TAU);
-      c.fillStyle = g; c.fill();
-      c.lineWidth = 3; c.strokeStyle = "rgba(230,190,170,0.8)"; c.stroke();
-      // indent shading from depth grid
+      const body = this.outline();
+      c.fillStyle = g; c.fill(body);
+      c.lineWidth = 3; c.strokeStyle = "rgba(230,190,170,0.8)"; c.stroke(body);
+      // dent shading
       c.save();
-      c.beginPath(); c.ellipse(bx, by, rx, ry, 0, 0, TAU); c.clip();
-      const x0 = bx - rx * 1.1, y0 = by - ry * 1.6;
-      const cw = (rx * 2.2) / GW, ch = (ry * 2.7) / GH;
-      for (let j = 0; j < GH; j++) {
-        for (let i = 0; i < GW; i++) {
-          const d = this.depth[j * GW + i];
-          if (d < 0.02) continue;
-          const x = x0 + (i + 0.5) * cw, y = y0 + (j + 0.5) * ch;
-          const a = clamp(d, 0, 1.35);
-          const rg = c.createRadialGradient(x, y, 0, x, y, Math.max(cw, ch) * 1.6);
-          rg.addColorStop(0, "rgba(150,95,80," + (0.42 * a) + ")");
-          rg.addColorStop(0.6, "rgba(170,110,95," + (0.22 * a) + ")");
-          rg.addColorStop(1, "rgba(170,110,95,0)");
-          c.fillStyle = rg;
-          c.fillRect(x - cw * 1.8, y - ch * 1.8, cw * 3.6, ch * 3.6);
-          // highlight on the lower rim of the dent (foam catching light)
-          c.fillStyle = "rgba(255,255,255," + (0.18 * a) + ")";
-          c.beginPath(); c.ellipse(x, y + ch * 1.1, cw * 1.2, ch * 0.5, 0, 0, TAU); c.fill();
+      c.clip(body);
+      for (const d of this.dents) {
+        const lvl = this.dentLevel(d) / 1.15;
+        if (lvl < 0.015) continue;
+        const a = clamp(lvl, 0, 1.2);
+        const R = d.r * (0.78 + 0.22 * a);
+        // opposite-side compression bulge highlight
+        const ox = bx + (bx - d.x) * 0.9, oy = by + (by - d.y) * 0.9;
+        const bg = c.createRadialGradient(ox, oy, 0, ox, oy, rx * 0.55);
+        bg.addColorStop(0, "rgba(255,255,255," + (0.28 * a) + ")");
+        bg.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = bg; c.fillRect(ox - rx, oy - rx, rx * 2, rx * 2);
+        // crater floor: deep warm-brown pit
+        const pit = c.createRadialGradient(d.x, d.y + R * 0.08, R * 0.05, d.x, d.y, R);
+        pit.addColorStop(0, "rgba(105,58,48," + (0.78 * a) + ")");
+        pit.addColorStop(0.55, "rgba(140,82,68," + (0.55 * a) + ")");
+        pit.addColorStop(0.85, "rgba(170,110,95," + (0.25 * a) + ")");
+        pit.addColorStop(1, "rgba(170,110,95,0)");
+        c.fillStyle = pit;
+        c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.fill();
+        c.save();
+        c.beginPath(); c.arc(d.x, d.y, R * 0.95, 0, TAU); c.clip();
+        // strong dark top-inner shadow inside the pit
+        const top = c.createLinearGradient(0, d.y - R, 0, d.y + R * 0.35);
+        top.addColorStop(0, "rgba(60,28,24," + (0.62 * a) + ")");
+        top.addColorStop(0.5, "rgba(60,28,24," + (0.22 * a) + ")");
+        top.addColorStop(1, "rgba(60,28,24,0)");
+        c.fillStyle = top; c.fillRect(d.x - R, d.y - R, R * 2, R * 2);
+        c.restore();
+        // lower-inner rim highlight (foam catching the light at the bottom of the pit)
+        c.strokeStyle = "rgba(255,255,255," + (0.75 * a) + ")";
+        c.lineWidth = Math.max(2.5, R * 0.11);
+        c.lineCap = "round";
+        c.beginPath(); c.arc(d.x, d.y, R * 0.86, Math.PI * 0.18, Math.PI * 0.82); c.stroke();
+        // darker rim line around the top edge of the pit
+        c.strokeStyle = "rgba(90,48,40," + (0.45 * a) + ")";
+        c.lineWidth = Math.max(1.5, R * 0.06);
+        c.beginPath(); c.arc(d.x, d.y, R * 0.9, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+        // radial foam-crease lines around the dent edge
+        c.lineCap = "round";
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * TAU + 0.22;
+          const r0 = R * 0.98, r1 = R * (1.22 + 0.12 * ((i * 7) % 3) / 2);
+          c.strokeStyle = "rgba(120,70,60," + (0.42 * a) + ")";
+          c.lineWidth = Math.max(1.5, R * 0.045);
+          c.beginPath();
+          c.moveTo(d.x + Math.cos(ang) * r0, d.y + Math.sin(ang) * r0);
+          c.quadraticCurveTo(
+            d.x + Math.cos(ang + 0.06) * (r0 + r1) / 2, d.y + Math.sin(ang + 0.06) * (r0 + r1) / 2,
+            d.x + Math.cos(ang) * r1, d.y + Math.sin(ang) * r1);
+          c.stroke();
         }
       }
       // soft plush highlight
       c.fillStyle = "rgba(255,255,255,0.5)";
       c.beginPath(); c.ellipse(bx - rx * 0.4, by - ry * 0.5, rx * 0.22, ry * 0.1, -0.5, 0, TAU); c.fill();
       c.restore();
-      // face
+      // face: features are pulled/squished toward the dent
       const happy = this.happy > 0;
+      const F = (x, y) => this.warp(x, y, 0.34);
       c.lineCap = "round"; c.strokeStyle = "#5a3a42"; c.lineWidth = Math.max(3, rx * 0.035);
       for (const s of [-1, 1]) {
         const x = bx + s * rx * 0.36, y = by - ry * 0.08;
-        if (happy) { c.beginPath(); c.moveTo(x - rx * 0.1, y + ry * 0.03); c.quadraticCurveTo(x, y - ry * 0.11, x + rx * 0.1, y + ry * 0.03); c.stroke(); }
-        else if (this.blink > 0) { c.beginPath(); c.moveTo(x - rx * 0.09, y); c.lineTo(x + rx * 0.09, y); c.stroke(); }
-        else {
-          c.fillStyle = "#3d2830"; c.beginPath(); c.ellipse(x, y, rx * 0.08, ry * 0.11, 0, 0, TAU); c.fill();
-          c.fillStyle = "#fff"; c.beginPath(); c.arc(x - rx * 0.025, y - ry * 0.04, rx * 0.03, 0, TAU); c.fill();
+        if (happy) {
+          const p0 = F(x - rx * 0.1, y + ry * 0.03), pm = F(x, y - ry * 0.11), p1 = F(x + rx * 0.1, y + ry * 0.03);
+          c.beginPath(); c.moveTo(p0[0], p0[1]); c.quadraticCurveTo(pm[0], pm[1], p1[0], p1[1]); c.stroke();
+        } else if (this.blink > 0) {
+          const p0 = F(x - rx * 0.09, y), p1 = F(x + rx * 0.09, y);
+          c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+        } else {
+          const [ex, ey] = F(x, y);
+          // squash the eye along the direction toward the dent
+          const pull = Math.hypot(ex - x, ey - y);
+          const ang = pull > 0.01 ? Math.atan2(ey - y, ex - x) : 0;
+          const k = clamp(pull / (rx * 0.12), 0, 1);
+          c.save(); c.translate(ex, ey); c.rotate(ang); c.scale(1 - 0.35 * k, 1 + 0.12 * k);
+          c.fillStyle = "#3d2830"; c.beginPath(); c.ellipse(0, 0, rx * 0.08, ry * 0.11, 0, 0, TAU); c.fill();
+          c.fillStyle = "#fff"; c.beginPath(); c.arc(-rx * 0.025, -ry * 0.04, rx * 0.03, 0, TAU); c.fill();
+          c.restore();
         }
       }
       // cheeks
       c.fillStyle = "rgba(255,140,160,0.45)";
-      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(bx + s * rx * 0.56, by + ry * 0.12, rx * 0.13, ry * 0.08, 0, 0, TAU); c.fill(); }
+      for (const s of [-1, 1]) { const [x, y] = F(bx + s * rx * 0.56, by + ry * 0.12); c.beginPath(); c.ellipse(x, y, rx * 0.13, ry * 0.08, 0, 0, TAU); c.fill(); }
       // nose + mouth
       c.fillStyle = "#ff9fb5";
-      c.beginPath(); c.moveTo(bx - rx * 0.06, by + ry * 0.1); c.lineTo(bx + rx * 0.06, by + ry * 0.1); c.lineTo(bx, by + ry * 0.17); c.closePath(); c.fill();
+      let p0 = F(bx - rx * 0.06, by + ry * 0.1), p1 = F(bx + rx * 0.06, by + ry * 0.1), p2 = F(bx, by + ry * 0.17);
+      c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.closePath(); c.fill();
       c.strokeStyle = "#5a3a42"; c.lineWidth = Math.max(2.5, rx * 0.028);
-      c.beginPath(); c.moveTo(bx, by + ry * 0.17); c.quadraticCurveTo(bx - rx * 0.07, by + ry * 0.28, bx - rx * 0.14, by + ry * 0.2); c.stroke();
-      c.beginPath(); c.moveTo(bx, by + ry * 0.17); c.quadraticCurveTo(bx + rx * 0.07, by + ry * 0.28, bx + rx * 0.14, by + ry * 0.2); c.stroke();
+      let m0 = F(bx, by + ry * 0.17), mc = F(bx - rx * 0.07, by + ry * 0.28), m1 = F(bx - rx * 0.14, by + ry * 0.2);
+      c.beginPath(); c.moveTo(m0[0], m0[1]); c.quadraticCurveTo(mc[0], mc[1], m1[0], m1[1]); c.stroke();
+      mc = F(bx + rx * 0.07, by + ry * 0.28); m1 = F(bx + rx * 0.14, by + ry * 0.2);
+      c.beginPath(); c.moveTo(m0[0], m0[1]); c.quadraticCurveTo(mc[0], mc[1], m1[0], m1[1]); c.stroke();
       // whiskers
       c.strokeStyle = "rgba(120,90,90,0.7)"; c.lineWidth = Math.max(2, rx * 0.018);
       for (const s of [-1, 1]) {
         for (let k = -1; k <= 1; k++) {
+          const a0 = F(bx + s * rx * 0.5, by + ry * (0.14 + k * 0.07));
+          const a1 = F(bx + s * rx * 0.98, by + ry * (0.08 + k * 0.14) + this.body * 1.5);
           c.beginPath();
-          c.moveTo(bx + s * rx * 0.5, by + ry * (0.14 + k * 0.07));
-          c.lineTo(bx + s * rx * 0.98, by + ry * (0.08 + k * 0.14) + this.body * 1.5);
+          c.moveTo(a0[0], a0[1]);
+          c.lineTo(a1[0], a1[1]);
           c.stroke();
         }
       }
