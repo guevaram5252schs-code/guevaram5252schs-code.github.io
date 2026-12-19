@@ -138,6 +138,39 @@
         o.connect(flt); flt.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.36);
       }
     },
+    // Dumpling unboxing: crisp paper/box crinkle (filtered noise bursts) + soft ASMR pop.
+    unbox() {
+      if (!this.enabled || !this.ac) return;
+      const ac = this.ac, t = ac.currentTime;
+      for (let i = 0; i < 9; i++) {
+        const start = t + i * 0.028 + rand(0, 0.014);
+        const dur = rand(0.025, 0.06);
+        const len = Math.floor(ac.sampleRate * dur);
+        const b = ac.createBuffer(1, len, ac.sampleRate);
+        const d = b.getChannelData(0);
+        for (let j = 0; j < len; j++) d[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 1.5);
+        const s = ac.createBufferSource(); s.buffer = b;
+        const flt = ac.createBiquadFilter(); flt.type = "bandpass";
+        flt.frequency.value = rand(2200, 5200); flt.Q.value = 1.1;
+        const g = ac.createGain(); g.gain.value = rand(0.22, 0.42);
+        s.connect(flt); flt.connect(g); g.connect(this.master); s.start(start);
+      }
+      // soft pop as the lid lifts
+      const tp = t + 0.26;
+      const o = ac.createOscillator(); o.type = "sine";
+      o.frequency.setValueAtTime(640, tp);
+      o.frequency.exponentialRampToValueAtTime(190, tp + 0.09);
+      const og = ac.createGain();
+      og.gain.setValueAtTime(0.0001, tp);
+      og.gain.exponentialRampToValueAtTime(0.34, tp + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, tp + 0.14);
+      o.connect(og); og.connect(this.master); o.start(tp); o.stop(tp + 0.16);
+      // tiny sparkle chime for the reveal
+      this.chime(t + 0.42);
+      // layered with the real CC0 squishy clips
+      this.play("pop", { vol: 0.5, rate: 1.1 });
+      setTimeout(() => this.play("mochi", { vol: 0.5, rate: 0.95 }), 380);
+    },
     setEnabled(on) {
       this.enabled = on;
       try { localStorage.setItem("squishyWorld.sound", on ? "1" : "0"); } catch (e) {}
@@ -1139,7 +1172,25 @@
     }
   };
 
-  // ---------------------------------------------------------------- 5. SQUISHY DUMPLINGS
+  const DUMPLING_DEX_KEY = "squishyWorld.dumplingDex.v1";
+  // ---------------------------------------------------------------- 5. SQUISHY DUMPLINGS (+ Dumpling Unboxing)
+  const DUMPLING_FLAVORS = [
+    { id: "pork",       name: "Classic Cream Pork Bao",    short: "Pork",    rarity: "Common",      w: 22, tint: "#fff6e6", shade: "#f2d8c2", pleat: "rgba(204,165,136,0.55)", outline: "rgba(210,170,140,0.45)" },
+    { id: "matcha",     name: "Matcha Green Tea Bao",      short: "Matcha",  rarity: "Common",      w: 22, tint: "#cdeeb2", shade: "#9ccc78", pleat: "rgba(110,160,80,0.6)",   outline: "rgba(130,175,95,0.5)" },
+    { id: "strawberry", name: "Strawberry Mochi Dumpling", short: "Berry",   rarity: "Common",      w: 22, tint: "#ffc9da", shade: "#f2a0ba", pleat: "rgba(215,120,155,0.55)", outline: "rgba(220,140,170,0.5)" },
+    { id: "taro",       name: "Taro Lavender Dumpling",    short: "Taro",    rarity: "Common",      w: 20, tint: "#e2d4f8", shade: "#bda6e2", pleat: "rgba(150,120,200,0.55)", outline: "rgba(160,135,205,0.5)" },
+    { id: "peach",      name: "Peach Blossom Dumpling",    short: "Peach",   rarity: "Uncommon",    w: 12, tint: "#ffd3bf", shade: "#f5a98c", pleat: "rgba(220,140,110,0.55)", outline: "rgba(225,150,120,0.5)" },
+    { id: "mango",      name: "Honey Mango Dumpling",      short: "Mango",   rarity: "Uncommon",    w: 11, tint: "#ffe08a", shade: "#f0b84a", pleat: "rgba(205,150,40,0.55)",  outline: "rgba(215,160,50,0.5)" },
+    { id: "galaxy",     name: "Sparkly Galaxy Dumpling",   short: "Galaxy",  rarity: "Rare ✨",      w: 6,  tint: "#8f7be8", shade: "#4b3a9e", pleat: "rgba(220,210,255,0.7)",  outline: "rgba(200,185,255,0.6)", dark: true },
+    { id: "golden",     name: "Golden Crown Dumpling",     short: "Crown",   rarity: "Super Rare 👑", w: 3, tint: "#ffd95e", shade: "#e0a21e", pleat: "rgba(190,130,20,0.6)", outline: "rgba(200,145,30,0.6)" },
+  ];
+  const flavorById = (id) => DUMPLING_FLAVORS.find((f) => f.id === id) || DUMPLING_FLAVORS[0];
+  function pickFlavor() {
+    let total = 0; for (const f of DUMPLING_FLAVORS) total += f.w;
+    let r = Math.random() * total;
+    for (const f of DUMPLING_FLAVORS) { r -= f.w; if (r <= 0) return f; }
+    return DUMPLING_FLAVORS[0];
+  }
   const dumplings = {
     items: [],
     steam: [],
@@ -1147,34 +1198,128 @@
     cx: 150, cy: 150,
     ptrs: new Map(),
     steamTimer: 0,
+    dex: [],
+    box: null,          // unboxing state: { state: "enter"|"wait"|"open"|"reveal", t, prizes, newIds, lidDrag, ptr }
+    mini: null,         // { x, y, r } little mystery steamer on the canvas
+    promoT: 3,
+    layout: [
+      [4, [[-0.36, -0.28], [0.36, -0.26], [-0.34, 0.30], [0.36, 0.32]]],
+      [3, [[-0.40, -0.18], [0.40, -0.18], [0.0, 0.36]]],
+    ],
+    makeItem(i, flavorId, off) {
+      return {
+        id: i, flavor: flavorId, ox: off[0], oy: off[1],
+        x: 0, y: 0, dx: 0, dy: 0, vdx: 0, vdy: 0,
+        sx: 1, sy: 1, vsx: 0, vsy: 0, rot: 0, vrot: 0,
+        happy: 0, drop: 0, dropDelay: 0,
+      };
+    },
     resize() {
       this.cx = W / 2;
       this.cy = H / 2 + 8;
       this.basketR = Math.min(W, H) * 0.40;
-      const offs = [
-        [-0.36, -0.28], [0.36, -0.26],
-        [-0.34, 0.30], [0.36, 0.32],
-      ];
-      const names = ["Bao", "Puff", "Mimi", "Bubu"];
+      const n = this.items.length || 4;
       if (!this.items.length) {
-        for (let i = 0; i < 4; i++) {
-          this.items.push({
-            id: i, name: names[i],
-            ox: offs[i][0], oy: offs[i][1],
-            x: 0, y: 0, dx: 0, dy: 0, vdx: 0, vdy: 0,
-            sx: 1, sy: 1, vsx: 0, vsy: 0, rot: 0, vrot: 0,
-            happy: 0, tint: i % 2 === 0 ? "#fff6e6" : "#fff1f5",
-          });
-        }
+        const offs = this.layout[0][1];
+        const start = ["pork", "pork", "strawberry", "strawberry"];
+        for (let i = 0; i < 4; i++) this.items.push(this.makeItem(i, start[i], offs[i]));
+      } else {
+        const lay = this.layout.find((l) => l[0] === n) || this.layout[0];
+        this.items.forEach((d, i) => { d.ox = lay[1][i % lay[1].length][0]; d.oy = lay[1][i % lay[1].length][1]; });
       }
       for (const d of this.items) {
         d.x = this.cx + d.ox * this.basketR;
         d.y = this.cy + d.oy * this.basketR;
       }
+      const mr = clamp(Math.min(W, H) * 0.105, 30, 46);
+      this.mini = { x: W - mr - 8, y: mr + 10, r: mr };
     },
-    enter() { this.resize(); this.ptrs.clear(); },
+    enter() {
+      this.loadDex();
+      this.resize(); this.ptrs.clear();
+      this.updateTools();
+    },
+    leave() { this.box = null; this.ptrs.clear(); },
+    // ---- collection (localStorage only, stays on this device)
+    loadDex() {
+      try {
+        const v = JSON.parse(localStorage.getItem(DUMPLING_DEX_KEY) || "[]");
+        this.dex = Array.isArray(v) ? v.filter((id) => DUMPLING_FLAVORS.some((f) => f.id === id)) : [];
+      } catch (e) { this.dex = []; }
+    },
+    saveDex() { try { localStorage.setItem(DUMPLING_DEX_KEY, JSON.stringify(this.dex)); } catch (e) {} },
+    updateTools() {
+      const c = $("dumplingCount");
+      if (c) c.textContent = "Collected: " + this.dex.length + " / " + DUMPLING_FLAVORS.length;
+      const strip = $("dumplingDex");
+      if (strip) {
+        strip.textContent = "";
+        for (const f of DUMPLING_FLAVORS) {
+          const s = document.createElement("span");
+          const got = this.dex.includes(f.id);
+          s.className = "dexdot" + (got ? " got" : "") + (f.id === "golden" ? " gold" : "") + (f.id === "galaxy" ? " galaxy" : "");
+          s.style.setProperty("--dc", f.tint);
+          s.title = got ? f.name : "???";
+          strip.appendChild(s);
+        }
+      }
+    },
+    // ---- unboxing flow
+    boxGeom() {
+      const R = this.basketR;
+      return { x: this.cx, y: this.cy - R * 0.02, rw: R * 0.92, rh: R * 0.62 };
+    },
+    startUnbox() {
+      if (this.box && this.box.state !== "reveal") return;
+      if (this.box && this.box.state === "reveal" && this.box.t < 1.2) return;
+      this.ptrs.clear();
+      const n = Math.random() < 0.5 ? 3 : 4;
+      const prizes = [];
+      for (let i = 0; i < n; i++) prizes.push(pickFlavor().id);
+      // make sure very long streaks still let rare ones show up sometimes: nothing forced, just random
+      this.box = { state: "enter", t: 0, prizes, newIds: [], lidDrag: 0, ptr: null, opened: false, steamDone: false };
+      Sound.play("plush", { vol: 0.35, rate: 1.2 });
+    },
+    openBox() {
+      const b = this.box;
+      if (!b || b.opened) return;
+      b.opened = true; b.state = "open"; b.t = 0; b.lidDrag = 0; b.ptr = null;
+      Sound.unbox();
+      const g = this.boxGeom();
+      this.spawnSteam(g.x, g.y - g.rh * 0.3, 16);
+      burst(g.x, g.y - g.rh * 0.4, 26, CONFETTI, { shape: "star", sp1: 260, up: 160, g: 300, max: 1.3, size: 9 });
+      burst(g.x, g.y - g.rh * 0.2, 18, ["#ffd6ec", "#fff3b0", "#c9f7e3", "#d9ccff"], { sp1: 220, up: 120, g: 340, max: 1.1 });
+      ring(g.x, g.y - g.rh * 0.2, "#ffe8a3", g.rw * 1.2, 0.6);
+      // collection update
+      const newIds = [];
+      for (const id of b.prizes) {
+        if (!this.dex.includes(id)) { this.dex.push(id); if (!newIds.includes(id)) newIds.push(id); }
+      }
+      b.newIds = newIds;
+      if (newIds.length) this.saveDex();
+      this.updateTools();
+    },
+    revealToBasket() {
+      const b = this.box;
+      const n = b.prizes.length;
+      const lay = this.layout.find((l) => l[0] === n) || this.layout[0];
+      this.items = b.prizes.map((fid, i) => {
+        const d = this.makeItem(i, fid, lay[1][i]);
+        d.x = this.cx + d.ox * this.basketR;
+        d.y = this.cy + d.oy * this.basketR;
+        d.drop = 1; d.dropDelay = i * 0.12;
+        d.happy = 1.4;
+        return d;
+      });
+      b.state = "reveal"; b.t = 0;
+    },
+    bestPrize(b) {
+      let best = b.prizes[0];
+      for (const id of b.prizes) if (flavorById(id).w < flavorById(best).w) best = id;
+      return flavorById(best);
+    },
     pick(x, y) {
-      const r = this.basketR * 0.33;
+      const r = this.basketR * (this.items.length === 3 ? 0.36 : 0.33);
       let best = null, bd = r * 1.15;
       for (const d of this.items) {
         const dist = Math.hypot(x - (d.x + d.dx), y - (d.y + d.dy));
@@ -1191,7 +1336,18 @@
         });
       }
     },
+    hitMini(x, y) {
+      const m = this.mini; if (!m) return false;
+      return Math.hypot(x - m.x, y - m.y) < m.r * 1.25;
+    },
     down(id, x, y) {
+      const b = this.box;
+      if (b && b.state !== "reveal") {
+        if (b.state === "wait") b.ptr = { id, sx: x, sy: y, moved: 0 };
+        return;
+      }
+      if (!b && this.hitMini(x, y)) { this.startUnbox(); return; }
+      if (b && b.state === "reveal" && this.hitMini(x, y) && b.t > 1.2) { this.box = null; this.startUnbox(); return; }
       const d = this.pick(x, y);
       if (!d) return;
       this.ptrs.set(id, { d, lx: x, ly: y });
@@ -1203,6 +1359,14 @@
       burst(x, y, 7, ["#fff6e6", "#ffd6ec", "#ffe8a3"], { shape: "star", sp1: 140, g: 50, max: 0.55 });
     },
     move(id, x, y) {
+      const b = this.box;
+      if (b && b.ptr && b.ptr.id === id && b.state === "wait") {
+        const up = b.ptr.sy - y;
+        b.lidDrag = clamp(up, 0, 60);
+        b.ptr.moved = Math.max(b.ptr.moved, Math.hypot(x - b.ptr.sx, y - b.ptr.sy));
+        if (up > 34) this.openBox();
+        return;
+      }
       const p = this.ptrs.get(id); if (!p) return;
       const d = p.d;
       const mx = x - p.lx, my = y - p.ly;
@@ -1214,6 +1378,13 @@
       if (Math.hypot(mx, my) > 6 && Math.random() < 0.35) this.spawnSteam(d.x + d.dx, d.y + d.dy, 1);
     },
     up(id) {
+      const b = this.box;
+      if (b && b.ptr && b.ptr.id === id) {
+        const tap = b.ptr.moved < 12;
+        b.ptr = null; b.lidDrag = 0;
+        if (b.state === "wait" && tap) this.openBox();
+        return;
+      }
       const p = this.ptrs.get(id); if (!p) return;
       this.ptrs.delete(id);
       const d = p.d;
@@ -1228,6 +1399,16 @@
         const d = this.items[Math.floor(Math.random() * this.items.length)];
         if (d) this.spawnSteam(d.x + d.dx, d.y + d.dy, 1);
       }
+      this.promoT += dt;
+      const b = this.box;
+      if (b) {
+        b.t += dt;
+        if (b.state === "enter" && b.t >= 0.55) { b.state = "wait"; b.t = 0; }
+        else if (b.state === "open") {
+          if (b.t < 0.9 && Math.random() < 0.5) { const g = this.boxGeom(); this.spawnSteam(g.x + rand(-g.rw * 0.5, g.rw * 0.5), g.y - g.rh * 0.3, 1); }
+          if (b.t >= 1.0) this.revealToBasket();
+        } else if (b.state === "reveal" && b.t >= 3.4) { this.box = null; }
+      }
       for (let i = this.steam.length - 1; i >= 0; i--) {
         const s = this.steam[i];
         s.life += dt;
@@ -1237,6 +1418,13 @@
         s.r += 8 * dt;
       }
       for (const d of this.items) {
+        if (d.drop > 0) {
+          if (d.dropDelay > 0) d.dropDelay -= dt;
+          else {
+            d.drop = Math.max(0, d.drop - dt / 0.55);
+            if (d.drop === 0) { d.vsy -= 3; d.vsx += 2; Sound.play("pop", { vol: 0.3, rate: 1.3 }); }
+          }
+        }
         d.vdx += (-120 * d.dx - 7 * d.vdx) * dt; d.dx += d.vdx * dt;
         d.vdy += (-120 * d.dy - 7 * d.vdy) * dt; d.dy += d.vdy * dt;
         d.vsx += (-160 * (d.sx - 1) - 6.5 * d.vsx) * dt; d.sx += d.vsx * dt;
@@ -1245,107 +1433,394 @@
         d.happy = Math.max(0, d.happy - dt);
       }
     },
-    draw(c) {
+    drawBasket(c) {
       const R = this.basketR;
-      // Warm bamboo steamer basket
       c.save();
       c.translate(this.cx, this.cy);
       c.fillStyle = "rgba(130, 88, 60, 0.14)";
       c.beginPath(); c.ellipse(0, R * 0.94, R * 0.95, R * 0.16, 0, 0, TAU); c.fill();
-
-      // Outer bamboo rim
       const rimG = c.createRadialGradient(-R * 0.25, -R * 0.25, R * 0.1, 0, 0, R * 1.06);
       rimG.addColorStop(0, "#f2cf96"); rimG.addColorStop(0.8, "#d9a964"); rimG.addColorStop(1, "#b88240");
       c.fillStyle = rimG;
       c.beginPath(); c.arc(0, 0, R * 1.04, 0, TAU); c.fill();
-
-      // Inner woven steamer floor
       const inG = c.createRadialGradient(0, 0, R * 0.1, 0, 0, R * 0.9);
       inG.addColorStop(0, "#f8e2b8"); inG.addColorStop(1, "#cfa060");
       c.fillStyle = inG;
       c.beginPath(); c.arc(0, 0, R * 0.89, 0, TAU); c.fill();
-
-      // Subtle parchment liner circle with tiny holes
       c.fillStyle = "rgba(255,250,240,0.58)";
       c.beginPath(); c.arc(0, 0, R * 0.84, 0, TAU); c.fill();
       c.strokeStyle = "rgba(184, 130, 64, 0.35)";
       c.lineWidth = 3;
       c.beginPath(); c.arc(0, 0, R * 0.89, 0, TAU); c.stroke();
       c.restore();
+    },
+    drawDumpling(c, d, dr, opt) {
+      const f = flavorById(d.flavor);
+      opt = opt || {};
+      c.save();
+      c.translate(opt.x != null ? opt.x : d.x + d.dx, opt.y != null ? opt.y : d.y + d.dy);
+      c.rotate(d.rot || 0);
+      let dropScale = 1, dropY = 0;
+      if (d.drop > 0) {
+        const p = 1 - d.drop; // 0 -> 1
+        dropY = -this.basketR * 1.6 * d.drop * d.drop;
+        dropScale = 0.55 + 0.45 * easeOutBack(p);
+      }
+      c.translate(0, dropY);
+      c.scale((d.sx || 1) * dropScale, (d.sy || 1) * dropScale);
+      if (opt.scale) c.scale(opt.scale, opt.scale);
 
-      // Draw each plump kawaii dumpling
-      const dr = R * 0.31;
-      for (const d of this.items) {
-        c.save();
-        c.translate(d.x + d.dx, d.y + d.dy);
-        c.rotate(d.rot);
-        c.scale(d.sx, d.sy);
+      c.fillStyle = "rgba(130, 88, 60, 0.16)";
+      c.beginPath(); c.ellipse(0, dr * 0.62 - dropY * 0.3, dr * 0.92, dr * 0.32, 0, 0, TAU); c.fill();
 
-        // Soft shadow
-        c.fillStyle = "rgba(130, 88, 60, 0.16)";
-        c.beginPath(); c.ellipse(0, dr * 0.62, dr * 0.92, dr * 0.32, 0, 0, TAU); c.fill();
+      const g = c.createRadialGradient(-dr * 0.3, -dr * 0.35, dr * 0.1, 0, 0, dr * 1.15);
+      if (f.id === "golden") { g.addColorStop(0, "#fff7cf"); g.addColorStop(0.5, f.tint); g.addColorStop(1, f.shade); }
+      else if (f.id === "galaxy") { g.addColorStop(0, "#c9bcff"); g.addColorStop(0.5, f.tint); g.addColorStop(1, f.shade); }
+      else { g.addColorStop(0, "#ffffff"); g.addColorStop(0.55, f.tint); g.addColorStop(1, f.shade); }
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(-dr * 0.96, dr * 0.25);
+      c.bezierCurveTo(-dr * 1.05, -dr * 0.65, -dr * 0.32, -dr * 0.96, 0, -dr * 1.05);
+      c.bezierCurveTo(dr * 0.32, -dr * 0.96, dr * 1.05, -dr * 0.65, dr * 0.96, dr * 0.25);
+      c.bezierCurveTo(dr * 0.88, dr * 0.78, -dr * 0.88, dr * 0.78, -dr * 0.96, dr * 0.25);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = f.outline;
+      c.lineWidth = 2;
+      c.stroke();
 
-        // Dumpling bun body
-        const g = c.createRadialGradient(-dr * 0.3, -dr * 0.35, dr * 0.1, 0, 0, dr * 1.15);
-        g.addColorStop(0, "#ffffff");
-        g.addColorStop(0.55, d.tint);
-        g.addColorStop(1, "#f2d8c2");
-        c.fillStyle = g;
-        c.beginPath();
-        c.moveTo(-dr * 0.96, dr * 0.25);
-        c.bezierCurveTo(-dr * 1.05, -dr * 0.65, -dr * 0.32, -dr * 0.96, 0, -dr * 1.05);
-        c.bezierCurveTo(dr * 0.32, -dr * 0.96, dr * 1.05, -dr * 0.65, dr * 0.96, dr * 0.25);
-        c.bezierCurveTo(dr * 0.88, dr * 0.78, -dr * 0.88, dr * 0.78, -dr * 0.96, dr * 0.25);
-        c.closePath();
-        c.fill();
-        c.strokeStyle = "rgba(210, 170, 140, 0.45)";
-        c.lineWidth = 2;
-        c.stroke();
-
-        // Pleated top folds
-        c.strokeStyle = "rgba(204, 165, 136, 0.55)";
-        c.lineWidth = 2.4;
-        c.lineCap = "round";
-        for (const a of [-0.45, -0.15, 0.15, 0.45]) {
-          c.beginPath();
-          c.moveTo(a * dr * 0.28, -dr * 0.98);
-          c.quadraticCurveTo(a * dr * 0.7, -dr * 0.72, a * dr * 0.95, -dr * 0.52);
-          c.stroke();
-        }
-
-        // Cute kawaii face
-        c.fillStyle = "#5a3a52";
-        if (d.happy > 0.15) {
-          c.lineWidth = 3.2;
-          c.strokeStyle = "#5a3a52";
-          for (const s of [-1, 1]) {
-            c.beginPath(); c.arc(s * dr * 0.32, dr * 0.05, dr * 0.11, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
-          }
-        } else {
-          for (const s of [-1, 1]) {
-            c.beginPath(); c.arc(s * dr * 0.32, dr * 0.02, dr * 0.095, 0, TAU); c.fill();
-            c.fillStyle = "#fff";
-            c.beginPath(); c.arc(s * dr * 0.32 - dr * 0.03, -dr * 0.01, dr * 0.032, 0, TAU); c.fill();
-            c.fillStyle = "#5a3a52";
-          }
-        }
-        // Rosy cheeks
-        c.fillStyle = "rgba(255, 152, 195, 0.55)";
-        c.beginPath(); c.ellipse(-dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
-        c.beginPath(); c.ellipse(dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
-
-        // Smile
-        c.strokeStyle = "#5a3a52"; c.lineWidth = 2.8;
-        c.beginPath(); c.arc(0, dr * 0.12, dr * 0.12, 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
-        c.restore();
+      // galaxy speckles
+      if (f.id === "galaxy") {
+        c.fillStyle = "rgba(255,255,255,0.85)";
+        const sp = [[-0.55, -0.35], [0.5, -0.42], [-0.7, 0.25], [0.68, 0.3], [0.05, -0.62], [-0.25, 0.5], [0.3, 0.52]];
+        for (const [px, py] of sp) { c.beginPath(); c.arc(px * dr, py * dr, dr * 0.035, 0, TAU); c.fill(); }
+        c.fillStyle = "#fff7c2";
+        drawStar(c, -dr * 0.62, -dr * 0.1, dr * 0.09, 0.3); c.fill();
+        drawStar(c, dr * 0.6, -dr * 0.05, dr * 0.08, 0.8); c.fill();
+      }
+      if (f.id === "strawberry") {
+        c.fillStyle = "rgba(230, 70, 110, 0.55)";
+        for (const [px, py] of [[-0.62, -0.3], [0.62, -0.3], [-0.3, -0.62], [0.3, -0.62]]) { c.beginPath(); c.ellipse(px * dr, py * dr, dr * 0.035, dr * 0.055, 0.4, 0, TAU); c.fill(); }
       }
 
-      // Soft rising steam puffs
+      // Pleated top folds
+      c.strokeStyle = f.pleat;
+      c.lineWidth = 2.4;
+      c.lineCap = "round";
+      for (const a of [-0.45, -0.15, 0.15, 0.45]) {
+        c.beginPath();
+        c.moveTo(a * dr * 0.28, -dr * 0.98);
+        c.quadraticCurveTo(a * dr * 0.7, -dr * 0.72, a * dr * 0.95, -dr * 0.52);
+        c.stroke();
+      }
+
+      // golden crown
+      if (f.id === "golden") {
+        c.fillStyle = "#ffb627"; c.strokeStyle = "#c9820c"; c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-dr * 0.34, -dr * 0.86); c.lineTo(-dr * 0.40, -dr * 1.22); c.lineTo(-dr * 0.17, -dr * 1.02);
+        c.lineTo(0, -dr * 1.34); c.lineTo(dr * 0.17, -dr * 1.02); c.lineTo(dr * 0.40, -dr * 1.22);
+        c.lineTo(dr * 0.34, -dr * 0.86); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = "#ff6fae"; c.beginPath(); c.arc(0, -dr * 1.02, dr * 0.055, 0, TAU); c.fill();
+      }
+      // peach blossom on top
+      if (f.id === "peach") {
+        c.fillStyle = "#ff9ec4";
+        for (let k = 0; k < 5; k++) { const a = (k / 5) * TAU - Math.PI / 2; c.beginPath(); c.arc(Math.cos(a) * dr * 0.09, -dr * 0.9 + Math.sin(a) * dr * 0.09, dr * 0.07, 0, TAU); c.fill(); }
+        c.fillStyle = "#fff3a8"; c.beginPath(); c.arc(0, -dr * 0.9, dr * 0.045, 0, TAU); c.fill();
+      }
+      // matcha leaf
+      if (f.id === "matcha") {
+        c.fillStyle = "#5faa4a";
+        c.beginPath(); c.ellipse(dr * 0.08, -dr * 0.92, dr * 0.17, dr * 0.07, -0.6, 0, TAU); c.fill();
+      }
+
+      const ink = f.dark ? "#ffffff" : "#5a3a52";
+      c.fillStyle = ink;
+      if ((d.happy || 0) > 0.15) {
+        c.lineWidth = 3.2;
+        c.strokeStyle = ink;
+        for (const s of [-1, 1]) {
+          c.beginPath(); c.arc(s * dr * 0.32, dr * 0.05, dr * 0.11, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+        }
+      } else {
+        for (const s of [-1, 1]) {
+          c.beginPath(); c.arc(s * dr * 0.32, dr * 0.02, dr * 0.095, 0, TAU); c.fill();
+          c.fillStyle = f.dark ? "#d9ccff" : "#fff";
+          c.beginPath(); c.arc(s * dr * 0.32 - dr * 0.03, -dr * 0.01, dr * 0.032, 0, TAU); c.fill();
+          c.fillStyle = ink;
+        }
+      }
+      c.fillStyle = f.dark ? "rgba(255, 160, 220, 0.6)" : "rgba(255, 152, 195, 0.55)";
+      c.beginPath(); c.ellipse(-dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(dr * 0.52, dr * 0.16, dr * 0.15, dr * 0.09, 0, 0, TAU); c.fill();
+
+      c.strokeStyle = ink; c.lineWidth = 2.8;
+      c.beginPath(); c.arc(0, dr * 0.12, dr * 0.12, 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
+      c.restore();
+    },
+    roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+    },
+    drawMini(c) {
+      const m = this.mini; if (!m) return;
+      const bob = Math.sin(this.promoT * 2.4) * 2.5;
+      const r = m.r;
+      c.save();
+      c.translate(m.x, m.y + bob);
+      c.fillStyle = "rgba(130,88,60,0.16)";
+      c.beginPath(); c.ellipse(0, r * 0.95, r * 0.95, r * 0.2, 0, 0, TAU); c.fill();
+      // little takeout box body (pastel pink) with bamboo lid
+      const bg = c.createLinearGradient(0, -r * 0.2, 0, r * 0.9);
+      bg.addColorStop(0, "#ffd0e4"); bg.addColorStop(1, "#ff9fc9");
+      c.fillStyle = bg;
+      this.roundRect(c, -r * 0.85, -r * 0.15, r * 1.7, r * 1.0, r * 0.18); c.fill();
+      c.strokeStyle = "#e57cad"; c.lineWidth = 2; c.stroke();
+      // ribbon
+      c.fillStyle = "#fff3a8"; c.fillRect(-r * 0.13, -r * 0.15, r * 0.26, r * 1.0);
+      // lid
+      const lg = c.createLinearGradient(0, -r * 0.85, 0, -r * 0.05);
+      lg.addColorStop(0, "#f6d9a6"); lg.addColorStop(1, "#d9a964");
+      c.fillStyle = lg;
+      this.roundRect(c, -r * 0.98, -r * 0.78, r * 1.96, r * 0.66, r * 0.22); c.fill();
+      c.strokeStyle = "#b88240"; c.lineWidth = 2; c.stroke();
+      c.fillStyle = "#fff3a8"; c.fillRect(-r * 0.13, -r * 0.78, r * 0.26, r * 0.66);
+      // bow
+      c.fillStyle = "#ff7fb6";
+      c.beginPath(); c.ellipse(-r * 0.24, -r * 0.86, r * 0.24, r * 0.14, -0.4, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(r * 0.24, -r * 0.86, r * 0.24, r * 0.14, 0.4, 0, TAU); c.fill();
+      c.beginPath(); c.arc(0, -r * 0.84, r * 0.1, 0, TAU); c.fill();
+      // mystery mark
+      c.fillStyle = "#a0406e"; c.font = "900 " + Math.round(r * 0.62) + "px system-ui, sans-serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("?", r * 0.48, r * 0.38);
+      c.restore();
+      // label
+      c.save();
+      c.font = "800 " + Math.round(clamp(r * 0.36, 10, 14)) + "px system-ui, sans-serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      const lbl = "Tap to unbox!";
+      const tw = c.measureText(lbl).width + 12;
+      c.fillStyle = "#ffffffdd";
+      this.roundRect(c, m.x - tw / 2, m.y + r * 1.05, tw, r * 0.52, r * 0.26); c.fill();
+      c.fillStyle = "#a0406e";
+      c.fillText(lbl, m.x, m.y + r * 1.05 + r * 0.27);
+      c.restore();
+    },
+    drawBox(c) {
+      const b = this.box; if (!b) return;
+      const g = this.boxGeom();
+      let enter = 1, dim = 1;
+      if (b.state === "enter") enter = easeOutBack(clamp(b.t / 0.55, 0, 1));
+      if (b.state === "reveal") dim = clamp(1 - b.t / 0.45, 0, 1);
+      if (dim <= 0) return;
+      const yOff = (1 - enter) * -(g.y + g.rh * 2.4);
+      const rw = g.rw, rh = g.rh;
+      const openAmt = b.opened ? (b.state === "reveal" ? 1 : clamp(b.t / 0.6, 0, 1)) : 0;
+      c.save();
+      c.globalAlpha = dim;
+      c.fillStyle = "rgba(120, 70, 110," + (0.22 * dim * clamp(enter, 0, 1)).toFixed(3) + ")";
+      c.fillRect(0, 0, W, H);
+      c.translate(g.x, g.y + yOff + (1 - dim) * 30);
+      c.rotate(b.state === "wait" ? Math.sin(b.t * 6) * 0.015 : 0);
+
+      // ground shadow
+      c.fillStyle = "rgba(110,70,50,0.18)";
+      c.beginPath(); c.ellipse(0, rh * 1.02, rw * 1.08, rh * 0.16, 0, 0, TAU); c.fill();
+
+      // ---- steamer body (front wall) : drawn first, surprises peek out above its rim
+      const rimY = -rh * 0.05;           // top rim of the open steamer
+      const bodyBot = rh * 0.82;
+      // inside back wall (visible opening)
+      c.fillStyle = "#b9854a";
+      c.beginPath(); c.ellipse(0, rimY, rw, rh * 0.30, 0, 0, TAU); c.fill();
+      c.fillStyle = "#8c5e2e";
+      c.beginPath(); c.ellipse(0, rimY + rh * 0.02, rw * 0.9, rh * 0.24, 0, 0, TAU); c.fill();
+
+      if (b.opened) {
+        const n = b.prizes.length;
+        const dr = rw * (n === 4 ? 0.25 : 0.29);
+        const pop = easeOutBack(clamp((b.t - 0.25) / 0.55, 0, 1));
+        for (let i = 0; i < n; i++) {
+          const px = (i - (n - 1) / 2) * dr * 1.8;
+          const py = rimY + rh * 0.02 - pop * rh * (0.42 + (i % 2) * 0.05);
+          const fake = { flavor: b.prizes[i], rot: 0, sx: 1, sy: 1, drop: 0, happy: 1 };
+          c.save(); c.globalAlpha = dim * clamp(pop * 1.6, 0, 1);
+          this.drawDumpling(c, fake, dr * Math.max(0.05, pop), { x: px, y: py });
+          c.restore();
+        }
+      }
+
+      // front wall of the steamer
+      const wg = c.createLinearGradient(0, rimY, 0, bodyBot);
+      wg.addColorStop(0, "#f3d3a0"); wg.addColorStop(0.5, "#e2b472"); wg.addColorStop(1, "#c8924e");
+      c.fillStyle = wg;
+      c.beginPath();
+      c.moveTo(-rw, rimY);
+      c.bezierCurveTo(-rw * 1.0, bodyBot * 0.75, -rw * 0.7, bodyBot, 0, bodyBot);
+      c.bezierCurveTo(rw * 0.7, bodyBot, rw * 1.0, bodyBot * 0.75, rw, rimY);
+      c.closePath(); c.fill();
+      c.strokeStyle = "#a8743c"; c.lineWidth = 2.5; c.stroke();
+      // top rim band
+      c.fillStyle = "#e9bf82";
+      c.beginPath();
+      c.moveTo(-rw * 1.03, rimY - rh * 0.02);
+      c.quadraticCurveTo(0, rimY + rh * 0.30, rw * 1.03, rimY - rh * 0.02);
+      c.lineTo(rw * 1.03, rimY + rh * 0.12);
+      c.quadraticCurveTo(0, rimY + rh * 0.44, -rw * 1.03, rimY + rh * 0.12);
+      c.closePath(); c.fill();
+      c.strokeStyle = "#a8743c"; c.lineWidth = 2; c.stroke();
+      // bamboo weave lines
+      c.strokeStyle = "rgba(150, 100, 50, 0.40)"; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(-rw * 0.96, rimY + rh * 0.55); c.quadraticCurveTo(0, rimY + rh * 0.82, rw * 0.96, rimY + rh * 0.55); c.stroke();
+      // ribbon down the front
+      c.fillStyle = "#ff8fc0";
+      c.beginPath();
+      c.moveTo(-rw * 0.10, rimY + rh * 0.02); c.lineTo(rw * 0.10, rimY + rh * 0.02);
+      c.lineTo(rw * 0.10, bodyBot - rh * 0.03); c.quadraticCurveTo(0, bodyBot + rh * 0.01, -rw * 0.10, bodyBot - rh * 0.03);
+      c.closePath(); c.fill();
+      // kawaii face on the steamer
+      c.fillStyle = "#7a4a62";
+      for (const s of [-1, 1]) { c.beginPath(); c.arc(s * rw * 0.42, rimY + rh * 0.50, rw * 0.035, 0, TAU); c.fill(); }
+      c.fillStyle = "rgba(255,130,180,0.6)";
+      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * rw * 0.56, rimY + rh * 0.58, rw * 0.06, rh * 0.045, 0, 0, TAU); c.fill(); }
+      c.strokeStyle = "#7a4a62"; c.lineWidth = 2.5;
+      c.beginPath(); c.arc(0, rimY + rh * 0.52, rw * 0.06, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+
+      // ---- lid (domed bamboo lid sitting on top; lifts up & tilts away when opened)
+      const drag = b.state === "wait" ? b.lidDrag * 0.6 : 0;
+      const lidLift = openAmt * rh * 2.3 + drag;
+      const lidSide = openAmt * rw * 0.75;
+      const lidAlpha = 1 - clamp((openAmt - 0.6) / 0.4, 0, 1);
+      if (lidAlpha > 0) {
+        c.save();
+        c.globalAlpha = dim * lidAlpha;
+        c.translate(lidSide, -lidLift);
+        c.rotate(openAmt * -0.45);
+        const lb = rimY + rh * 0.06;       // lid bottom edge
+        const lt = rimY - rh * 0.78;       // lid dome top
+        // lid side wall
+        c.fillStyle = "#d9a964";
+        c.beginPath();
+        c.moveTo(-rw * 1.06, lb - rh * 0.22);
+        c.lineTo(-rw * 1.06, lb);
+        c.quadraticCurveTo(0, lb + rh * 0.30, rw * 1.06, lb);
+        c.lineTo(rw * 1.06, lb - rh * 0.22);
+        c.closePath(); c.fill();
+        c.strokeStyle = "#a8743c"; c.lineWidth = 2; c.stroke();
+        // domed top
+        const lg = c.createRadialGradient(-rw * 0.3, lt + rh * 0.2, rw * 0.05, 0, rimY - rh * 0.3, rw * 1.2);
+        lg.addColorStop(0, "#fbe6bf"); lg.addColorStop(0.6, "#ecc488"); lg.addColorStop(1, "#d3a05c");
+        c.fillStyle = lg;
+        c.beginPath();
+        c.moveTo(-rw * 1.06, lb - rh * 0.20);
+        c.bezierCurveTo(-rw * 1.02, lt + rh * 0.05, -rw * 0.55, lt, 0, lt);
+        c.bezierCurveTo(rw * 0.55, lt, rw * 1.02, lt + rh * 0.05, rw * 1.06, lb - rh * 0.20);
+        c.closePath(); c.fill();
+        c.strokeStyle = "#a8743c"; c.lineWidth = 2.5; c.stroke();
+        // weave rings on the dome
+        c.strokeStyle = "rgba(150,100,50,0.35)"; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(0, rimY - rh * 0.36, rw * 0.66, rh * 0.17, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+        c.beginPath(); c.ellipse(0, rimY - rh * 0.40, rw * 0.34, rh * 0.09, 0, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+        // ribbon over the dome + bow on top
+        c.fillStyle = "#ff8fc0";
+        c.fillRect(-rw * 0.10, lt + rh * 0.02, rw * 0.20, lb - lt - rh * 0.02);
+        c.beginPath(); c.ellipse(-rw * 0.22, lt + rh * 0.02, rw * 0.17, rh * 0.11, -0.35, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(rw * 0.22, lt + rh * 0.02, rw * 0.17, rh * 0.11, 0.35, 0, TAU); c.fill();
+        c.fillStyle = "#ff6fae"; c.beginPath(); c.arc(0, lt + rh * 0.03, rw * 0.07, 0, TAU); c.fill();
+        // seal sticker with ?
+        c.fillStyle = "#fff7d6"; c.strokeStyle = "#e0b050"; c.lineWidth = 2;
+        c.beginPath(); c.arc(rw * 0.56, rimY - rh * 0.30, rw * 0.15, 0, TAU); c.fill(); c.stroke();
+        c.fillStyle = "#c98a1a"; c.font = "900 " + Math.round(rw * 0.2) + "px system-ui, sans-serif";
+        c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("?", rw * 0.56, rimY - rh * 0.29);
+        // little steam wisps from under the lid while waiting
+        if (!b.opened) {
+          c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 3; c.lineCap = "round";
+          for (const s of [-0.5, 0.5]) {
+            const ph = Math.sin(b.t * 3 + s * 4) * 4;
+            c.beginPath();
+            c.moveTo(s * rw, lt - rh * 0.10);
+            c.quadraticCurveTo(s * rw + 8 + ph, lt - rh * 0.28, s * rw - 2, lt - rh * 0.44);
+            c.stroke();
+          }
+        }
+        c.restore();
+      }
+      c.restore();
+
+      // prompt while waiting
+      if (b.state === "wait" || b.state === "enter") {
+        const py = Math.min(H - 26, g.y + rh * 1.25);
+        const pulse = 1 + Math.sin(b.t * 5) * 0.03;
+        c.save();
+        c.globalAlpha = dim * clamp(enter, 0, 1);
+        c.translate(g.x, py); c.scale(pulse, pulse);
+        const txt = "Tap or swipe lid to unbox! ✨";
+        c.font = "800 " + Math.round(clamp(W * 0.042, 14, 19)) + "px system-ui, sans-serif";
+        const tw = c.measureText(txt).width + 28;
+        c.fillStyle = "#ffffffee";
+        this.roundRect(c, -tw / 2, -17, tw, 34, 17); c.fill();
+        c.strokeStyle = "#ffb3d1"; c.lineWidth = 2; c.stroke();
+        c.fillStyle = "#a0406e"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(txt, 0, 1);
+        c.restore();
+      }
+      // reveal banner
+      if (b.opened && (b.state === "open" || b.state === "reveal")) {
+        const f = this.bestPrize(b);
+        const isNew = b.newIds.includes(f.id);
+        const tIn = b.state === "open" ? clamp((b.t - 0.3) / 0.35, 0, 1) : 1;
+        const tOut = b.state === "reveal" ? clamp(1 - (b.t - 2.9) / 0.5, 0, 1) : 1;
+        const s = easeOutBack(tIn);
+        const by = Math.max(44, g.y - rh * 2.35);
+        c.save();
+        c.globalAlpha = tOut;
+        c.translate(W / 2, by); c.scale(Math.max(0.01, s), Math.max(0.01, s));
+        const line1 = "✨ Unboxed: " + f.name + "!";
+        const line2 = f.rarity + (b.prizes.length > 1 ? "  ·  " + b.prizes.length + " dumplings" : "");
+        c.font = "900 " + Math.round(clamp(W * 0.046, 15, 21)) + "px system-ui, sans-serif";
+        const w1 = c.measureText(line1).width;
+        const bw = Math.min(W - 16, Math.max(w1 + 36, 220));
+        const bh = 62;
+        c.fillStyle = "#ffffff";
+        this.roundRect(c, -bw / 2, -bh / 2, bw, bh, 20); c.fill();
+        c.strokeStyle = f.id === "golden" ? "#f0b429" : "#ff9fc9"; c.lineWidth = 3.5; c.stroke();
+        c.fillStyle = "#8a3f6a"; c.textAlign = "center"; c.textBaseline = "middle";
+        let fs = Math.round(clamp(W * 0.046, 15, 21));
+        while (c.measureText(line1).width > bw - 24 && fs > 10) { fs--; c.font = "900 " + fs + "px system-ui, sans-serif"; }
+        c.fillText(line1, 0, -10);
+        c.font = "800 " + Math.round(clamp(W * 0.034, 12, 15)) + "px system-ui, sans-serif";
+        c.fillStyle = "#b0608a";
+        c.fillText(line2, 0, 15);
+        if (isNew) {
+          c.save(); c.translate(bw / 2 - 8, -bh / 2 + 2); c.rotate(0.25);
+          c.fillStyle = "#ff4f9a";
+          this.roundRect(c, -26, -13, 52, 26, 13); c.fill();
+          c.fillStyle = "#fff"; c.font = "900 14px system-ui, sans-serif";
+          c.fillText("NEW!", 0, 1);
+          c.restore();
+        }
+        c.restore();
+      }
+    },
+    draw(c) {
+      this.drawBasket(c);
+      const dr = this.basketR * (this.items.length === 3 ? 0.34 : 0.31);
+      const hideItems = this.box && this.box.state !== "reveal";
+      if (!hideItems) for (const d of this.items) this.drawDumpling(c, d, dr);
       for (const s of this.steam) {
         const a = Math.sin((s.life / s.max) * Math.PI) * 0.42;
         c.fillStyle = "rgba(255,255,255," + a.toFixed(3) + ")";
         c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
       }
+      const b = this.box;
+      if (!b || b.state === "reveal") this.drawMini(c);
+      if (b) this.drawBox(c);
     }
   };
 
@@ -2192,7 +2667,7 @@
     popit: "Pop the bubbles!",
     slime: "Swirl & squish the slime!",
     plush: "Press the 3D kitty — watch the fingertip dimple slowly rise!",
-    dumplings: "Poke the warm squishy dumplings!",
+    dumplings: "Poke dumplings or tap 🎁 to unbox!",
     noodles: "Swirl & stretch the bouncy noodles!",
     tower: "Tap any layer to wobble the squishy tower!",
     avatar: "Tap your doll to wave & sparkle! ✨",
@@ -2218,6 +2693,7 @@
     $("towerTools").hidden = m !== "tower";
     $("avatarTools").hidden = m !== "avatar";
     $("makerTools").hidden = m !== "maker";
+    $("dumplingTools").hidden = m !== "dumplings";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -2225,7 +2701,7 @@
       dumplings: "🥟 Steamed Squishy Dumplings",
       noodles: "🍜 Bouncy Ramen Noodles",
     };
-    ml.hidden = !labelMap[m];
+    ml.hidden = !labelMap[m] || m === "dumplings";
     ml.textContent = labelMap[m] || "";
 
     particles.length = 0;
@@ -2273,6 +2749,7 @@
   });
   $("flipBtn").addEventListener("click", () => { unlock(); popit.flip(); });
   $("soundBtn").addEventListener("click", () => { unlock(); Sound.setEnabled(!Sound.enabled); });
+  $("unboxBtn").addEventListener("click", () => { unlock(); if (mode !== "dumplings") setMode("dumplings"); dumplings.startUnbox(); });
   Sound.setEnabled(Sound.enabled);
 
   // Tower buttons
@@ -2291,7 +2768,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-19-squishy-world-1";
+  const APP_BUILD_VERSION = "2026-12-19-squishy-world-2";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
