@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Shot Coach">
+  <meta name="theme-color" content="#070b12">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <title>Shot Coach · 2K Basketball Trainer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Live camera + 2K HUD canvas stage -->
+    <div id="stage" class="stage">
+      <video id="video" class="video" playsinline muted autoplay></video>
+      <canvas id="hudCanvas" class="hud-canvas" aria-label="2K Shot Meter and Pose Overlay"></canvas>
+      <div id="greenFlash" class="green-flash" aria-hidden="true"></div>
+
+      <!-- Top Broadcast Header -->
+      <header class="top-bar">
+        <div class="brand-group">
+          <span class="brand-badge">🏀 SHOT COACH</span>
+          <span id="modePill" class="pill pill-mode">JUMP</span>
+          <span id="handPill" class="pill pill-hand">R-HAND</span>
+          <span id="statusPill" class="pill pill-status">READY</span>
+        </div>
+        <div class="top-actions">
+          <button id="updateBtn" class="icon-btn update-btn hidden" type="button" title="New update available — tap to reload" aria-label="Update available, tap to reload">⬇</button>
+          <button id="soundBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
+          <button id="logBtn" class="icon-btn log-btn" type="button" title="Shot Log" aria-label="Open Shot Log">
+            <span>📋</span><span id="logCountBadge" class="badge-num">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Takeover / Streak Banner -->
+      <div id="takeoverBanner" class="takeover-banner hidden" aria-live="polite">
+        <span id="takeoverText" class="takeover-text">🔥 ON FIRE · TAKEOVER</span>
+      </div>
+
+      <!-- Release Grade Callout -->
+      <div id="gradeCallout" class="grade-callout hidden" aria-live="polite">
+        <div id="gradeTitle" class="grade-title">EXCELLENT · GREEN!</div>
+        <div id="gradeDelta" class="grade-delta">+4 ms · ON TIME</div>
+        <div id="gradeCue" class="grade-cue">Money release at apex — elbow locked at 91°!</div>
+      </div>
+
+      <!-- Pose / Loading Status Toast -->
+      <div id="poseToast" class="pose-toast hidden" role="status"></div>
+
+      <!-- Bottom Broadcast HUD -->
+      <section class="bottom-hud" aria-label="Shot Metrics and Controls">
+        <!-- Form Metrics Strip -->
+        <div class="metrics-strip">
+          <div class="metric-card">
+            <span class="metric-label">TIMING</span>
+            <span id="mTiming" class="metric-val">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">ELBOW</span>
+            <span id="mElbow" class="metric-val">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">RELEASE</span>
+            <span id="mRelease" class="metric-val">--</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">FORM</span>
+            <span id="mForm" class="metric-val">--</span>
+          </div>
+        </div>
+
+        <!-- Timing Bias Bar -->
+        <div class="bias-row">
+          <span class="bias-end">EARLY</span>
+          <div class="bias-track" aria-label="Timing Bias Bar">
+            <div class="bias-zone"></div>
+            <div class="bias-center"></div>
+            <div id="biasMarker" class="bias-marker"></div>
+          </div>
+          <span class="bias-end">LATE</span>
+        </div>
+
+        <!-- Session Stats Bar -->
+        <div class="stats-row">
+          <div class="stat-item">
+            <span class="stat-k">GREEN %</span>
+            <span id="sGreenPct" class="stat-v stat-green">0%</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-k">SHOTS</span>
+            <span id="sShots" class="stat-v">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-k">AVG FORM</span>
+            <span id="sAvgForm" class="stat-v">--</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-k">STREAK</span>
+            <span id="sStreak" class="stat-v">0</span>
+          </div>
+        </div>
+
+        <!-- Quick Controls -->
+        <div class="controls-row">
+          <button id="demoBtn" class="ctrl-btn ctrl-primary" type="button">▶ Demo</button>
+          <button id="camBtn" class="ctrl-btn" type="button">📷 Cam</button>
+          <button id="flipBtn" class="ctrl-btn" type="button" title="Switch Front / Back Camera">🔄 Flip</button>
+          <button id="modeBtn" class="ctrl-btn" type="button" title="Toggle Jump Shot / Set Free Throw">🏀 Jump</button>
+          <button id="handBtn" class="ctrl-btn" type="button" title="Toggle Right / Left Hand">✋ R</button>
+        </div>
+      </section>
+
+      <!-- Clean Start / Setup Overlay -->
+      <div id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="start-card">
+          <div class="start-logo">🏀</div>
+          <h1 id="startTitle" class="start-title">2K SHOT COACH</h1>
+          <p class="start-sub">Real-Time Pose Tracking · 2K Shot Meter · Form Analysis</p>
+          <div class="start-tip">
+            <strong>Quick Setup:</strong> Prop phone 8–10 ft away at a 45° side angle with full body in frame. Works on court (<strong>Jump Shot</strong>) or indoors for dry reps (<strong>Set · Free Throw</strong>).
+          </div>
+          <div class="start-actions">
+            <button id="startCamBtn" class="cta-btn cta-green" type="button">📷 Start Live Camera</button>
+            <button id="startDemoBtn" class="cta-btn cta-outline" type="button">▶ Try Demo Shot</button>
+          </div>
+          <div class="privacy-pill">
+            🔒 100% On-Device · Live camera only · Zero recording or uploads · Numbers-only local stats
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Shot Log Drawer -->
+      <div id="logDrawer" class="log-drawer hidden" role="dialog" aria-label="Session Shot Log">
+        <div class="log-header">
+          <div>
+            <h2 class="log-title">SHOT LOG</h2>
+            <p class="log-sub">Numbers-only local session history</p>
+          </div>
+          <div class="log-header-actions">
+            <button id="resetBtn" class="drawer-btn drawer-danger" type="button">Reset</button>
+            <button id="closeLogBtn" class="drawer-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="log-summary">
+          <span>Best Streak: <strong id="logBestStreak">0</strong></span>
+          <span>Window Bonus: <strong id="logWindowBonus">+0 ms</strong></span>
+        </div>
+        <div class="log-table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Grade</th>
+                <th>Timing</th>
+                <th>Elbow</th>
+                <th>Form</th>
+                <th>Mode</th>
+              </tr>
+            </thead>
+            <tbody id="logBody">
+              <tr class="empty-row"><td colspan="6">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
