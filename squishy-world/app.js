@@ -3382,8 +3382,220 @@
     down() {}, move() {}, up() {}, update() {}, draw() {},
   };
 
+
+  // ---------------------------------------------------------------- COLOR BY NUMBER (touch-first, vector art, on-device only)
+  const CBN_KEY = "squishyWorld.colorByNumber.v1";
+  const CBN_INK = "#5a4262";
+  const cbn = {
+    T: (window.CBN_TEMPLATES || []), tpl: null, regions: [], paths: [], used: [], filled: [], fillAnim: [], byId: {}, sel: 1,
+    S: 1, ox: 0, oy: 0, t: 0, wig: null, boost: 0, built: false, hitCtx: null, card: null, celebrated: false,
+    store: { tpl: "kitty", filled: {}, done: {} },
+    load() {
+      try { const v = JSON.parse(localStorage.getItem(CBN_KEY) || "null"); if (v && typeof v === "object") { this.store.tpl = typeof v.tpl === "string" ? v.tpl : "kitty"; this.store.filled = v.filled && typeof v.filled === "object" ? v.filled : {}; this.store.done = v.done && typeof v.done === "object" ? v.done : {}; } } catch (e) {}
+    },
+    save() { try { localStorage.setItem(CBN_KEY, JSON.stringify({ v: 1, tpl: this.store.tpl, filled: this.store.filled, done: this.store.done })); } catch (e) {} },
+    persist() {
+      if (!this.tpl) return;
+      const arr = []; this.filled.forEach((f, i) => { if (f) arr.push(i); });
+      this.store.filled[this.tpl.id] = arr;
+      if (arr.length === this.regions.length) this.store.done[this.tpl.id] = 1; else delete this.store.done[this.tpl.id];
+      this.store.tpl = this.tpl.id; this.save();
+    },
+    buildUI() {
+      if (this.built) return; this.built = true;
+      this.hitCtx = document.createElement("canvas").getContext("2d");
+      const pick = $("cbnPicker");
+      for (const t of this.T) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "cbn-tab"; b.dataset.tpl = t.id; b.setAttribute("aria-label", t.name); b.title = t.name;
+        const e = document.createElement("span"); e.className = "cbn-tab-emoji"; e.textContent = t.emoji;
+        const n = document.createElement("span"); n.className = "cbn-tab-name"; n.textContent = t.name;
+        const ck = document.createElement("span"); ck.className = "cbn-tab-done"; ck.textContent = "✅"; ck.hidden = true;
+        b.appendChild(e); b.appendChild(n); b.appendChild(ck);
+        b.addEventListener("click", () => { unlock(); this.setTemplate(t.id); Sound.play("pop", { vol: 0.4, rate: 1.2 }); });
+        pick.appendChild(b);
+      }
+      $("cbnReset").addEventListener("click", () => { unlock(); this.reset(); });
+    },
+    refreshTabs() {
+      for (const b of document.querySelectorAll(".cbn-tab")) {
+        const on = this.tpl && b.dataset.tpl === this.tpl.id;
+        b.classList.toggle("active", Boolean(on)); b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.querySelector(".cbn-tab-done").hidden = !this.store.done[b.dataset.tpl];
+      }
+    },
+    setTemplate(id) {
+      const t = this.T.find((x) => x.id === id) || this.T[0];
+      if (!t) return;
+      this.tpl = t; this.regions = t.regions; this.paths = t.regions.map((r) => new Path2D(r.d));
+      this.card = this.paths[0];
+      this.byId = {}; t.regions.forEach((r, i) => { if (r.id) this.byId[r.id] = i; });
+      this.used = []; t.regions.forEach((r) => { if (this.used.indexOf(r.n) < 0) this.used.push(r.n); }); this.used.sort((a, b) => a - b);
+      this.filled = t.regions.map(() => 0); this.fillAnim = t.regions.map(() => 1);
+      const saved = this.store.filled[t.id];
+      if (Array.isArray(saved)) for (const i of saved) if (Number.isInteger(i) && i >= 0 && i < this.filled.length) this.filled[i] = 1;
+      this.wig = null; this.celebrated = false;
+      this.buildPalette(); this.pickNext(); this.refreshTabs(); this.updateBadge(); this.persist();
+    },
+    remaining(n) { let c = 0; this.regions.forEach((r, i) => { if (r.n === n && !this.filled[i]) c++; }); return c; },
+    allDone() { return this.filled.every((f) => f); },
+    pickNext() { if (this.remaining(this.sel) === 0 || this.used.indexOf(this.sel) < 0) { const nx = this.used.find((n) => this.remaining(n) > 0); this.sel = nx == null ? this.used[0] : nx; } this.refreshPalette(); },
+    buildPalette() {
+      const pal = $("cbnPalette"); pal.textContent = "";
+      for (const n of this.used) {
+        const [hex, name] = this.tpl.palette[n];
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "cbn-sw"; b.dataset.n = String(n); b.style.setProperty("--c", hex);
+        b.setAttribute("aria-label", "Color " + n + ", " + name);
+        const lum = (parseInt(hex.slice(1, 3), 16) * 0.299 + parseInt(hex.slice(3, 5), 16) * 0.587 + parseInt(hex.slice(5, 7), 16) * 0.114);
+        b.style.setProperty("--tc", lum > 150 ? "#4a2c4a" : "#ffffff");
+        const num = document.createElement("b"); num.textContent = String(n);
+        const ck = document.createElement("i"); ck.className = "chk"; ck.textContent = "✓"; ck.setAttribute("aria-hidden", "true");
+        b.appendChild(num); b.appendChild(ck);
+        b.addEventListener("click", () => { unlock(); this.sel = n; this.boost = 1.2; this.refreshPalette(); Sound.play("pop", { vol: 0.3, rate: 1.4 }); });
+        pal.appendChild(b);
+      }
+    },
+    refreshPalette() {
+      for (const b of document.querySelectorAll(".cbn-sw")) {
+        const n = Number(b.dataset.n);
+        b.classList.toggle("active", n === this.sel); b.setAttribute("aria-pressed", n === this.sel ? "true" : "false");
+        const done = this.remaining(n) === 0; b.classList.toggle("done", done);
+        b.dataset.left = String(this.remaining(n));
+      }
+    },
+    updateBadge() { $("cbnBadge").hidden = !(this.tpl && this.allDone()); },
+    reset() {
+      if (!this.tpl) return;
+      this.filled = this.regions.map(() => 0); this.fillAnim = this.regions.map(() => 1); this.celebrated = false; this.sel = this.used[0];
+      this.persist(); this.pickNext(); this.refreshTabs(); this.updateBadge();
+      Sound.play("pop", { vol: 0.4, rate: 0.8 });
+    },
+    // -------- lifecycle
+    enter() {
+      this.buildUI(); this.load();
+      this.setTemplate(this.tpl ? this.tpl.id : this.store.tpl);
+      this.layout();
+    },
+    leave() { $("cbnBadge").hidden = true; },
+    layout() { const m = 6; this.S = Math.max(0.2, Math.min((W - m * 2) / 300, (H - m * 2) / 300)); this.ox = (W - 300 * this.S) / 2; this.oy = (H - 300 * this.S) / 2; },
+    resize() { this.layout(); },
+    move() {}, up() {},
+    toLocal(x, y) { return [(x - this.ox) / this.S, (y - this.oy) / this.S]; },
+    toScreen(x, y) { return [this.ox + x * this.S, this.oy + y * this.S]; },
+    hit(tx, ty) {
+      const g = this.hitCtx;
+      for (let i = this.paths.length - 1; i >= 0; i--) if (g.isPointInPath(this.paths[i], tx, ty)) return i;
+      return -1;
+    },
+    findNear(tx, ty) {
+      const g = this.hitCtx, rad = 6;
+      for (let ring = 1; ring <= 1; ring++) {
+        for (let a = 0; a < 8; a++) {
+          const px = tx + Math.cos(a * Math.PI / 4) * rad, py = ty + Math.sin(a * Math.PI / 4) * rad;
+          const i = this.hit(px, py);
+          if (i >= 0 && !this.filled[i] && this.regions[i].n === this.sel) return i;
+        }
+      }
+      return -1;
+    },
+    down(id, x, y) {
+      if (!this.tpl) return;
+      const [tx, ty] = this.toLocal(x, y);
+      if (tx < 0 || ty < 0 || tx > 300 || ty > 300) return;
+      let i = this.hit(tx, ty);
+      if (i >= 0 && !(this.regions[i].n === this.sel && !this.filled[i])) { const near = this.findNear(tx, ty); if (near >= 0) i = near; }
+      if (i < 0) return;
+      const r = this.regions[i];
+      if (this.filled[i]) { this.wig = { i, t: 0 }; Sound.play("pop", { vol: 0.15, rate: 0.7 }); return; }
+      if (r.n !== this.sel) { this.wig = { i, t: 0 }; this.boost = 1.4; Sound.play("pop", { vol: 0.25, rate: 0.6 }); return; }
+      this.fill(i, x, y);
+    },
+    fill(i, x, y) {
+      const r = this.regions[i];
+      this.filled[i] = 1; this.fillAnim[i] = 0;
+      const col = this.tpl.palette[r.n][0];
+      burst(x, y, 16, [col, "#ffffff", "#ffe066", "#ff8fc7"], { sp0: 40, sp1: 190, max: 0.9, size: 7, up: 60, g: 260 });
+      for (let k = 0; k < 6; k++) sparkle(x + rand(-14, 14), y + rand(-14, 14), k % 2 ? "#fff7c2" : col);
+      ring(x, y, col, 40, 0.5);
+      Sound.play("pop", { vol: 0.6, rate: 0.9 + (r.n % 7) * 0.07 });
+      if (Sound.ac && Sound.enabled) Sound.chime(Sound.ac.currentTime + 0.04);
+      const wasSel = this.sel;
+      this.persist(); this.pickNext(); this.refreshTabs();
+      if (this.remaining(wasSel) === 0 && !this.allDone()) { Sound.play("mochi", { vol: 0.35, rate: 1.3 }); }
+      if (this.allDone()) this.celebrate();
+    },
+    celebrate() {
+      this.celebrated = true; this.updateBadge();
+      const b = $("cbnBadge"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+      for (let k = 0; k < 6; k++) setTimeout(() => { if (mode === "color") burst(rand(W * 0.15, W * 0.85), rand(H * 0.1, H * 0.5), 26, CONFETTI, { sp0: 120, sp1: 380, max: 1.6, size: 10, up: 220, g: 380 }); }, k * 220);
+      if (Sound.ac && Sound.enabled) { const t = Sound.ac.currentTime; Sound.chime(t); Sound.chime(t + 0.16); Sound.chime(t + 0.34); Sound.chime(t + 0.55); }
+      Sound.play("plush", { vol: 0.35, rate: 1.2, chime: true });
+    },
+    update(dt) {
+      this.t += dt;
+      for (let i = 0; i < this.fillAnim.length; i++) if (this.fillAnim[i] < 1) this.fillAnim[i] = Math.min(1, this.fillAnim[i] + dt / 0.4);
+      if (this.wig) { this.wig.t += dt; if (this.wig.t > 0.55) this.wig = null; }
+      if (this.boost > 0) this.boost = Math.max(0, this.boost - dt);
+    },
+    // clean=true: no numbers / hints (used for the 📸 Share picture)
+    paint(c, clean) {
+      if (!this.tpl) return;
+      const t = this.tpl;
+      c.save(); c.translate(this.ox, this.oy); c.scale(this.S, this.S);
+      c.lineJoin = "round"; c.lineCap = "round";
+      c.save(); c.clip(this.card);
+      for (let i = 0; i < this.paths.length; i++) {
+        const p = this.paths[i], r = this.regions[i];
+        c.save();
+        if (this.wig && this.wig.i === i && i !== 0) { const w = this.wig, l = r.ls[0], a = Math.sin(w.t * 34) * 0.06 * (1 - w.t / 0.55); c.translate(l[0], l[1]); c.rotate(a); c.translate(-l[0], -l[1]); }
+        c.lineWidth = 4.8; c.strokeStyle = CBN_INK; c.stroke(p);
+        c.fillStyle = "#ffffff"; c.fill(p);
+        if (this.filled[i]) {
+          const a = easeOutBack(clamp(this.fillAnim[i], 0, 1));
+          c.globalAlpha = clamp(a, 0, 1); c.fillStyle = t.palette[r.n][0]; c.fill(p); c.globalAlpha = 1;
+        } else if (!clean && r.n === this.sel) {
+          const pulse = 0.42 + 0.26 * Math.sin(this.t * 5) + (this.boost > 0 ? 0.22 : 0);
+          c.globalAlpha = clamp(pulse, 0, 0.85); c.fillStyle = t.palette[r.n][0]; c.fill(p); c.globalAlpha = 1;
+          c.lineWidth = 3; c.strokeStyle = t.palette[r.n][0] === "#ffffff" ? "#ff8fc7" : t.palette[r.n][0]; c.setLineDash([5, 4]); c.stroke(p); c.setLineDash([]);
+        }
+        c.restore();
+      }
+      c.restore();
+      c.lineWidth = 3.4; c.strokeStyle = CBN_INK; c.stroke(this.card);
+      for (const d of (t.deco || [])) {
+        if (d.if != null && !this.filled[this.byId[d.if]]) continue;
+        const p = new Path2D(d.d);
+        if (d.f) { c.fillStyle = d.f; c.fill(p); }
+        if (d.s && d.s !== "none") { c.strokeStyle = d.s; c.lineWidth = d.w || 2; c.stroke(p); }
+      }
+      if (!clean) {
+        c.textAlign = "center"; c.textBaseline = "middle";
+        for (let i = 0; i < this.regions.length; i++) {
+          if (this.filled[i]) continue;
+          const r = this.regions[i], hot = r.n === this.sel;
+          const fs = r.fs * (hot ? 1.12 : 1);
+          c.font = "800 " + fs + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
+          c.lineWidth = 3.2; c.strokeStyle = "rgba(255,255,255,0.92)"; c.fillStyle = hot ? "#3b1f47" : CBN_INK;
+          for (const l of r.ls) { c.strokeText(String(r.n), l[0], l[1] + 0.5); c.fillText(String(r.n), l[0], l[1] + 0.5); }
+        }
+      }
+      c.restore();
+    },
+    draw(c) { this.paint(c, false); },
+    snapshotCanvas() {
+      const out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
+      const g = out.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const keepWig = this.wig; this.wig = null;
+      this.paint(g, true); this.wig = keepWig;
+      return out;
+    },
+    // test helper: fill a given template region by index (same path as a real tap)
+    tapRegion(i) { const l = this.regions[i].ls[0]; const [sx, sy] = this.toScreen(l[0], l[1]); this.sel = this.regions[i].n; this.down(0, sx, sy); }
+  };
+
   // ---------------------------------------------------------------- mode manager
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker };
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -3395,6 +3607,7 @@
     tower: "Tap any layer to wobble the squishy tower!",
     avatar: "Tap your doll to wave & sparkle! ✨",
     maker: "Design your squishy & tap to squish it!",
+    color: "Pick a color, then tap its numbers!",
   };
 
   function setMode(m) {
@@ -3418,6 +3631,7 @@
     $("makerTools").hidden = m !== "maker";
     $("dumplingTools").hidden = m !== "dumplings";
     $("slimeTools").hidden = m !== "slime";
+    $("colorTools").hidden = m !== "color";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -3476,6 +3690,30 @@
   $("unboxBtn").addEventListener("click", () => { unlock(); if (mode !== "dumplings") setMode("dumplings"); dumplings.startUnbox(); });
   Sound.setEnabled(Sound.enabled);
 
+  // ---------------------------------------------------------------- Main Menu hub
+  const hubEl = $("hub");
+  function showHub() {
+    unlock();
+    if (mode !== "mochi") setMode("mochi");
+    document.body.classList.add("on-hub");
+    hubEl.hidden = false; hubEl.scrollTop = 0;
+    $("hint").classList.add("hide");
+  }
+  function enterGame(m, opts) {
+    unlock();
+    document.body.classList.remove("on-hub");
+    hubEl.hidden = true;
+    setMode(m);
+    if (opts && opts.unbox) dumplings.startUnbox();
+  }
+  for (const c of document.querySelectorAll(".hubcard")) c.addEventListener("click", () => {
+    const go = c.dataset.go;
+    if (go === "unbox") enterGame("dumplings", { unbox: true }); else enterGame(go);
+    Sound.play("pop", { vol: 0.45, rate: 1.1 });
+  });
+  $("menuBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+
+
   // Tower buttons
   for (const tb of document.querySelectorAll("[data-stack]")) {
     tb.addEventListener("click", () => { unlock(); tower.add(tb.dataset.stack, false); });
@@ -3492,7 +3730,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-19-squishy-world-4";
+  const APP_BUILD_VERSION = "2026-12-20-squishy-world-5";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -3609,12 +3847,13 @@
   requestAnimationFrame(frame);
 
   // Debug/test hook (read-only state + local test helpers; no data leaves the device)
+  window.__cbn = cbn;
   window.__squishy = {
     get mode() { return mode; },
     get frames() { return frames; },
     buildVersion: APP_BUILD_VERSION,
     checkUpdate: checkForUpdate,
-    setMode,
+    setMode, showHub, enterGame,
     sound: Sound,
     popit, mochi, slime, slimeStudio: { open: openSlimeStudio, load: loadCustomSlimes }, plush: plush3dMode, dumplings, noodles, tower, maker
   };
