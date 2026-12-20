@@ -276,3 +276,93 @@ body{
 .sl-nav .mini-pill{min-height:32px;padding:5px 12px}
 .mini-pill.sl-cancel{background:#ffffffb0;color:#9a6a8a}
 @media (min-width:700px){.sl-shelf{justify-content:center}}
+
+
+/* ============ Main Menu hub (v7/v5) ============ */
+.pill.menu{background:linear-gradient(135deg,#ffe9a8,#ffc6e3)}
+body.on-hub .toys,body.on-hub .stage,body.on-hub .bottombar,body.on-hub #menuBtn,body.on-hub #shareBtn{display:none}
+.hub{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:2px 2px 10px;overscroll-behavior:contain}
+.hubtitle{margin:2px 0 10px;text-align:center;font-size:22px;font-weight:900;letter-spacing:.2px;
+  background:linear-gradient(90deg,#ff6fb5,#a77bff,#4fb8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hubgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hubcard{
+  position:relative;border:0;border-radius:24px;padding:10px 8px 11px;min-height:104px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;
+  font:inherit;color:var(--ink);cursor:pointer;background:linear-gradient(145deg,var(--a),var(--b));
+  box-shadow:0 5px 0 #0000001f,0 0 0 3px #ffffffb0 inset,0 10px 18px #b98fc033;transition:transform .12s,box-shadow .12s;
+}
+.hubcard:active{transform:translateY(4px) scale(.97);box-shadow:0 1px 0 #0000001f,0 0 0 3px #ffffffb0 inset}
+.hub-emoji{font-size:40px;line-height:1.05;filter:drop-shadow(0 3px 2px #0002)}
+.hub-name{font-size:15.5px;font-weight:900;line-height:1.15}
+.hub-sub{font-size:12px;font-weight:700;opacity:.72;line-height:1.15}
+.hubcard.wide{grid-column:1/-1;min-height:96px}
+.hub-new{position:absolute;top:9px;right:12px;background:#ff4fa3;color:#fff;font-size:12px;font-weight:900;padding:3px 10px;border-radius:999px;
+  box-shadow:0 2px 0 #c02a78;animation:newPulse 1.5s ease-in-out infinite}
+@keyframes newPulse{0%,100%{transform:scale(1) rotate(3deg)}50%{transform:scale(1.1) rotate(-3deg)}}
+@media (min-width:700px){
+  .hubgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+  .hubcard{min-height:150px}.hubcard.wide{min-height:120px}
+  .hub-emoji{font-size:52px}.hub-name{font-size:16px}
+  .hubtitle{font-size:28px;margin-bottom:14px}
+}
+@media (max-width:480px){body:not(.on-hub) .title .ttxt{display:none}}
+@media (prefers-reduced-motion:reduce){.hub-new{animation:none}}
+
+/* ============ Color by Number ============ */
+.cbn-tools{width:100%;display:flex;flex-direction:column;gap:6px}
+.cbn-picker{display:flex;gap:6px;justify-content:center;flex-wrap:nowrap}
+.cbn-tab{
+  position:relative;border:0;border-radius:16px;background:#ffffffc8;box-shadow:0 3px 0 #e3b8d8;min-height:44px;min-width:46px;padding:4px 8px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:12.5px;font-weight:800;color:var(--ink);cursor:pointer;white-space:nowrap;
+}
+.cbn-tab-emoji{font-size:22px;line-height:1}
+.cbn-tab-name{display:none}
+.cbn-tab.active{background:linear-gradient(135deg,#ffc6e3,#d9c8ff);box-shadow:0 3px 0 #d48fc4,0 0 0 2.5px #fff inset}
+.cbn-tab.active .cbn-tab-name{display:inline}
+.cbn-tab-done{position:absolute;top:-7px;right:-4px;font-size:13px}
+.cbn-palrow{display:flex;align-items:center;gap:8px}
+.cbn-palette{flex:1;display:flex;flex-wrap:wrap;gap:6px 7px;justify-content:center}
+.cbn-sw{
+  position:relative;width:42px;height:42px;border-radius:50%;border:3px solid #fff;background:var(--c);color:var(--tc,#4a2c4a);padding:0;
+  font:inherit;font-weight:900;font-size:17px;box-shadow:0 2px 6px #0003;cursor:pointer;display:grid;place-items:center;transition:transform .12s;
+}
+.cbn-sw b{font-weight:900;line-height:1}
+.cbn-sw .chk{display:none;position:absolute;right:-6px;top:-7px;width:19px;height:19px;border-radius:50%;background:#25c26e;color:#fff;
+  font-size:12px;font-style:normal;line-height:16px;text-align:center;border:2px solid #fff;font-weight:900}
+.cbn-sw.done .chk{display:block}
+.cbn-sw.done{opacity:.7}
+.cbn-sw.active{transform:scale(1.14);box-shadow:0 0 0 3px #ff8fc7,0 3px 8px #0003;opacity:1}
+.cbn-badge{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;
+  background:linear-gradient(135deg,#fff3a6,#ffc6e8);color:#7a2f6e;font-weight:900;font-size:18px;padding:8px 18px;border-radius:999px;
+  box-shadow:0 4px 0 #e3a8c4,0 8px 20px #c24f9d44;white-space:nowrap}
+.cbn-badge.pop{animation:cbnPop .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes cbnPop{0%{transform:translateX(-50%) scale(.3);opacity:0}100%{transform:translateX(-50%) scale(1);opacity:1}}
+@media (max-width:480px){.cbn-tab{min-width:44px;padding:4px 6px}.cbn-tab.active .cbn-tab-name{font-size:12px}}
+
+/* ============ Ideas status badges next to the heart (Saige's World) ============ */
+.idealist{max-height:40vh}
+.idealist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center}
+.idealist li.empty{display:flex}
+.idealist li .idea-text{overflow-wrap:anywhere;line-height:1.3}
+.idealist li .st{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.idealist li .heart{font-size:17px;line-height:1}
+.stbadge{display:inline-block;font-size:12px;font-weight:900;line-height:1;padding:5px 10px;border-radius:999px;border:2px solid transparent;letter-spacing:.1px}
+.stbadge.completed{background:#c9f7dc;color:#0f7a45;border-color:#7fdca8}
+.stbadge.denied{background:#ffd9e2;color:#b4234f;border-color:#ff9fb6}
+.stbadge.pending{background:#fff0c2;color:#7b5200;border-color:#ffd36b}
+.idealist li .idea-note{grid-column:1/-1;font-size:12.5px;font-weight:700;line-height:1.25;border-radius:10px;padding:5px 10px}
+.idea-note.completed{background:#e6fbef;color:#0f7a45}
+.idea-note.denied{background:#ffeaf0;color:#a8244e}
+.idea-note.pending{background:#fff7dc;color:#7b5200}
+
+.hubcard[data-go="color"]{--a:#fff0a8;--b:#ffb3d9}
+.hubcard[data-go="mochi"]{--a:#ffd9c4;--b:#ffb3a0}
+.hubcard[data-go="popit"]{--a:#c9f2ff;--b:#b9c2ff}
+.hubcard[data-go="slime"]{--a:#d6c4ff;--b:#8fd0ff}
+.hubcard[data-go="plush"]{--a:#ffe0f0;--b:#ffb0cf}
+.hubcard[data-go="dumplings"]{--a:#fff0c0;--b:#ffc99a}
+.hubcard[data-go="unbox"]{--a:#ffe29e;--b:#ff9fc8}
+.hubcard[data-go="noodles"]{--a:#ffe3a8;--b:#ffb18a}
+.hubcard[data-go="tower"]{--a:#cfe6ff;--b:#c4b8ff}
+.hubcard[data-go="avatar"]{--a:#ffd0ea;--b:#e0c4ff}
+.hubcard[data-go="maker"]{--a:#c9f7e3;--b:#cfe6ff}
