@@ -132,6 +132,8 @@
       if (mode === "plush") {
         const p = window.__plush3d;
         src = p && p.snapshotCanvas ? p.snapshotCanvas() : document.querySelector("#plush3dHost canvas");
+      } else if (mode === "color" && window.__cbn && window.__cbn.snapshotCanvas) {
+        src = window.__cbn.snapshotCanvas();
       } else {
         src = document.getElementById("game");
       }
