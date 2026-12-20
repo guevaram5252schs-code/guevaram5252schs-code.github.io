@@ -13,14 +13,15 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-19-saiges-world-6">
+<link rel="stylesheet" href="styles.css?v=2026-12-20-saiges-world-7">
 </head>
-<body>
+<body class="on-hub">
 <div id="app">
   <header class="topbar">
-    <h1 class="title"><span aria-hidden="true">🫧</span> Saige's World</h1>
+    <h1 class="title"><span aria-hidden="true">🫧</span><span class="ttxt"> Saige's World</span></h1>
     <div class="topbtns">
       <button id="updateBtn" class="pill update" type="button" hidden aria-label="New update available — tap to reload"><span class="upd-arrow" aria-hidden="true">⬇</span><span class="upd-lbl">Update</span></button>
+      <button id="menuBtn" class="pill menu" type="button" aria-label="Back to the Main Menu">🏠 <span class="menu-lbl">Menu</span></button>
       <button id="shareBtn" class="pill share" type="button" data-stamp="Saige's World ✨" data-file="saiges-world" aria-label="Share a picture of my creation">📸 Share</button>
       <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 <span class="snd-lbl">Sound On</span></button>
       <button id="ideasBtn" class="pill ideas" type="button" aria-haspopup="dialog">💡 Ideas</button>
@@ -37,12 +38,31 @@
     <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Tower</span></button>
     <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>3D Me</span></button>
     <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make</span></button>
+    <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color</span></button>
   </nav>
+
+  <section id="hub" class="hub" aria-label="Main menu">
+    <h2 class="hubtitle">What shall we play? ✨</h2>
+    <div class="hubgrid">
+    <button class="hubcard wide new" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint cute pictures!</span><span class="hub-new">NEW! ✨</span></button>
+    <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
+    <button class="hubcard" type="button" data-go="popit"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Bubble Pop-It</span><span class="hub-sub">Pop every bubble</span></button>
+    <button class="hubcard" type="button" data-go="slime"><span class="hub-emoji" aria-hidden="true">🌌</span><span class="hub-name">Slime Studio</span><span class="hub-sub">Galaxy + Mix Your Own</span></button>
+    <button class="hubcard" type="button" data-go="plush"><span class="hub-emoji" aria-hidden="true">🐱</span><span class="hub-name">3D Slow-Rise Kitty</span><span class="hub-sub">Watch it rise</span></button>
+    <button class="hubcard" type="button" data-go="dumplings"><span class="hub-emoji" aria-hidden="true">🥟</span><span class="hub-name">Squishy Dumplings</span><span class="hub-sub">Steamy &amp; soft</span></button>
+    <button class="hubcard" type="button" data-go="unbox"><span class="hub-emoji" aria-hidden="true">🎁</span><span class="hub-name">Unbox Dumplings</span><span class="hub-sub">Open a surprise box</span></button>
+    <button class="hubcard" type="button" data-go="noodles"><span class="hub-emoji" aria-hidden="true">🍜</span><span class="hub-name">Squishy Noodles</span><span class="hub-sub">Bouncy ramen</span></button>
+    <button class="hubcard" type="button" data-go="tower"><span class="hub-emoji" aria-hidden="true">🗼</span><span class="hub-name">Squishy Tower</span><span class="hub-sub">Stack &amp; wobble</span></button>
+    <button class="hubcard" type="button" data-go="avatar"><span class="hub-emoji" aria-hidden="true">🎀</span><span class="hub-name">Dress-Up Avatar</span><span class="hub-sub">Fashion-doll studio</span></button>
+    <button class="hubcard" type="button" data-go="maker"><span class="hub-emoji" aria-hidden="true">🎨</span><span class="hub-name">Make Your Own Squishy</span><span class="hub-sub">Design &amp; squish</span></button>
+    </div>
+  </section>
 
   <main class="stage">
     <canvas id="game" aria-label="Squishy toy play area"></canvas>
     <div id="plush3dHost" class="webgl-host" hidden aria-label="3D slow-rise kitty plush"></div>
     <div id="avatar3dHost" class="webgl-host" hidden aria-label="3D character dress-up stage"></div>
+    <div id="cbnBadge" class="cbn-badge" role="status" hidden><span class="cbn-badge-star" aria-hidden="true">🌟</span> Masterpiece! ✨</div>
     <div id="hint" class="hint" aria-hidden="true">Poke, squish & stretch me!</div>
   </main>
 
@@ -91,6 +111,13 @@
       </div>
     </div>
 
+    <div id="colorTools" class="cbn-tools" hidden>
+      <div id="cbnPicker" class="cbn-picker" role="group" aria-label="Pick a picture"></div>
+      <div class="cbn-palrow">
+        <div id="cbnPalette" class="cbn-palette" role="group" aria-label="Color palette"></div>
+        <button id="cbnReset" class="mini-pill reset" type="button" aria-label="Start this picture over">🔄 Reset</button>
+      </div>
+    </div>
     <div id="slimeTools" class="studio-panel slimetools" hidden></div>
     <div id="modeLabel" class="modelabel" hidden></div>
   </footer>
@@ -115,9 +142,10 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="app.js?v=2026-12-19-saiges-world-6"></script>
-<script type="module" src="plush3d.js?v=2026-12-19-saiges-world-6"></script>
-<script type="module" src="avatar3d.js?v=2026-12-19-saiges-world-6"></script>
-<script src="share.js?v=2026-12-19-saiges-world-6"></script>
+<script src="cbn-data.js?v=2026-12-20-saiges-world-7"></script>
+<script src="app.js?v=2026-12-20-saiges-world-7"></script>
+<script type="module" src="plush3d.js?v=2026-12-20-saiges-world-7"></script>
+<script type="module" src="avatar3d.js?v=2026-12-20-saiges-world-7"></script>
+<script src="share.js?v=2026-12-20-saiges-world-7"></script>
 </body>
 </html>
