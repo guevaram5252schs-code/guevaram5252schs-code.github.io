@@ -347,3 +347,30 @@ body.on-hub .toys,body.on-hub .stage,body.on-hub .bottombar,body.on-hub #menuBtn
 .hubcard[data-go="tower"]{--a:#cfe6ff;--b:#c4b8ff}
 .hubcard[data-go="avatar"]{--a:#ffd0ea;--b:#e0c4ff}
 .hubcard[data-go="maker"]{--a:#c9f7e3;--b:#cfe6ff}
+
+/* ============ Animal Clickers + Clothing Maker ============ */
+.hubcard:not(.wide) .hub-new{top:6px;right:7px;font-size:10.5px;padding:2px 8px}
+.hubcard[data-go="clickers"]{--a:#ffe9c4;--b:#ffb3d4}
+.hubcard[data-go="clothing"]{--a:#ffd0f0;--b:#c9bcff}
+.clk-tools{width:100%}
+.clk-styles{display:flex;gap:6px;width:100%}
+.clk-style{flex:1 1 0;min-width:0;border:0;border-radius:16px;background:#ffffffd8;box-shadow:0 3px 0 #e3b8d8;min-height:52px;padding:4px 2px;font:inherit;font-size:11.5px;font-weight:800;color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;line-height:1.1;text-align:center;transition:transform .1s}
+.clk-style:active{transform:translateY(2px) scale(.97)}
+.clk-style-e{font-size:19px;line-height:1}
+.clk-style.active{background:linear-gradient(135deg,#ffc6e3,#d9c8ff);box-shadow:0 3px 0 #d48fc4,0 0 0 2.5px #fff inset}
+.clo-opts{padding-top:8px;min-height:58px}
+.clo-chipin{display:inline-flex;align-items:center;gap:5px}
+.clo-chipin canvas{display:block}
+.opt-chip.clo-chip{display:inline-flex;align-items:center;min-height:46px;padding:4px 10px 4px 6px}
+.clo-dot{flex:0 0 auto;width:40px;height:40px;border-radius:50%;border:3px solid #fff;background:var(--c);box-shadow:0 2px 6px #0003;cursor:pointer;padding:0;transition:transform .1s}
+.clo-dot.active{transform:scale(1.16);box-shadow:0 0 0 3px #ff8fc7,0 2px 6px #0003}
+.clo-stk{flex:0 0 auto;border:0;background:transparent;padding:3px;border-radius:50%;cursor:pointer;line-height:0;transition:transform .1s}
+.clo-stk.active{background:#fff;box-shadow:0 0 0 3px #a77bff;transform:scale(1.08)}
+.clo-saved{position:relative;flex:0 0 auto;display:inline-flex}
+.clo-load{border:0;background:#ffffffd8;border-radius:14px;box-shadow:0 2.5px 0 #e3b8d8;padding:2px;line-height:0;cursor:pointer;min-width:50px;min-height:50px}
+.clo-load canvas{display:block;margin:auto}
+.clo-del{position:absolute;top:-7px;right:-6px;min-width:26px;height:26px;border:0;border-radius:13px;background:#ff8fb8;color:#fff;font:inherit;font-size:12px;font-weight:900;padding:0 6px;cursor:pointer;box-shadow:0 1.5px 0 #c9578a}
+.clo-del.arm{background:#e0305e;box-shadow:0 1.5px 0 #9c1d3f}
+.clo-empty{font-size:12.5px;font-weight:700;color:#8a5a90;white-space:nowrap;padding:0 6px}
+@media (min-width:700px){.clk-styles{max-width:560px;margin:0 auto}.clk-style{font-size:13px;min-height:58px}}
