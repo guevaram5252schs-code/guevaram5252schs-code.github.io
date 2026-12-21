@@ -1,3 +1,4 @@
+  function tipsOn() { return !document.body.classList.contains("tips-off"); }
 /* Saige's Squishy ASMR Touch Game.
    Privacy: zero device capture, zero recording, zero tracking. The only network
    requests are same-origin files (sounds.json) and, only when the 💡 Ideas box is used: one read of the
@@ -31,7 +32,7 @@
 
   // ---------------------------------------------------------------- sound
   const Sound = {
-    ac: null, master: null, buffers: { mochi: [], slime: [], pop: [], plush: [] },
+    ac: null, master: null, limiter: null, buffers: { mochi: [], slime: [], pop: [], plush: [] },
     enabled: true, loaded: false, decoded: 0, failed: 0, plays: 0, lastKind: null,
     init() {
       if (this.ac) { if (this.ac.state === "suspended") this.ac.resume().catch(() => {}); return; }
@@ -40,9 +41,10 @@
       try {
         this.ac = new AC();
         this.master = this.ac.createGain();
-        this.master.gain.value = 0.55; // gentle volume
-        const comp = this.ac.createDynamicsCompressor();
-        comp.threshold.value = -12; comp.ratio.value = 4;
+        this.master.gain.value = 0.55; // gentle, normalized level (safe listening)
+        const comp = this.ac.createDynamicsCompressor(); // hard peak limiter: no sudden loud spikes on kids' headphones
+        comp.threshold.value = -12; comp.knee.value = 4; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.08;
+        this.limiter = comp;
         this.master.connect(comp); comp.connect(this.ac.destination);
         if (this.ac.state === "suspended") this.ac.resume().catch(() => {});
         // silent tick helps unlock on iOS
@@ -3556,7 +3558,7 @@
       if (Math.hypot(tx - ps.p1[0], ty - ps.p1[1]) < 0.5) return;
       const mid = [(ps.p1[0] + tx) / 2, (ps.p1[1] + ty) / 2];
       this.drawCurve(ps.p0, ps.p1, mid); ps.p0 = mid; ps.p1 = [tx, ty]; ps.dirty = true;
-      if (this.tool === "glitter") { const now = performance.now(); if (now - this.lastSpark > 70) { this.lastSpark = now; sparkle(x + rand(-8, 8), y + rand(-8, 8), Math.random() < 0.5 ? "#fff7c2" : this.color); } }
+      if (this.tool === "glitter") { const now = performance.now(); if (now - this.lastSpark > 360) { this.lastSpark = now; sparkle(x + rand(-8, 8), y + rand(-8, 8), Math.random() < 0.5 ? "#fff7c2" : this.color); } }
     },
     commitStroke() {
       const ps = this.ps; if (!ps) return;
@@ -3730,7 +3732,7 @@
     celebrate() {
       this.celebrated = true; this.updateBadge();
       const b = $("cbnBadge"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
-      for (let k = 0; k < 6; k++) setTimeout(() => { if (mode === "color") burst(rand(W * 0.15, W * 0.85), rand(H * 0.1, H * 0.5), 26, CONFETTI, { sp0: 120, sp1: 380, max: 1.6, size: 10, up: 220, g: 380 }); }, k * 220);
+      for (let k = 0; k < 6; k++) setTimeout(() => { if (mode === "color") burst(rand(W * 0.15, W * 0.85), rand(H * 0.1, H * 0.5), 26, CONFETTI, { sp0: 120, sp1: 380, max: 1.6, size: 10, up: 220, g: 380 }); }, k * 400);
       if (Sound.ac && Sound.enabled) { const t = Sound.ac.currentTime; Sound.chime(t); Sound.chime(t + 0.16); Sound.chime(t + 0.34); Sound.chime(t + 0.55); }
       Sound.play("plush", { vol: 0.35, rate: 1.2, chime: true });
     },
@@ -4571,6 +4573,7 @@
       c.save(); c.textAlign = "center"; c.textBaseline = "middle";
       c.fillStyle = "#6e3d78"; c.font = "900 " + (W < 520 ? 21 : 27) + "px " + UIFONT;
       c.fillText("✨ " + this.cur.name + " ✨", W / 2, 24);
+      if (!share) this.canvasHint = false;
       const rot = share || this.tab === "draw" ? 0 : Math.sin(this.t * 1.3) * 0.014 + Math.sin(this.wig * 14) * this.wig * 0.07;
       const G = this.G;
       drawGarment(c, this.cur, G.ox, G.oy, G.sz, { rot, noPatches: false, share: !!share, sel: share || !this.drag ? -1 : this.drag.i });
@@ -4579,13 +4582,14 @@
         if (this.mirror) { c.save(); c.setLineDash([4, 4]); c.strokeStyle = "rgba(150,100,230,0.8)"; c.lineWidth = 1.3; c.beginPath(); c.moveTo(100, 3); c.lineTo(100, 197); c.stroke(); c.restore(); }
         if (this.cs && this.cs.b === "trim" && !this.cs.e) { c.save(); c.clip((GARM[this.cur.item] || GARM.hoodie).cp); c.lineCap = c.lineJoin = "round"; cloRenderStroke(c, this.cs); c.restore(); }
         c.restore();
-        if (!(this.cur.draw && this.cur.draw.s.length) && !this.cs && this.msgT <= 0) { c.font = "800 13px " + UIFONT; c.fillStyle = "#9a6aa0"; c.fillText(this.cur.item === "sketch" ? "Sketch your own design — pick a brush & draw!" : "Draw on your outfit — strokes stay inside the lines!", W / 2, H - 14); }
+        if (tipsOn() && !(this.cur.draw && this.cur.draw.s.length) && !this.cs && this.msgT <= 0) { this.canvasHint = true; c.font = "800 13px " + UIFONT; c.fillStyle = "#9a6aa0"; c.fillText(this.cur.item === "sketch" ? "Sketch your own design — pick a brush & draw!" : "Draw on your outfit — strokes stay inside the lines!", W / 2, H - 14); }
       }
       if (!share) {
-        if (this.tab === "patches" && !this.cur.patches.length && this.msgT <= 0) { c.font = "800 13px " + UIFONT; c.fillStyle = "#9a6aa0"; c.fillText("Pick a patch, then tap the outfit — drag to move, tap to resize", W / 2, H - 14); }
+        if (tipsOn() && this.tab === "patches" && !this.cur.patches.length && this.msgT <= 0) { this.canvasHint = true; c.font = "800 13px " + UIFONT; c.fillStyle = "#9a6aa0"; c.fillText("Pick a patch, then tap the outfit — drag to move, tap to resize", W / 2, H - 14); }
         if (this.msgT > 0) { c.globalAlpha = clamp(this.msgT / 0.4, 0, 1); const tw = Math.min(W - 24, 280); c.fillStyle = "#ffffffee"; roundRect(c, W / 2 - tw / 2, H - 46, tw, 34, 17); c.fill(); c.fillStyle = "#d6428a"; c.font = "900 15px " + UIFONT; c.fillText(this.msg, W / 2, H - 29); c.globalAlpha = 1; }
       }
       c.restore();
+      if (!share && (this.canvasHint || this.msgT > 0)) { const h = $("hint"); if (!h.classList.contains("hide")) h.classList.add("hide"); }
     },
     draw(c) { this.paint(c, false); },
     snapshotCanvas() {
@@ -4960,7 +4964,7 @@
     celebrate(fresh) {
       if (fresh !== false) this.finish();
       this.refreshSteps();
-      for (let k = 0; k < 6; k++) setTimeout(() => { if (mode === "draw") { burst(rand(W * 0.12, W * 0.88), rand(H * 0.08, H * 0.5), 26, CONFETTI, { sp0: 120, sp1: 380, max: 1.6, size: 10, up: 220, g: 380 }); for (let j = 0; j < 5; j++) sparkle(rand(W * 0.1, W * 0.9), rand(H * 0.1, H * 0.7), j % 2 ? "#fff7c2" : "#ff8fc7"); } }, k * 200);
+      for (let k = 0; k < 6; k++) setTimeout(() => { if (mode === "draw") { burst(rand(W * 0.12, W * 0.88), rand(H * 0.08, H * 0.5), 26, CONFETTI, { sp0: 120, sp1: 380, max: 1.6, size: 10, up: 220, g: 380 }); for (let j = 0; j < 5; j++) sparkle(rand(W * 0.1, W * 0.9), rand(H * 0.1, H * 0.7), j % 2 ? "#fff7c2" : "#ff8fc7"); } }, k * 400);
       this.say("You did it! 🎉✨");
       if (!Sound.ac || !Sound.enabled) return;
       const ac = Sound.ac, t0 = ac.currentTime + 0.03;
@@ -5251,7 +5255,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-21-saiges-world-3";
+  const APP_BUILD_VERSION = "2026-12-21-saiges-world-4";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -5527,6 +5531,8 @@
   window.__cbn = cbn;
   window.__clk = clk;
   window.__clo = clo;
+  // read-only audio safety debug hook (no playback needed)
+  window.__audioSafety = () => { const L = Sound.limiter; return { limited: !!(L && L instanceof DynamicsCompressorNode), initialized: !!Sound.ac, thresholdDb: L ? L.threshold.value : null, knee: L ? L.knee.value : null, ratio: L ? L.ratio.value : null, attack: L ? L.attack.value : null, release: L ? L.release.value : null, masterGain: Sound.master ? Sound.master.gain.value : null, sampleRate: Sound.ac ? Sound.ac.sampleRate : null }; };
   window.__drw = drw;
   window.__squishy = {
     get mode() { return mode; },
