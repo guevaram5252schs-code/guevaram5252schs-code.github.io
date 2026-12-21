@@ -13,14 +13,14 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-1">
+<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-2">
 </head>
 <body class="on-hub">
 <div id="app">
   <header class="topbar">
     <h1 class="title"><span aria-hidden="true">🫧</span><span class="ttxt"> Saige's World</span></h1>
     <div class="topbtns">
-      <button id="updateBtn" class="pill update" type="button" hidden aria-label="New update available — tap to reload"><span class="upd-arrow" aria-hidden="true">⬇</span><span class="upd-lbl">Update</span></button>
+      <button id="refreshBtn" class="pill refresh" type="button" aria-label="Refresh app" title="Refresh to get the newest version"><span class="rf-ico" aria-hidden="true">↻</span></button>
       <button id="menuBtn" class="pill menu" type="button" aria-label="Back to the Main Menu">🏠 <span class="menu-lbl">Menu</span></button>
       <button id="shareBtn" class="pill share" type="button" data-stamp="Saige's World ✨" data-file="saiges-world" aria-label="Share a picture of my creation">📸 Share</button>
       <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 <span class="snd-lbl">Sound On</span></button>
@@ -134,7 +134,12 @@
       <div class="studio-opts clo-opts" id="cloOpts"></div>
     </div>
     <div id="drawTools" class="drw-tools" hidden>
+      <div id="drwPacks" class="drw-packs" role="group" aria-label="Difficulty packs"></div>
       <div id="drwLessons" class="cbn-picker drw-lessons" role="group" aria-label="Pick a drawing lesson"></div>
+      <div id="drwStageRow" class="drw-stagerow">
+        <ol id="drwStages" class="drw-stages" aria-label="Lesson stages"><li data-s="0">1. Sketch</li><li data-s="1">2. Ink</li><li data-s="2">3. Color &amp; Shade</li></ol>
+        <button id="drwDemo" class="mini-pill drw-demo" type="button" aria-label="Replay the ghost pencil demo">▶ Demo</button>
+      </div>
       <div class="drw-steprow">
         <button id="drwBack" class="mini-pill" type="button">◀ Back</button>
         <span id="drwStep" class="drw-step" aria-live="polite">Step 1/6</span>
@@ -143,11 +148,12 @@
       </div>
       <p id="drwTip" class="drw-tip" aria-live="polite"></p>
       <div id="drwColors" class="drw-colors" role="group" aria-label="Colors"></div>
+      <div id="drwBrushes" class="drw-brushrow" role="group" aria-label="Brush"></div>
       <div class="drw-toolrow">
         <div id="drwSizes" class="drw-sizes" role="group" aria-label="Brush size"></div>
-        <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽 Eraser</button>
-        <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️ Undo</button>
-        <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️ Clear</button>
+        <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽<span class="drw-lbl"> Eraser</span></button>
+        <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️<span class="drw-lbl"> Undo</span></button>
+        <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️<span class="drw-lbl"> Clear</span></button>
         <button id="drwSave" class="mini-pill drw-t accent" type="button" aria-label="Save to my art gallery">💾 Save</button>
         <button id="drwGalBtn" class="mini-pill drw-t" type="button" aria-label="Open my art gallery">🖼️ <span class="drw-count"></span></button>
       </div>
@@ -176,11 +182,11 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-21-saiges-world-1"></script>
-<script src="draw-lessons.js?v=2026-12-21-saiges-world-1"></script>
-<script src="app.js?v=2026-12-21-saiges-world-1"></script>
-<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-1"></script>
-<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-1"></script>
-<script src="share.js?v=2026-12-21-saiges-world-1"></script>
+<script src="cbn-data.js?v=2026-12-21-saiges-world-2"></script>
+<script src="draw-lessons.js?v=2026-12-21-saiges-world-2"></script>
+<script src="app.js?v=2026-12-21-saiges-world-2"></script>
+<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-2"></script>
+<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-2"></script>
+<script src="share.js?v=2026-12-21-saiges-world-2"></script>
 </body>
 </html>
