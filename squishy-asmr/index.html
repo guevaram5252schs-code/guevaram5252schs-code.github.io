@@ -13,7 +13,7 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-20-saiges-world-8">
+<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-1">
 </head>
 <body class="on-hub">
 <div id="app">
@@ -40,6 +40,7 @@
     <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make</span></button>
     <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color</span></button>
     <button class="toy" type="button" data-mode="clickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐾</span><span>Clicky</span></button>
+    <button class="toy" type="button" data-mode="draw" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✏️</span><span>Draw</span></button>
     <button class="toy" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothes</span></button>
   </nav>
 
@@ -49,6 +50,7 @@
     <button class="hubcard wide new" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint cute pictures!</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard new" type="button" data-go="clickers"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Animal Clickers</span><span class="hub-sub">Click, clack &amp; pop!</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard new" type="button" data-go="clothing"><span class="hub-emoji" aria-hidden="true">👗</span><span class="hub-name">Clothing Maker</span><span class="hub-sub">Design your outfits</span><span class="hub-new">NEW! ✨</span></button>
+    <button class="hubcard wide new" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">Step-by-step lessons</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
     <button class="hubcard" type="button" data-go="popit"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Bubble Pop-It</span><span class="hub-sub">Pop every bubble</span></button>
     <button class="hubcard" type="button" data-go="slime"><span class="hub-emoji" aria-hidden="true">🌌</span><span class="hub-name">Slime Studio</span><span class="hub-sub">Galaxy + Mix Your Own</span></button>
@@ -67,6 +69,10 @@
     <div id="plush3dHost" class="webgl-host" hidden aria-label="3D slow-rise kitty plush"></div>
     <div id="avatar3dHost" class="webgl-host" hidden aria-label="3D character dress-up stage"></div>
     <div id="cbnBadge" class="cbn-badge" role="status" hidden><span class="cbn-badge-star" aria-hidden="true">🌟</span> Masterpiece! ✨</div>
+    <section id="drwGallery" class="drw-gal" aria-label="My Art Gallery" hidden>
+      <div class="drw-galhead"><h2 id="drwGalTitle">🖼️ My Art Gallery</h2><button id="drwGalClose" class="close" type="button" aria-label="Close gallery">✕</button></div>
+      <div id="drwGrid" class="drw-grid"></div>
+    </section>
     <div id="hint" class="hint" aria-hidden="true">Poke, squish & stretch me!</div>
   </main>
 
@@ -127,6 +133,25 @@
       <div class="studio-tabs" id="cloTabs" role="group" aria-label="Clothing studio sections"></div>
       <div class="studio-opts clo-opts" id="cloOpts"></div>
     </div>
+    <div id="drawTools" class="drw-tools" hidden>
+      <div id="drwLessons" class="cbn-picker drw-lessons" role="group" aria-label="Pick a drawing lesson"></div>
+      <div class="drw-steprow">
+        <button id="drwBack" class="mini-pill" type="button">◀ Back</button>
+        <span id="drwStep" class="drw-step" aria-live="polite">Step 1/6</span>
+        <button id="drwNext" class="mini-pill drw-next" type="button">Next Step ▶</button>
+        <button id="drwGuide" class="mini-pill" type="button" aria-pressed="true">👁️ Guide On</button>
+      </div>
+      <p id="drwTip" class="drw-tip" aria-live="polite"></p>
+      <div id="drwColors" class="drw-colors" role="group" aria-label="Colors"></div>
+      <div class="drw-toolrow">
+        <div id="drwSizes" class="drw-sizes" role="group" aria-label="Brush size"></div>
+        <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽 Eraser</button>
+        <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️ Undo</button>
+        <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️ Clear</button>
+        <button id="drwSave" class="mini-pill drw-t accent" type="button" aria-label="Save to my art gallery">💾 Save</button>
+        <button id="drwGalBtn" class="mini-pill drw-t" type="button" aria-label="Open my art gallery">🖼️ <span class="drw-count"></span></button>
+      </div>
+    </div>
     <div id="slimeTools" class="studio-panel slimetools" hidden></div>
     <div id="modeLabel" class="modelabel" hidden></div>
   </footer>
@@ -151,10 +176,11 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-20-saiges-world-8"></script>
-<script src="app.js?v=2026-12-20-saiges-world-8"></script>
-<script type="module" src="plush3d.js?v=2026-12-20-saiges-world-8"></script>
-<script type="module" src="avatar3d.js?v=2026-12-20-saiges-world-8"></script>
-<script src="share.js?v=2026-12-20-saiges-world-8"></script>
+<script src="cbn-data.js?v=2026-12-21-saiges-world-1"></script>
+<script src="draw-lessons.js?v=2026-12-21-saiges-world-1"></script>
+<script src="app.js?v=2026-12-21-saiges-world-1"></script>
+<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-1"></script>
+<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-1"></script>
+<script src="share.js?v=2026-12-21-saiges-world-1"></script>
 </body>
 </html>
