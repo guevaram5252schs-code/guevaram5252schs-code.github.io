@@ -134,6 +134,10 @@
         src = p && p.snapshotCanvas ? p.snapshotCanvas() : document.querySelector("#plush3dHost canvas");
       } else if (mode === "color" && window.__cbn && window.__cbn.snapshotCanvas) {
         src = window.__cbn.snapshotCanvas();
+      } else if (mode === "clickers" && window.__clk && window.__clk.snapshotCanvas) {
+        src = window.__clk.snapshotCanvas();
+      } else if (mode === "clothing" && window.__clo && window.__clo.snapshotCanvas) {
+        src = window.__clo.snapshotCanvas();
       } else {
         src = document.getElementById("game");
       }
