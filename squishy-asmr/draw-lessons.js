@@ -77,6 +77,109 @@
   ];
   for (const L of LIST) L.steps = L.steps.map((s) => ({ tip: s[0], shapes: s[1] }));
 
+
+  // ---- Simply-Draw-style structure: difficulty packs + Sketch -> Ink -> Color & Shade stages
+  const PACKS = [{ id: 1, name: "Starter", stars: "⭐" }, { id: 2, name: "Level Up", stars: "⭐⭐" }, { id: 3, name: "Pro", stars: "⭐⭐⭐" }];
+  const STAGES = ["Sketch", "Ink", "Color & Shade"];
+  const PACK_OF = { cat: 1, rainbow: 1, cupcake: 1, puppy: 2, bunny: 2, butterfly: 2, unicorn: 3, panda: 3 };
+  const SHADE_TIP = {
+    cat: "Color your kitty! Soft pastel for the fur, then glitter on the cheeks and eyes ✨",
+    puppy: "Color your puppy! Pastel for the fur, a darker spot or two, and a glitter shine on the nose ✨",
+    bunny: "Color your bunny! Pastel pink inside the ears and cheeks, glitter for sparkly eyes ✨",
+    butterfly: "Color the wings! Layer two pastels so they blend, then glitter along the edges ✨",
+    cupcake: "Color your cupcake! Pastel for the frosting and wrapper, glitter sprinkles on top ✨",
+    rainbow: "Color the rainbow! One soft pastel stripe at a time, then glitter on the clouds ✨",
+    unicorn: "Color your unicorn! Pastel mane and horn, a little shading, glitter in the mane ✨",
+    panda: "Color your panda! Shade the ears, eyes and arms, then add a tiny glitter highlight ✨"
+  };
+  for (const L of LIST) {
+    L.pack = PACK_OF[L.id] || 1;
+    const g = L.steps.length, sk = Math.ceil(g / 2);
+    L.steps.forEach((s, i) => { s.stage = i < sk ? 0 : 1; });
+    L.steps.push({ tip: SHADE_TIP[L.id] || "Color it in with Pastel, then add Glitter highlights! ✨", shapes: [], stage: 2, shade: true });
+  }
+  function sample(s) {
+    const pts = [], N = 56;
+    if (s.t === "c") { for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + (i / N) * 2 * Math.PI; pts.push([s.x + Math.cos(a) * s.r, s.y + Math.sin(a) * s.r]); } }
+    else if (s.t === "e") {
+      const r = s.rot * D, cr = Math.cos(r), sr = Math.sin(r);
+      for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + (i / N) * 2 * Math.PI, ex = Math.cos(a) * s.rx, ey = Math.sin(a) * s.ry; pts.push([s.x + ex * cr - ey * sr, s.y + ex * sr + ey * cr]); }
+    } else if (s.t === "a") { const n = 28; for (let i = 0; i <= n; i++) { const a = (s.a0 + (s.a1 - s.a0) * (i / n)) * D; pts.push([s.x + Math.cos(a) * s.r, s.y + Math.sin(a) * s.r]); } }
+    else if (s.t === "p") { for (const q of s.pts) pts.push([q[0], q[1]]); if (s.z) pts.push([s.pts[0][0], s.pts[0][1]]); }
+    else if (s.t === "s") {
+      const p = s.pts.slice(); if (s.z) p.push(p[0]);
+      for (let i = 0; i < p.length - 1; i++) {
+        const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2, n = 12;
+        for (let k = 0; k < n; k++) {
+          const t = k / n, t2 = t * t, t3 = t2 * t;
+          const b1x = p1[0] + (p2[0] - p0[0]) / 6, b1y = p1[1] + (p2[1] - p0[1]) / 6, b2x = p2[0] - (p3[0] - p1[0]) / 6, b2y = p2[1] - (p3[1] - p1[1]) / 6, u = 1 - t;
+          pts.push([u * u * u * p1[0] + 3 * u * u * t * b1x + 3 * u * t2 * b2x + t3 * p2[0], u * u * u * p1[1] + 3 * u * u * t * b1y + 3 * u * t2 * b2y + t3 * p2[1]]);
+        }
+      }
+      pts.push([p[p.length - 1][0], p[p.length - 1][1]]);
+    }
+    return pts;
+  }
+  function plen(p) { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return l; }
+  // polylines a step asks the learner to draw (lesson coordinates, with the lesson's dy offset applied)
+  function stepPolys(lesson, step) {
+    const st = lesson.steps[step]; if (!st) return [];
+    const dy = lesson.dy || 0;
+    if (st.shade) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const s of lesson.steps) for (const sh of s.shapes) for (const q of sample(sh)) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+      const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 + dy, zz = [];
+      for (let i = 0; i < 9; i++) { const f = i / 8; zz.push([cx - w * 0.3 + (i % 2 ? w * 0.6 : 0) * 1, cy - h * 0.22 + f * h * 0.44]); }
+      return [zz];
+    }
+    return st.shapes.map((sh) => sample(sh).map((q) => [q[0], q[1] + dy]));
+  }
+  function stepTargets(lesson, step) { // sample points (every ~5 units) used for the gentle coverage check
+    const out = []; for (const poly of stepPolys(lesson, step)) { let acc = 0; out.push(poly[0]); for (let i = 1; i < poly.length; i++) { acc += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]); if (acc >= 5) { out.push(poly[i]); acc = 0; } } }
+    return out;
+  }
+  // ghost-pencil demo plan: shapes are traced one after another with a short pause between them
+  function demoPlan(lesson, step) {
+    const polys = stepPolys(lesson, step), items = []; let tt = 0;
+    for (const p of polys) { const len = plen(p), dur = Math.max(0.55, Math.min(1.5, len / 150)); items.push({ p, len, t0: tt, dur }); tt += dur + 0.28; }
+    const scale = tt > 5.2 ? 5.2 / tt : 1; if (scale < 1) for (const it of items) { it.t0 *= scale; it.dur *= scale; }
+    return { items, total: tt * scale };
+  }
+  function pointAt(it, f) {
+    const target = it.len * f; let acc = 0; const p = it.p;
+    for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (acc + d >= target) { const k = d ? (target - acc) / d : 0; return { x: p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, y: p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k, i, ang: Math.atan2(p[i][1] - p[i - 1][1], p[i][0] - p[i - 1][0]) }; } acc += d; }
+    const l = p[p.length - 1], q = p[p.length - 2] || l; return { x: l[0], y: l[1], i: p.length - 1, ang: Math.atan2(l[1] - q[1], l[0] - q[0]) };
+  }
+  function demoPaint(c, plan, t) {
+    if (!plan || !plan.items.length) return false;
+    let playing = false;
+    c.save(); c.lineCap = c.lineJoin = "round"; c.setLineDash([]);
+    let tip = null;
+    for (const it of plan.items) {
+      if (t < it.t0) continue;
+      const raw = Math.min(1, (t - it.t0) / it.dur), f = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+      const pa = pointAt(it, f);
+      c.beginPath(); c.moveTo(it.p[0][0], it.p[0][1]); for (let i = 1; i <= pa.i && i < it.p.length; i++) c.lineTo(it.p[i][0], it.p[i][1]); c.lineTo(pa.x, pa.y);
+      c.strokeStyle = "rgba(255,120,200,0.30)"; c.lineWidth = 11; c.stroke();
+      c.strokeStyle = "rgba(255,160,215,0.65)"; c.lineWidth = 5; c.stroke();
+      c.strokeStyle = "rgba(255,255,255,0.95)"; c.lineWidth = 1.8; c.stroke();
+      if (raw < 1) { playing = true; tip = pa; }
+      else if (it === plan.items[plan.items.length - 1] && t - it.t0 - it.dur < 0.5) { tip = pa; playing = true; }
+    }
+    if (tip) { // ghost pencil with a direction arrow
+      c.save(); c.translate(tip.x, tip.y);
+      c.save(); c.rotate(tip.ang); c.fillStyle = "rgba(255,255,255,0.92)"; c.strokeStyle = "rgba(201,63,176,0.9)"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(15, 0); c.lineTo(8, -5.5); c.lineTo(8, 5.5); c.closePath(); c.fill(); c.stroke(); c.restore();
+      c.rotate(-0.95); c.globalAlpha = 0.72;
+      c.fillStyle = "#ffd84d"; c.fillRect(2, -3.4, 34, 6.8);
+      c.fillStyle = "#ff9ecb"; c.fillRect(34, -3.4, 8, 6.8);
+      c.fillStyle = "#ffe9c2"; c.beginPath(); c.moveTo(2, -3.4); c.lineTo(-9, 0); c.lineTo(2, 3.4); c.closePath(); c.fill();
+      c.fillStyle = "#7a3fd1"; c.beginPath(); c.moveTo(-5, -1.3); c.lineTo(-9, 0); c.lineTo(-5, 1.3); c.closePath(); c.fill();
+      c.restore();
+    }
+    c.restore();
+    return playing;
+  }
+
   function path(c, s) {
     c.beginPath();
     if (s.t === "c") c.arc(s.x, s.y, s.r, 0, 2 * Math.PI);
@@ -109,8 +212,11 @@
     c.translate(0, lesson.dy || 0);
     c.lineCap = "round"; c.lineJoin = "round";
     c.setLineDash([]);
+    const shadeStage = step >= lesson.steps.length - 1;
+    c.globalAlpha = shadeStage ? 0.3 : 1; // Color & Shade: the construction lines fade down to ~15%
     c.strokeStyle = "rgba(160,140,205,0.5)"; c.lineWidth = 2;
     for (let i = 0; i < Math.min(step, lesson.steps.length); i++) for (const s of lesson.steps[i].shapes) { path(c, s); c.stroke(); }
+    c.globalAlpha = 1;
     const cur = lesson.steps[step];
     if (cur) {
       c.strokeStyle = "rgba(255,143,199,0.28)"; c.lineWidth = 9;
@@ -127,5 +233,5 @@
     }
     c.restore();
   }
-  window.DrawLessons = { list: LIST, byId: Object.fromEntries(LIST.map((l) => [l.id, l])), paintGuide };
+  window.DrawLessons = { list: LIST, byId: Object.fromEntries(LIST.map((l) => [l.id, l])), paintGuide, PACKS, STAGES, demoPlan, demoPaint, stepTargets };
 })();
