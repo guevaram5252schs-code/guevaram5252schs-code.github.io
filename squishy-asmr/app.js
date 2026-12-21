@@ -3386,15 +3386,213 @@
 
   // ---------------------------------------------------------------- COLOR BY NUMBER (touch-first, vector art, on-device only)
   const CBN_KEY = "saigesWorld.colorByNumber.v1";
-  const CBN_INK = "#5a4262";
+  const CBN_INK = "#2f2236";
+  const CBN_PAINT_KEY = "saigesWorld.colorPaint.v1";
   const cbn = {
     T: (window.CBN_TEMPLATES || []), tpl: null, regions: [], paths: [], used: [], filled: [], fillAnim: [], byId: {}, sel: 1,
     S: 1, ox: 0, oy: 0, t: 0, wig: null, boost: 0, built: false, hitCtx: null, card: null, celebrated: false,
     store: { tpl: "kitty", filled: {}, done: {} },
-    load() {
-      try { const v = JSON.parse(localStorage.getItem(CBN_KEY) || "null"); if (v && typeof v === "object") { this.store.tpl = typeof v.tpl === "string" ? v.tpl : "kitty"; this.store.filled = v.filled && typeof v.filled === "object" ? v.filled : {}; this.store.done = v.done && typeof v.done === "object" ? v.done : {}; } } catch (e) {}
+    // ---------- freehand paint studio: Marker / Crayon / Glitter / Fill / Eraser, locked inside the lines
+    PX: 640, FREE: ["#ff4d4d", "#ff8a3d", "#ffc933", "#ffe96b", "#9be15d", "#34c76b", "#27c4b6", "#4fc3ff", "#3f7bff", "#7a5cff", "#c15bff", "#ff6fb5", "#ffb3d1", "#8b5a3c", "#ffffff", "#3a2a44"],
+    style: "paint", lines: true, tool: "marker", size: 1, color: "#ff6fb5", pc: null, pcs: {}, undoSt: [], ps: null, sc: null, mcv: null, mk: null, pv: null, ll: null, linesDirty: true, clearArm: 0, saveT: 0, lastSpark: 0,
+    newCanvas() { const c = document.createElement("canvas"); c.width = c.height = this.PX; return c; },
+    initLayers() { if (this.sc) return; this.sc = this.newCanvas(); this.mcv = this.newCanvas(); this.mk = this.newCanvas(); this.pv = this.newCanvas(); },
+    attachPaint(id) {
+      this.initLayers(); this.ps = null; this.undoSt = []; this.linesDirty = true;
+      let c = this.pcs[id];
+      if (!c) {
+        c = this.newCanvas(); this.pcs[id] = c;
+        try {
+          const m = JSON.parse(localStorage.getItem(CBN_PAINT_KEY) || "{}"), u = m && m[id];
+          if (typeof u === "string" && u.indexOf("data:image/png") === 0) {
+            const im = new Image();
+            im.onload = () => { const g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.drawImage(im, 0, 0, c.width, c.height); };
+            im.src = u;
+          }
+        } catch (e) {}
+      }
+      this.pc = c;
     },
-    save() { try { localStorage.setItem(CBN_KEY, JSON.stringify({ v: 1, tpl: this.store.tpl, filled: this.store.filled, done: this.store.done })); } catch (e) {} },
+    savePaintSoon() { clearTimeout(this.saveT); this.saveT = setTimeout(() => this.savePaint(), 700); },
+    savePaint() {
+      if (!this.tpl || !this.pc) return;
+      try {
+        const url = this.pc.toDataURL("image/png");
+        let m = JSON.parse(localStorage.getItem(CBN_PAINT_KEY) || "{}"); if (!m || typeof m !== "object") m = {};
+        if (url.length > 7e5) return;
+        m[this.tpl.id] = url;
+        const s = JSON.stringify(m); if (s.length > 3e6) return;
+        localStorage.setItem(CBN_PAINT_KEY, s);
+      } catch (e) {}
+    },
+    say(msg) { const h = $("hint"); h.textContent = msg; h.classList.remove("hide"); clearTimeout(this.sayT); this.sayT = setTimeout(() => h.classList.add("hide"), 2200); },
+    setStyle(s) { this.style = s === "numbers" ? "numbers" : "paint"; this.ps = null; this.save(); this.refreshStyleUI(); Sound.play("pop", { vol: 0.35, rate: 1.2 }); },
+    refreshStyleUI() {
+      const p = this.style === "paint";
+      for (const [id, on] of [["cbnModeNum", !p], ["cbnModePaint", p]]) { const b = $(id); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      $("cbnLines").hidden = !p; $("cbnBrushes").hidden = !p; $("cbnFree").hidden = !p; $("cbnUndo").hidden = !p; $("cbnClear").hidden = !p;
+      $("cbnPalette").hidden = p; $("cbnReset").hidden = p;
+      const L = $("cbnLines"); L.classList.toggle("on", this.lines); L.setAttribute("aria-pressed", this.lines ? "true" : "false"); L.textContent = (this.lines ? "🔒" : "🔓") + " In Lines";
+      for (const b of document.querySelectorAll(".cbn-br")) { const on = b.dataset.tool === this.tool; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      for (const b of document.querySelectorAll(".cbn-size")) { const on = Number(b.dataset.i) === this.size; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.hidden = this.tool === "bucket"; }
+      for (const b of document.querySelectorAll(".cbn-fc")) { const on = b.dataset.c === this.color && this.tool !== "eraser"; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      this.linesDirty = true;
+    },
+    buildPaintUI() {
+      const br = $("cbnBrushes");
+      for (const [id, em, nm] of [["marker", "🖊️", "Marker"], ["crayon", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["bucket", "🪣", "Fill"], ["eraser", "🧽", "Eraser"]]) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "cbn-br"; b.dataset.tool = id; b.setAttribute("aria-label", nm);
+        const e = document.createElement("span"); e.textContent = em; const s = document.createElement("small"); s.textContent = nm; b.appendChild(e); b.appendChild(s);
+        b.addEventListener("click", () => { unlock(); this.tool = id; this.save(); this.refreshStyleUI(); Sound.play("pop", { vol: 0.3, rate: 1.3 }); });
+        br.appendChild(b);
+      }
+      const sz = document.createElement("div"); sz.className = "cbn-sizes"; br.appendChild(sz);
+      [6, 11, 17].forEach((px, i) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "cbn-size"; b.dataset.i = String(i); b.setAttribute("aria-label", "Brush size " + (i + 1));
+        const d = document.createElement("i"); d.style.width = d.style.height = px + "px"; b.appendChild(d);
+        b.addEventListener("click", () => { unlock(); this.size = i; this.save(); this.refreshStyleUI(); Sound.play("pop", { vol: 0.2, rate: 1 + i * 0.1 }); });
+        sz.appendChild(b);
+      });
+      const fr = $("cbnFree");
+      for (const hex of this.FREE) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "cbn-fc"; b.dataset.c = hex; b.style.setProperty("--c", hex); b.setAttribute("aria-label", "Paint color " + hex);
+        b.addEventListener("click", () => { unlock(); this.color = hex; if (this.tool === "eraser") this.tool = "marker"; this.save(); this.refreshStyleUI(); Sound.play("pop", { vol: 0.25, rate: 1.4 }); });
+        fr.appendChild(b);
+      }
+      $("cbnModeNum").addEventListener("click", () => { unlock(); this.setStyle("numbers"); });
+      $("cbnModePaint").addEventListener("click", () => { unlock(); this.setStyle("paint"); });
+      $("cbnLines").addEventListener("click", () => { unlock(); this.lines = !this.lines; this.save(); this.refreshStyleUI(); this.say(this.lines ? "In Lines on — paint stays inside! 🔒" : "In Lines off — paint anywhere! 🔓"); Sound.play("pop", { vol: 0.3, rate: this.lines ? 1.3 : 0.9 }); });
+      $("cbnUndo").addEventListener("click", () => { unlock(); this.undo(); });
+      $("cbnClear").addEventListener("click", () => { unlock(); this.tapClear(); });
+    },
+    pushUndo() { const c = this.newCanvas(); c.getContext("2d").drawImage(this.pc, 0, 0); this.undoSt.push(c); if (this.undoSt.length > 10) this.undoSt.shift(); },
+    undo() {
+      const c = this.undoSt.pop(); if (!c || !this.pc) { this.say("Nothing to undo yet ✨"); return; }
+      const g = this.pc.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, this.PX, this.PX); g.drawImage(c, 0, 0);
+      this.ps = null; this.savePaintSoon(); Sound.play("pop", { vol: 0.3, rate: 0.8 });
+    },
+    disarm() { this.clearArm = 0; const b = $("cbnClear"); b.textContent = "🗑️"; b.classList.remove("arm"); },
+    tapClear() {
+      const b = $("cbnClear");
+      if (!this.clearArm) { this.clearArm = 1; b.textContent = "Tap again!"; b.classList.add("arm"); clearTimeout(this.clearT); this.clearT = setTimeout(() => this.disarm(), 2500); return; }
+      clearTimeout(this.clearT); this.disarm();
+      if (!this.pc) return;
+      this.pushUndo(); const g = this.pc.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.PX, this.PX);
+      this.ps = null; this.savePaintSoon(); Sound.play("pop", { vol: 0.4, rate: 0.7 }); this.say("Fresh page! ✨");
+    },
+    brushW() { const base = [5, 10, 18][this.size] || 10; return this.tool === "eraser" ? base * 1.7 : this.tool === "glitter" ? base * 1.25 : base; },
+    // The exact region R the finger landed in: its path minus every region painted on top of it (so eyes/mouth etc. stay separate).
+    buildMask(i, cardOnly) {
+      const g = this.mk.getContext("2d"), P = this.PX, k = P / 300;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, P, P);
+      g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = "#000";
+      g.fill(this.paths[cardOnly ? 0 : i]);
+      if (!cardOnly) { g.globalCompositeOperation = "destination-out"; for (let j = i + 1; j < this.paths.length; j++) g.fill(this.paths[j]); }
+      g.globalCompositeOperation = "source-over"; g.setTransform(1, 0, 0, 1, 0, 0);
+    },
+    applyMask() {
+      const g = this.mcv.getContext("2d"), P = this.PX;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, P, P); g.drawImage(this.sc, 0, 0);
+      g.globalCompositeOperation = "destination-in"; g.drawImage(this.mk, 0, 0); g.globalCompositeOperation = "source-over";
+    },
+    dab(g, x, y, w) {
+      const col = this.color;
+      if (this.tool === "crayon") {
+        const cnt = Math.ceil(w * 0.9) + 2;
+        for (let n = 0; n < cnt; n++) {
+          const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * w * 0.5;
+          g.globalAlpha = 0.5 + Math.random() * 0.5; g.fillStyle = Math.random() < 0.18 ? p2shade(col, 0.28) : col;
+          g.beginPath(); g.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 0.5 + Math.random() * w * 0.09, 0, TAU); g.fill();
+        }
+        g.globalAlpha = 1;
+      } else if (this.tool === "glitter") {
+        const cnt = Math.ceil(w * 0.22) + 1;
+        const cols = ["#ffffff", "#fff3a8", p2shade(col, 0.55), col, "#ffd6f0"];
+        for (let n = 0; n < cnt; n++) {
+          const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * w * 0.55, s = 0.9 + Math.random() * (1.2 + w * 0.12), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+          g.globalAlpha = 0.75 + Math.random() * 0.25; g.fillStyle = cols[(Math.random() * cols.length) | 0];
+          g.beginPath(); g.moveTo(px, py - s * 1.5); g.lineTo(px + s * 0.5, py); g.lineTo(px, py + s * 1.5); g.lineTo(px - s * 0.5, py); g.closePath(); g.fill();
+          g.beginPath(); g.moveTo(px - s * 1.5, py); g.lineTo(px, py + s * 0.5); g.lineTo(px + s * 1.5, py); g.lineTo(px, py - s * 0.5); g.closePath(); g.fill();
+        }
+        g.globalAlpha = 1;
+      }
+    },
+    dot(tx, ty) {
+      const g = this.sc.getContext("2d"), k = this.PX / 300, w = this.brushW(); g.setTransform(k, 0, 0, k, 0, 0);
+      if (this.tool === "marker" || this.tool === "eraser") { g.fillStyle = this.tool === "eraser" ? "#000" : this.color; g.beginPath(); g.arc(tx, ty, w / 2, 0, TAU); g.fill(); }
+      else { if (this.tool === "glitter") { g.globalAlpha = 0.5; g.fillStyle = this.color; g.beginPath(); g.arc(tx, ty, w * 0.35, 0, TAU); g.fill(); g.globalAlpha = 1; } for (let n = 0; n < 4; n++) this.dab(g, tx, ty, w); }
+    },
+    drawCurve(p0, c, p2) {
+      const g = this.sc.getContext("2d"), k = this.PX / 300, w = this.brushW(); g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = g.lineJoin = "round";
+      if (this.tool === "marker" || this.tool === "eraser") { g.strokeStyle = this.tool === "eraser" ? "#000" : this.color; g.lineWidth = w; g.beginPath(); g.moveTo(p0[0], p0[1]); g.quadraticCurveTo(c[0], c[1], p2[0], p2[1]); g.stroke(); return; }
+      g.strokeStyle = this.color; g.globalAlpha = this.tool === "glitter" ? 0.45 : 0.32; g.lineWidth = w * (this.tool === "glitter" ? 0.7 : 0.8);
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.quadraticCurveTo(c[0], c[1], p2[0], p2[1]); g.stroke(); g.globalAlpha = 1;
+      const len = Math.hypot(c[0] - p0[0], c[1] - p0[1]) + Math.hypot(p2[0] - c[0], p2[1] - c[1]);
+      const step = this.tool === "crayon" ? Math.max(0.8, w * 0.18) : Math.max(1.4, w * 0.3), n = Math.max(1, Math.ceil(len / step));
+      for (let s = 1; s <= n; s++) { const t = s / n, u = 1 - t; this.dab(g, u * u * p0[0] + 2 * u * t * c[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p2[1], w); }
+    },
+    downPaint(id, x, y) {
+      if (this.ps) return;
+      const [tx, ty] = this.toLocal(x, y);
+      if (tx < 0 || ty < 0 || tx > 300 || ty > 300) return;
+      const i = this.hit(tx, ty); if (i < 0) return;
+      this.initLayers(); this.disarm();
+      const P = this.PX, sg = this.sc.getContext("2d");
+      sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalCompositeOperation = "source-over"; sg.clearRect(0, 0, P, P);
+      if (this.tool === "bucket") {
+        this.pushUndo(); this.buildMask(i, false);
+        sg.fillStyle = this.color; sg.fillRect(0, 0, P, P); this.applyMask();
+        const p = this.pc.getContext("2d"); p.setTransform(1, 0, 0, 1, 0, 0); p.globalCompositeOperation = "source-over"; p.drawImage(this.mcv, 0, 0); sg.clearRect(0, 0, P, P);
+        burst(x, y, 14, [this.color, "#ffffff", "#ffe066", "#ff8fc7"], { sp0: 40, sp1: 170, max: 0.8, size: 6, up: 50, g: 240 });
+        ring(x, y, this.color, 38, 0.45); Sound.play("pop", { vol: 0.5, rate: 0.9 + Math.random() * 0.3 }); this.savePaintSoon();
+        return;
+      }
+      this.pushUndo(); this.buildMask(this.lines ? i : 0, !this.lines);
+      this.ps = { id, p0: [tx, ty], p1: [tx, ty], dirty: true, region: i, eraser: this.tool === "eraser" };
+      this.dot(tx, ty); Sound.play("pop", { vol: 0.12, rate: 1.5 + Math.random() * 0.3 });
+    },
+    movePaint(x, y) {
+      const ps = this.ps, [tx, ty] = this.toLocal(x, y);
+      if (Math.hypot(tx - ps.p1[0], ty - ps.p1[1]) < 0.5) return;
+      const mid = [(ps.p1[0] + tx) / 2, (ps.p1[1] + ty) / 2];
+      this.drawCurve(ps.p0, ps.p1, mid); ps.p0 = mid; ps.p1 = [tx, ty]; ps.dirty = true;
+      if (this.tool === "glitter") { const now = performance.now(); if (now - this.lastSpark > 70) { this.lastSpark = now; sparkle(x + rand(-8, 8), y + rand(-8, 8), Math.random() < 0.5 ? "#fff7c2" : this.color); } }
+    },
+    commitStroke() {
+      const ps = this.ps; if (!ps) return;
+      this.drawCurve(ps.p0, ps.p1, ps.p1); this.applyMask();
+      const g = this.pc.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = ps.eraser ? "destination-out" : "source-over"; g.drawImage(this.mcv, 0, 0); g.globalCompositeOperation = "source-over";
+      this.sc.getContext("2d").clearRect(0, 0, this.PX, this.PX); this.ps = null; this.savePaintSoon();
+    },
+    livePaint() {
+      if (!this.ps || !this.pc) return this.pc;
+      if (this.ps.dirty) {
+        this.applyMask();
+        const g = this.pv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, this.PX, this.PX); g.drawImage(this.pc, 0, 0);
+        g.globalCompositeOperation = this.ps.eraser ? "destination-out" : "source-over"; g.drawImage(this.mcv, 0, 0); g.globalCompositeOperation = "source-over"; this.ps.dirty = false;
+      }
+      return this.pv;
+    },
+    // Crisp line art lives on its own layer (painter's order, so hidden outlines stay hidden) and is always composited ABOVE the paint.
+    buildLines() {
+      const side = Math.max(2, Math.round(300 * this.S * DPR));
+      if (!this.ll || this.ll.width !== side) { this.ll = document.createElement("canvas"); this.ll.width = this.ll.height = side; }
+      const g = this.ll.getContext("2d"), k = side / 300;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, side, side); g.setTransform(k, 0, 0, k, 0, 0); g.lineJoin = g.lineCap = "round";
+      for (let i = 1; i < this.paths.length; i++) {
+        const p = this.paths[i], r = this.regions[i];
+        g.save();
+        if (this.wig && this.wig.i === i) { const w = this.wig, l = r.ls[0], a = Math.sin(w.t * 34) * 0.06 * (1 - w.t / 0.55); g.translate(l[0], l[1]); g.rotate(a); g.translate(-l[0], -l[1]); }
+        g.globalCompositeOperation = "destination-out"; g.fill(p); g.globalCompositeOperation = "source-over";
+        g.lineWidth = 3.2; g.strokeStyle = CBN_INK; g.stroke(p); g.restore();
+      }
+      g.lineWidth = 3.6; g.strokeStyle = CBN_INK; g.stroke(this.card);
+      this.linesDirty = false;
+    },
+    load() {
+      try { const v = JSON.parse(localStorage.getItem(CBN_KEY) || "null"); if (v && typeof v === "object") { this.store.tpl = typeof v.tpl === "string" ? v.tpl : "kitty"; this.store.filled = v.filled && typeof v.filled === "object" ? v.filled : {}; this.store.done = v.done && typeof v.done === "object" ? v.done : {}; this.style = v.style === "numbers" ? "numbers" : "paint"; this.lines = v.lines !== false; if (["marker", "crayon", "glitter", "bucket", "eraser"].indexOf(v.tool) >= 0) this.tool = v.tool; if (v.size === 0 || v.size === 1 || v.size === 2) this.size = v.size; if (typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color)) this.color = v.color; } } catch (e) {}
+    },
+    save() { try { localStorage.setItem(CBN_KEY, JSON.stringify({ v: 1, tpl: this.store.tpl, filled: this.store.filled, done: this.store.done, style: this.style, lines: this.lines, tool: this.tool, size: this.size, color: this.color })); } catch (e) {} },
     persist() {
       if (!this.tpl) return;
       const arr = []; this.filled.forEach((f, i) => { if (f) arr.push(i); });
@@ -3417,9 +3615,10 @@
         pick.appendChild(b);
       }
       $("cbnReset").addEventListener("click", () => { unlock(); this.reset(); });
+      this.buildPaintUI();
     },
     refreshTabs() {
-      for (const b of document.querySelectorAll(".cbn-tab")) {
+      for (const b of document.querySelectorAll("#cbnPicker .cbn-tab")) {
         const on = this.tpl && b.dataset.tpl === this.tpl.id;
         b.classList.toggle("active", Boolean(on)); b.setAttribute("aria-pressed", on ? "true" : "false");
         b.querySelector(".cbn-tab-done").hidden = !this.store.done[b.dataset.tpl];
@@ -3435,7 +3634,7 @@
       this.filled = t.regions.map(() => 0); this.fillAnim = t.regions.map(() => 1);
       const saved = this.store.filled[t.id];
       if (Array.isArray(saved)) for (const i of saved) if (Number.isInteger(i) && i >= 0 && i < this.filled.length) this.filled[i] = 1;
-      this.wig = null; this.celebrated = false;
+      this.wig = null; this.celebrated = false; this.attachPaint(t.id);
       this.buildPalette(); this.pickNext(); this.refreshTabs(); this.updateBadge(); this.persist();
     },
     remaining(n) { let c = 0; this.regions.forEach((r, i) => { if (r.n === n && !this.filled[i]) c++; }); return c; },
@@ -3476,12 +3675,13 @@
     enter() {
       this.buildUI(); this.load();
       this.setTemplate(this.tpl ? this.tpl.id : this.store.tpl);
-      this.layout();
+      this.layout(); this.refreshStyleUI();
     },
-    leave() { $("cbnBadge").hidden = true; },
-    layout() { const m = 6; this.S = Math.max(0.2, Math.min((W - m * 2) / 300, (H - m * 2) / 300)); this.ox = (W - 300 * this.S) / 2; this.oy = (H - 300 * this.S) / 2; },
+    leave() { $("cbnBadge").hidden = true; if (this.ps) this.commitStroke(); this.disarm(); },
+    layout() { const m = 6; this.S = Math.max(0.2, Math.min((W - m * 2) / 300, (H - m * 2) / 300)); this.ox = Math.round((W - 300 * this.S) / 2 * DPR) / DPR; this.oy = Math.round((H - 300 * this.S) / 2 * DPR) / DPR; this.linesDirty = true; },
     resize() { this.layout(); },
-    move() {}, up() {},
+    move(id, x, y) { if (this.style === "paint" && this.ps && this.ps.id === id) this.movePaint(x, y); },
+    up(id) { if (this.ps && this.ps.id === id) this.commitStroke(); },
     toLocal(x, y) { return [(x - this.ox) / this.S, (y - this.oy) / this.S]; },
     toScreen(x, y) { return [this.ox + x * this.S, this.oy + y * this.S]; },
     hit(tx, ty) {
@@ -3500,7 +3700,8 @@
       }
       return -1;
     },
-    down(id, x, y) {
+    down(id, x, y) { if (!this.tpl) return; if (this.style === "paint") this.downPaint(id, x, y); else this.downNum(id, x, y); },
+    downNum(id, x, y) {
       if (!this.tpl) return;
       const [tx, ty] = this.toLocal(x, y);
       if (tx < 0 || ty < 0 || tx > 300 || ty > 300) return;
@@ -3536,13 +3737,14 @@
     update(dt) {
       this.t += dt;
       for (let i = 0; i < this.fillAnim.length; i++) if (this.fillAnim[i] < 1) this.fillAnim[i] = Math.min(1, this.fillAnim[i] + dt / 0.4);
-      if (this.wig) { this.wig.t += dt; if (this.wig.t > 0.55) this.wig = null; }
+      if (this.wig) { this.wig.t += dt; if (this.wig.t > 0.55) { this.wig = null; this.linesDirty = true; } }
       if (this.boost > 0) this.boost = Math.max(0, this.boost - dt);
     },
     // clean=true: no numbers / hints (used for the 📸 Share picture)
     paint(c, clean) {
       if (!this.tpl) return;
-      const t = this.tpl;
+      const t = this.tpl, numMode = this.style === "numbers";
+      if (this.linesDirty || this.wig) this.buildLines();
       c.save(); c.translate(this.ox, this.oy); c.scale(this.S, this.S);
       c.lineJoin = "round"; c.lineCap = "round";
       c.save(); c.clip(this.card);
@@ -3550,27 +3752,27 @@
         const p = this.paths[i], r = this.regions[i];
         c.save();
         if (this.wig && this.wig.i === i && i !== 0) { const w = this.wig, l = r.ls[0], a = Math.sin(w.t * 34) * 0.06 * (1 - w.t / 0.55); c.translate(l[0], l[1]); c.rotate(a); c.translate(-l[0], -l[1]); }
-        c.lineWidth = 4.8; c.strokeStyle = CBN_INK; c.stroke(p);
         c.fillStyle = "#ffffff"; c.fill(p);
         if (this.filled[i]) {
           const a = easeOutBack(clamp(this.fillAnim[i], 0, 1));
           c.globalAlpha = clamp(a, 0, 1); c.fillStyle = t.palette[r.n][0]; c.fill(p); c.globalAlpha = 1;
-        } else if (!clean && r.n === this.sel) {
+        } else if (!clean && numMode && r.n === this.sel) {
           const pulse = 0.42 + 0.26 * Math.sin(this.t * 5) + (this.boost > 0 ? 0.22 : 0);
           c.globalAlpha = clamp(pulse, 0, 0.85); c.fillStyle = t.palette[r.n][0]; c.fill(p); c.globalAlpha = 1;
           c.lineWidth = 3; c.strokeStyle = t.palette[r.n][0] === "#ffffff" ? "#ff8fc7" : t.palette[r.n][0]; c.setLineDash([5, 4]); c.stroke(p); c.setLineDash([]);
         }
         c.restore();
       }
+      const src = this.livePaint(); if (src) c.drawImage(src, 0, 0, 300, 300);
       c.restore();
-      c.lineWidth = 3.4; c.strokeStyle = CBN_INK; c.stroke(this.card);
+      if (this.ll) c.drawImage(this.ll, 0, 0, 300, 300);
       for (const d of (t.deco || [])) {
         if (d.if != null && !this.filled[this.byId[d.if]]) continue;
         const p = new Path2D(d.d);
         if (d.f) { c.fillStyle = d.f; c.fill(p); }
         if (d.s && d.s !== "none") { c.strokeStyle = d.s; c.lineWidth = d.w || 2; c.stroke(p); }
       }
-      if (!clean) {
+      if (!clean && numMode) {
         c.textAlign = "center"; c.textBaseline = "middle";
         for (let i = 0; i < this.regions.length; i++) {
           if (this.filled[i]) continue;
@@ -3587,8 +3789,8 @@
     snapshotCanvas() {
       const out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
       const g = out.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const keepWig = this.wig; this.wig = null;
-      this.paint(g, true); this.wig = keepWig;
+      const keepWig = this.wig; this.wig = null; this.linesDirty = true;
+      this.paint(g, true); this.wig = keepWig; this.linesDirty = true;
       return out;
     },
     // test helper: fill a given template region by index (same path as a real tap)
@@ -4870,6 +5072,42 @@
   };
 
   // ---------------------------------------------------------------- mode manager
+
+  // ---------------------------------------------------------------- visual tutorials (arrow + ring + short callout; Tips On/Off in localStorage)
+  (function () {
+    const Tut = window.Tutorials; if (!Tut) return;
+    const cr = (lx, ly, lw, lh) => { const r = canvas.getBoundingClientRect(); return { x: r.left + lx, y: r.top + ly, w: lw, h: lh }; };
+    Tut.register("draw", {
+      steps: () => [
+        { before() { const L = drw.cur_(); if ((!L || drw.done) && !(drw.dirty && drw.strokes.length) && drw.L[0]) drw.pickLesson(drw.L[0].id); else if (L && !drw.done) drw.startDemo(); },
+          target() { const L = drw.cur_(), pl = L && !drw.done && window.DrawLessons.demoPlan(L, drw.step), p = pl && pl.items[0] && pl.items[0].p[0];
+            if (!p) return cr(drw.ox + drw.A * 0.4, drw.oy + drw.A * 0.4, 56, 56);
+            return cr(drw.ox + p[0] * drw.S - 28, drw.oy + p[1] * drw.S - 28, 56, 56); }, round: true, text: "Watch the pencil start!" },
+        { target: () => cr(drw.ox, drw.oy, drw.A, drw.A), text: "Trace the dotted line!" },
+        { target: () => $("drwStages"), text: "Sketch, Ink, then Color!" },
+        { target: () => $("drwDemo"), text: "Replay the pencil demo!" },
+      ],
+    });
+    Tut.register("color", {
+      steps: () => [
+        { before() { if (cbn.style !== "paint") cbn.setStyle("paint"); }, target: () => $("cbnLines"), text: "Auto-stays inside the lines!" },
+        { target: () => $("cbnFree"), text: "Pick any bright color!" },
+        { target: () => $("cbnBrushes"), text: "Paint or tap-fill!" },
+        { target: () => cr(cbn.ox, cbn.oy, 300 * cbn.S, 300 * cbn.S), text: "Swipe freely — no mess!" },
+      ],
+    });
+    Tut.register("clothing", {
+      begin(ctx) { ctx.tab = clo.tab; },
+      end(ctx) { if (ctx.tab && clo.tab !== ctx.tab) { clo.tab = ctx.tab; clo.renderUI(); } },
+      steps: () => [
+        { before() { if (clo.tab !== "draw") { clo.tab = "draw"; clo.renderUI(); } }, target: () => document.querySelector('#cloTabs [data-tab="draw"]'), text: "Draw on your outfit!" },
+        { before() { if (clo.tab !== "draw") { clo.tab = "draw"; clo.renderUI(); } }, target: () => $("cloMirror"), text: "Mirror draws both sides!" },
+        { before() { if (clo.tab !== "draw") { clo.tab = "draw"; clo.renderUI(); } }, target: () => document.querySelector("#cloOpts .clo-r-brush"), text: "Try Glitter & Trim!" },
+        { before() { if (clo.tab !== "closet") { clo.tab = "closet"; clo.renderUI(); } }, target: () => $("cloSave"), text: "Save to your closet!" },
+      ],
+    });
+  })();
+
   const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw };
   let mode = "mochi";
   const hints = {
@@ -4882,7 +5120,7 @@
     tower: "Tap any layer to wobble the squishy tower!",
     avatar: "Tap your doll to wave & sparkle! ✨",
     maker: "Design your squishy & tap to squish it!",
-    color: "Pick a color, then tap its numbers!",
+    color: "Swipe to paint — it stays inside the lines!",
     clickers: "Tap the animal faces — click, clack & pop!",
     clothing: "Design your outfit — pick, color & add patches!",
     draw: "Trace the dotted guide, step by step!",
@@ -4924,8 +5162,10 @@
     ml.textContent = labelMap[m] || "";
 
     particles.length = 0;
+    if (window.Tutorials) window.Tutorials.stop();
     resize();
     modes[m].enter();
+    if (window.Tutorials) window.Tutorials.maybeAuto(m);
     const h = $("hint"); h.textContent = hints[m] || ""; h.classList.remove("hide");
     clearTimeout(setMode.t); setMode.t = setTimeout(() => h.classList.add("hide"), 2800);
   }
@@ -5011,7 +5251,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-21-saiges-world-2";
+  const APP_BUILD_VERSION = "2026-12-21-saiges-world-3";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
