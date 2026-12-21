@@ -3595,8 +3595,666 @@
     tapRegion(i) { const l = this.regions[i].ls[0]; const [sx, sy] = this.toScreen(l[0], l[1]); this.sel = this.regions[i].n; this.down(0, sx, sy); }
   };
 
+  // ================================================================ ANIMAL FACE CLICKERS + CLOTHING MAKER (shared art helpers)
+  const PLAY2_LS = "saigesWorld";
+  const CLK_KEY = PLAY2_LS + ".clickers.v1";
+  const CLO_KEY = PLAY2_LS + ".customClothing.v1";
+  const UIFONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+  function ell(c, x, y, rx, ry, fill, rot) { c.beginPath(); c.ellipse(x, y, Math.max(0.001, rx), Math.max(0.001, ry), rot || 0, 0, TAU); if (fill) { c.fillStyle = fill; c.fill(); } }
+  function poly(c, pts, fill) { c.beginPath(); for (let i = 0; i < pts.length; i++) { if (i) c.lineTo(pts[i][0], pts[i][1]); else c.moveTo(pts[i][0], pts[i][1]); } c.closePath(); c.fillStyle = fill; c.fill(); }
+  function line(c, x1, y1, x2, y2, col, w) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.stroke(); }
+  function p2heart(c, x, y, s) { c.beginPath(); c.moveTo(x, y + 0.9 * s); c.bezierCurveTo(x - 1.3 * s, y - 0.1 * s, x - 0.6 * s, y - 1.1 * s, x, y - 0.35 * s); c.bezierCurveTo(x + 0.6 * s, y - 1.1 * s, x + 1.3 * s, y - 0.1 * s, x, y + 0.9 * s); c.closePath(); }
+  function star5(c, x, y, r, rot) { c.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.46 : r, a = (rot || -Math.PI / 2) + i * Math.PI / 5; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); }
+  function p2shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+    r = Math.round(r + (t - r) * p); g = Math.round(g + (t - g) * p); b = Math.round(b + (t - b) * p);
+    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+  }
+  function lumOf(hex) { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114); }
+  function p2Eye(c, x, y, r, st) {
+    if (st.h) { c.beginPath(); c.arc(x, y + r * 0.45, r * 1.05, Math.PI * 1.1, Math.PI * 1.9); c.strokeStyle = "#3b2440"; c.lineWidth = r * 0.5; c.lineCap = "round"; c.stroke(); return; }
+    if (st.b) { line(c, x - r, y, x + r, y, "#3b2440", r * 0.45); return; }
+    ell(c, x, y, r, r * 1.12, "#3b2440"); ell(c, x + r * 0.35, y - r * 0.38, r * 0.36, r * 0.36, "#fff");
+  }
+  function p2Blush(c, x, y, r) { ell(c, x, y, r, r * 0.62, "rgba(255,110,150,0.42)"); }
+  function p2Smile(c, x, y, w, st, col) {
+    if (st.h) { c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x, y + w * 1.5, x + w, y); c.closePath(); c.fillStyle = "#c2475f"; c.fill(); ell(c, x, y + w * 0.78, w * 0.5, w * 0.3, "#ff8fa8"); return; }
+    c.beginPath(); c.arc(x - w * 0.5, y, w * 0.5, 0.1, Math.PI * 0.95); c.arc(x + w * 0.5, y, w * 0.5, Math.PI * 0.05, Math.PI * 0.9); c.strokeStyle = col || "#7a4a3a"; c.lineWidth = 0.06; c.lineCap = "round"; c.stroke();
+  }
+  // Kawaii animal faces in unit space (head ~1 unit radius). st = { h: happy, b: blink }.
+  function drawFace(c, id, x, y, u, st) {
+    st = st || {};
+    c.save(); c.translate(x, y); c.scale(u, u); c.lineCap = "round"; c.lineJoin = "round";
+    const sx = [-1, 1];
+    if (id === "cat" || id === "kitty") {
+      for (const s of sx) { poly(c, [[s * 0.92, -0.1], [s * 0.8, -1.05], [s * 0.15, -0.78]], "#f29a3a"); poly(c, [[s * 0.78, -0.3], [s * 0.72, -0.84], [s * 0.36, -0.7]], "#ffb3c8"); }
+      ell(c, 0, 0, 1.0, 0.86, "#ffb35c");
+      line(c, 0, -0.86, 0, -0.58, "#e8832a", 0.07); line(c, -0.22, -0.84, -0.18, -0.62, "#e8832a", 0.07); line(c, 0.22, -0.84, 0.18, -0.62, "#e8832a", 0.07);
+      ell(c, 0, 0.32, 0.46, 0.3, "#fff1dc");
+      for (const s of sx) { p2Eye(c, s * 0.4, -0.05, 0.13, st); p2Blush(c, s * 0.7, 0.22, 0.15); line(c, s * 0.58, 0.2, s * 1.08, 0.12, "rgba(120,80,60,0.55)", 0.035); line(c, s * 0.58, 0.3, s * 1.08, 0.33, "rgba(120,80,60,0.55)", 0.035); }
+      poly(c, [[-0.09, 0.14], [0.09, 0.14], [0, 0.24]], "#ff7ea6"); p2Smile(c, 0, 0.27, 0.1, st);
+    } else if (id === "dog" || id === "puppy") {
+      for (const s of sx) ell(c, s * 0.98, 0.06, 0.3, 0.62, "#a8693b", s * 0.28);
+      ell(c, 0, 0, 0.98, 0.88, "#f3c892");
+      ell(c, -0.42, -0.08, 0.3, 0.32, "#b9784a");
+      ell(c, 0, 0.34, 0.5, 0.34, "#fff1dc");
+      for (const s of sx) { p2Eye(c, s * 0.4, -0.08, 0.13, st); p2Blush(c, s * 0.74, 0.26, 0.14); }
+      ell(c, 0, 0.17, 0.2, 0.14, "#3b2440"); ell(c, -0.06, 0.13, 0.05, 0.03, "#fff");
+      c.beginPath(); c.moveTo(0, 0.3); c.lineTo(0, 0.38); c.strokeStyle = "#3b2440"; c.lineWidth = 0.05; c.stroke();
+      if (st.h) { ell(c, 0, 0.55, 0.16, 0.2, "#ff7a96"); } else { c.beginPath(); c.arc(-0.11, 0.38, 0.11, 0, Math.PI * 0.9); c.arc(0.11, 0.38, 0.11, Math.PI * 0.1, Math.PI); c.strokeStyle = "#3b2440"; c.lineWidth = 0.05; c.stroke(); }
+    } else if (id === "bunny") {
+      for (const s of sx) { ell(c, s * 0.42, -1.05, 0.24, 0.72, "#fff", s * 0.1); ell(c, s * 0.42, -1.0, 0.12, 0.5, "#ffb3c8", s * 0.1); }
+      ell(c, 0, 0, 1.0, 0.88, "#fff"); ell(c, 0, 0, 1.0, 0.88, "rgba(255,200,225,0.18)");
+      for (const s of sx) { p2Eye(c, s * 0.4, -0.04, 0.13, st); p2Blush(c, s * 0.68, 0.22, 0.15); }
+      poly(c, [[-0.08, 0.13], [0.08, 0.13], [0, 0.22]], "#ff7ea6");
+      p2Smile(c, 0, 0.25, 0.1, st);
+      if (!st.h) { c.fillStyle = "#fff"; c.strokeStyle = "#e6c8d6"; c.lineWidth = 0.03; c.beginPath(); c.rect(-0.07, 0.34, 0.07, 0.1); c.rect(0.0, 0.34, 0.07, 0.1); c.fill(); c.stroke(); }
+    } else if (id === "frog") {
+      ell(c, 0, 0.1, 1.06, 0.78, "#8fdc7a"); ell(c, 0, 0.32, 0.82, 0.4, "#c9f2a8");
+      for (const s of sx) {
+        ell(c, s * 0.56, -0.62, 0.38, 0.38, "#8fdc7a");
+        if (st.h || st.b) { ell(c, s * 0.56, -0.62, 0.27, 0.27, "#fff"); c.beginPath(); c.arc(s * 0.56, -0.58, 0.2, Math.PI * 1.1, Math.PI * 1.9); c.strokeStyle = "#3b2440"; c.lineWidth = 0.09; c.stroke(); }
+        else { ell(c, s * 0.56, -0.62, 0.27, 0.27, "#fff"); ell(c, s * 0.56, -0.6, 0.15, 0.17, "#3b2440"); ell(c, s * 0.6, -0.66, 0.05, 0.05, "#fff"); }
+        p2Blush(c, s * 0.72, 0.3, 0.16); ell(c, s * 0.1, 0.12, 0.03, 0.03, "#4e9a44");
+      }
+      c.beginPath(); c.moveTo(-0.55, 0.28); c.quadraticCurveTo(0, st.h ? 0.92 : 0.7, 0.55, 0.28); c.strokeStyle = "#3d7a3a"; c.lineWidth = 0.07; c.stroke();
+      if (st.h) { c.beginPath(); c.moveTo(-0.5, 0.31); c.quadraticCurveTo(0, 0.86, 0.5, 0.31); c.closePath(); c.fillStyle = "#c2475f"; c.fill(); ell(c, 0, 0.6, 0.2, 0.1, "#ff8fa8"); }
+    } else if (id === "panda") {
+      for (const s of sx) ell(c, s * 0.78, -0.72, 0.34, 0.34, "#3b2e3f");
+      ell(c, 0, 0, 1.0, 0.88, "#fff");
+      for (const s of sx) {
+        ell(c, s * 0.4, -0.04, 0.24, 0.32, "#3b2e3f", s * 0.45);
+        if (st.h) { c.beginPath(); c.arc(s * 0.4, 0.0, 0.11, Math.PI * 1.1, Math.PI * 1.9); c.strokeStyle = "#fff"; c.lineWidth = 0.06; c.stroke(); }
+        else if (st.b) line(c, s * 0.3, -0.02, s * 0.5, -0.02, "#fff", 0.05);
+        else { ell(c, s * 0.4, -0.05, 0.1, 0.11, "#fff"); ell(c, s * 0.41, -0.04, 0.055, 0.06, "#2a1f2e"); }
+        p2Blush(c, s * 0.74, 0.3, 0.14);
+      }
+      ell(c, 0, 0.2, 0.13, 0.09, "#3b2e3f"); p2Smile(c, 0, 0.3, 0.1, st, "#3b2e3f");
+    } else if (id === "bear") {
+      for (const s of sx) { ell(c, s * 0.76, -0.7, 0.32, 0.32, "#a56a3f"); ell(c, s * 0.76, -0.68, 0.17, 0.17, "#e8b894"); }
+      ell(c, 0, 0, 1.0, 0.88, "#bb7f50");
+      ell(c, 0, 0.3, 0.46, 0.34, "#f0cfa8");
+      for (const s of sx) { p2Eye(c, s * 0.42, -0.1, 0.13, st); p2Blush(c, s * 0.72, 0.2, 0.15); }
+      ell(c, 0, 0.17, 0.15, 0.1, "#3b2440"); p2Smile(c, 0, 0.3, 0.1, st, "#3b2440");
+    } else if (id === "duck") {
+      c.beginPath(); c.moveTo(-0.08, -0.82); c.quadraticCurveTo(-0.3, -1.25, 0.05, -1.2); c.quadraticCurveTo(-0.05, -1.05, 0.08, -0.84); c.strokeStyle = "#ffcf2e"; c.lineWidth = 0.12; c.stroke();
+      ell(c, 0, 0, 1.02, 0.9, "#ffe45e");
+      for (const s of sx) { p2Eye(c, s * 0.46, -0.12, 0.13, st); p2Blush(c, s * 0.78, 0.2, 0.15); }
+      ell(c, 0, 0.3, 0.46, 0.27, "#ff9f3a"); ell(c, 0, 0.36, 0.4, 0.17, "#ffb25c");
+      line(c, -0.4, 0.3, 0.4, 0.3, "#d9741c", 0.04);
+      ell(c, -0.12, 0.22, 0.04, 0.03, "#b3560f"); ell(c, 0.12, 0.22, 0.04, 0.03, "#b3560f");
+    } else if (id === "axolotl") {
+      for (const s of sx) for (let i = 0; i < 3; i++) {
+        const a = -0.55 + i * 0.5, bx = s * 0.8, by = -0.12 + i * 0.3;
+        const ex = bx + s * Math.cos(a) * 0.5, ey = by + Math.sin(a) * 0.5 - 0.02 + (i === 0 ? -0.18 : i === 2 ? 0.12 : 0);
+        line(c, bx, by, ex, ey, "#ff7aa8", 0.09); ell(c, ex, ey, 0.13, 0.09, "#ff5f96", s * a);
+      }
+      ell(c, 0, 0.02, 1.02, 0.84, "#ffc9de");
+      for (const s of sx) { p2Eye(c, s * 0.5, -0.04, 0.12, st); p2Blush(c, s * 0.76, 0.24, 0.15); ell(c, s * 0.3, 0.3, 0.03, 0.03, "#ff9fbf"); ell(c, s * 0.44, 0.38, 0.03, 0.03, "#ff9fbf"); }
+      p2Smile(c, 0, 0.26, 0.15, st, "#b9566f");
+    }
+    c.restore();
+  }
+
+  // ================================================================ ANIMAL FACE CLICKERS
+  const CLK_ANIMALS = [
+    { id: "cat", name: "Cat", cap: "#ffe0b8", edge: "#e2a870", pitch: 1.0 },
+    { id: "dog", name: "Puppy", cap: "#ffe7c9", edge: "#d9a877", pitch: 0.89 },
+    { id: "bunny", name: "Bunny", cap: "#ffd6ea", edge: "#e49cc2", pitch: 1.12 },
+    { id: "frog", name: "Frog", cap: "#d4f5bd", edge: "#8cc86f", pitch: 0.8 },
+    { id: "panda", name: "Panda", cap: "#e4e6f4", edge: "#a7aac8", pitch: 0.94 },
+    { id: "bear", name: "Bear", cap: "#f4d8bf", edge: "#c99a74", pitch: 0.7 },
+    { id: "duck", name: "Duck", cap: "#fff2a8", edge: "#e6c453", pitch: 1.26 },
+    { id: "axolotl", name: "Axolotl", cap: "#ffd3e4", edge: "#ee94b6", pitch: 1.06 }
+  ];
+  const CLK_STYLES = [
+    { id: "clack", emoji: "⌨️", name: "Mech Clack" },
+    { id: "bubble", emoji: "🫧", name: "Bubble Click" },
+    { id: "thock", emoji: "🧸", name: "Soft Thock" },
+    { id: "crystal", emoji: "💎", name: "Crystal Ping" }
+  ];
+  const CLK_MILES = [
+    { n: 10, emoji: "🌟", name: "Star Clicker" }, { n: 50, emoji: "🎀", name: "Bow Master" }, { n: 100, emoji: "🏅", name: "Click Champ" },
+    { n: 250, emoji: "👑", name: "Click Queen" }, { n: 500, emoji: "🦄", name: "Unicorn Legend" }
+  ];
+  let clkNoise = null;
+  function clkSfx(style, pitch, combo, up) {
+    if (!Sound.enabled || !Sound.ac) return;
+    const ac = Sound.ac, t = ac.currentTime, out = Sound.master;
+    const pm = pitch * Math.pow(2, Math.min(Math.max(combo - 1, 0), 10) * 0.5 / 12);
+    if (!clkNoise) { clkNoise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.12), ac.sampleRate); const d = clkNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const noise = (type, f, q, dur, gain, at) => {
+      const s = ac.createBufferSource(); s.buffer = clkNoise; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      const g = ac.createGain(); g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      s.connect(fl); fl.connect(g); g.connect(out); s.start(at); s.stop(at + dur + 0.02);
+    };
+    const tone = (type, f0, f1, dur, gain, at) => {
+      const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur * 0.85);
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(out); o.start(at); o.stop(at + dur + 0.02);
+    };
+    if (style === "clack") {
+      if (up) { noise("bandpass", 4300 * pm, 1.2, 0.012, 0.16, t); return; }
+      noise("bandpass", 3300 * pm, 0.9, 0.022, 0.55, t); tone("sine", 190 * pm, 95 * pm, 0.06, 0.4, t); tone("square", 1700 * pm, 900 * pm, 0.012, 0.05, t);
+    } else if (style === "bubble") {
+      if (up) { tone("sine", 1300 * pm, 1500 * pm, 0.03, 0.07, t); return; }
+      tone("sine", 360 * pm, 1000 * pm, 0.06, 0.42, t); tone("sine", 1000 * pm, 520 * pm, 0.07, 0.3, t + 0.055); noise("highpass", 5000, 0.7, 0.01, 0.08, t);
+    } else if (style === "thock") {
+      if (up) { noise("lowpass", 1200, 0.7, 0.02, 0.14, t); return; }
+      noise("lowpass", 950 * pm, 0.7, 0.045, 0.6, t); tone("sine", 150 * pm, 70 * pm, 0.11, 0.55, t); tone("triangle", 280 * pm, 140 * pm, 0.05, 0.2, t);
+    } else {
+      if (up) return;
+      tone("sine", 1320 * pm, 1300 * pm, 0.4, 0.26, t); tone("sine", 1320 * 2.76 * pm, 1320 * 2.7 * pm, 0.22, 0.09, t); tone("sine", 1980 * pm, 1960 * pm, 0.3, 0.1, t); noise("highpass", 6000, 0.7, 0.008, 0.14, t);
+    }
+  }
+  function drawKeycap(c, a, x, y, s, press, st, fav, hot) {
+    c.save();
+    c.translate(x, y + s * 0.5);
+    c.scale(1 + press * 0.045, 1 - press * 0.06);
+    c.translate(0, -s * 0.5);
+    const r = s * 0.2, dep = s * 0.1, drop = press * dep * 0.85;
+    c.shadowColor = "rgba(150,90,150,0.3)"; c.shadowBlur = s * 0.12; c.shadowOffsetY = s * 0.05;
+    c.fillStyle = a.edge; roundRect(c, -s / 2, -s / 2 + dep, s, s * 0.9, r); c.fill();
+    c.shadowColor = "transparent";
+    const top = -s / 2 + drop;
+    const gr = c.createLinearGradient(0, top, 0, top + s * 0.9);
+    gr.addColorStop(0, p2shade(a.cap, 0.35)); gr.addColorStop(1, a.cap);
+    c.fillStyle = gr; roundRect(c, -s / 2, top, s, s * 0.9, r); c.fill();
+    c.lineWidth = Math.max(2, s * 0.03); c.strokeStyle = fav ? "#ffd23f" : "rgba(255,255,255,0.9)"; roundRect(c, -s / 2 + 1.5, top + 1.5, s - 3, s * 0.9 - 3, r * 0.9); c.stroke();
+    if (hot) { c.globalAlpha = hot * 0.35; c.fillStyle = "#fff"; roundRect(c, -s / 2, top, s, s * 0.9, r); c.fill(); c.globalAlpha = 1; }
+    drawFace(c, a.id, 0, top + s * 0.49, s * 0.3, st);
+    c.restore();
+  }
+  const clk = {
+    total: 0, bestCombo: 0, combo: 0, lastT: -9, style: "clack", fav: {}, per: {}, unlocked: {},
+    keys: [], pops: [], t: 0, banner: null, bannerT: 0, built: false, saveT: 0, hold: new Map(),
+    L: { cols: 2, rows: 4, x: 0, y: 0, cw: 100, ch: 100, s: 80, hh: 64, bh: 50 },
+    load() {
+      try {
+        const v = JSON.parse(localStorage.getItem(CLK_KEY) || "null");
+        if (v && typeof v === "object") {
+          this.total = Math.max(0, Math.floor(Number(v.total) || 0)); this.bestCombo = Math.max(0, Math.floor(Number(v.best) || 0));
+          if (CLK_STYLES.some((s) => s.id === v.style)) this.style = v.style;
+          for (const a of CLK_ANIMALS) { this.per[a.id] = Math.max(0, Math.floor(Number(v.per && v.per[a.id]) || 0)); if (v.fav && v.fav[a.id]) this.fav[a.id] = 1; }
+          for (const m of CLK_MILES) if (this.total >= m.n) this.unlocked[m.n] = 1;
+        }
+      } catch (e) {}
+    },
+    save() { try { localStorage.setItem(CLK_KEY, JSON.stringify({ v: 1, total: this.total, best: this.bestCombo, style: this.style, per: this.per, fav: this.fav })); } catch (e) {} },
+    init() {
+      if (this.built) return; this.built = true;
+      this.load();
+      this.keys = CLK_ANIMALS.map((a, i) => ({ a, press: 0, pv: 0, holdUntil: 0, down: false, nextBlink: 1 + Math.random() * 3 + i * 0.3, blink: 0, glow: 0, x: 0, y: 0 }));
+      const row = $("clkStyles");
+      for (const s of CLK_STYLES) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "clk-style"; b.dataset.style = s.id; b.setAttribute("aria-label", s.name + " click sound");
+        const e = document.createElement("span"); e.className = "clk-style-e"; e.textContent = s.emoji;
+        const n = document.createElement("span"); n.textContent = s.name;
+        b.appendChild(e); b.appendChild(n);
+        b.addEventListener("click", () => { unlock(); this.style = s.id; this.refreshStyles(); this.save(); clkSfx(this.style, 1, 1, false); });
+        row.appendChild(b);
+      }
+      this.refreshStyles();
+    },
+    refreshStyles() { for (const b of document.querySelectorAll(".clk-style")) { const on = b.dataset.style === this.style; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); } },
+    enter() { this.init(); this.resize(); },
+    resize() {
+      const L = this.L, P = W < 520;
+      L.hh = P ? 64 : 70; L.bh = 52;
+      const ax = 10, ay = L.hh, aw = W - 20, ah = H - L.hh - L.bh - 6;
+      L.cols = aw / ah > 1.25 ? 4 : aw >= 560 ? 3 : 2; L.rows = Math.ceil(8 / L.cols);
+      L.cw = aw / L.cols; L.ch = ah / L.rows; L.x = ax; L.y = ay;
+      L.s = Math.max(40, Math.min(L.cw * 0.8, (L.ch - 26) / 1.06, 220));
+      const lastN = 8 - (L.rows - 1) * L.cols;
+      this.keys.forEach((k, i) => { const col = i % L.cols, rw = Math.floor(i / L.cols); const off = rw === L.rows - 1 ? (L.cols - lastN) * L.cw / 2 : 0; k.cx = ax + off + col * L.cw + L.cw / 2; k.cy = ay + rw * L.ch + (L.ch - 22) / 2 + 2; });
+    },
+    starPos(k) { return [k.cx + this.L.s / 2 - 4, k.cy - this.L.s / 2 + 8]; },
+    hitKey(x, y) {
+      const s = this.L.s;
+      for (let i = 0; i < this.keys.length; i++) {
+        const k = this.keys[i];
+        const [sx, sy] = this.starPos(k);
+        if (Math.hypot(x - sx, y - sy) < 19) return { i, star: true };
+        if (x > k.cx - s / 2 - 6 && x < k.cx + s / 2 + 6 && y > k.cy - s / 2 - 8 && y < k.cy + s / 2 + 10) return { i, star: false };
+      }
+      return null;
+    },
+    down(pid, x, y) {
+      const h = this.hitKey(x, y); if (!h) return;
+      const k = this.keys[h.i];
+      if (h.star) {
+        const id = k.a.id; if (this.fav[id]) delete this.fav[id]; else this.fav[id] = 1;
+        this.save(); clkSfx("crystal", k.a.pitch * 1.3, 1, false);
+        if (this.fav[id]) this.popAt(k.cx, k.cy, "star", 8); return;
+      }
+      this.hold.set(pid, h.i);
+      this.press(k);
+    },
+    move() {},
+    up(pid) {
+      const i = this.hold.get(pid); if (i == null) return; this.hold.delete(pid);
+      const k = this.keys[i]; k.down = false; clkSfx(this.style, k.a.pitch, this.combo, true);
+    },
+    press(k) {
+      const now = performance.now() / 1000;
+      this.combo = now - this.lastT < 1.2 ? this.combo + 1 : 1; this.lastT = now;
+      if (this.combo > this.bestCombo) this.bestCombo = this.combo;
+      this.total++; this.per[k.a.id] = (this.per[k.a.id] || 0) + 1;
+      k.down = true; k.press = 1; k.pv = 0; k.holdUntil = now + 0.1; k.glow = 1;
+      clkSfx(this.style, k.a.pitch, this.combo, false);
+      const fav = this.fav[k.a.id];
+      this.popAt(k.cx, k.cy - this.L.s * 0.2, "heart", fav ? 9 : 4);
+      this.popAt(k.cx, k.cy - this.L.s * 0.2, "star", fav ? 8 : 3);
+      for (const m of CLK_MILES) if (this.total >= m.n && !this.unlocked[m.n]) {
+        this.unlocked[m.n] = 1; this.banner = m.emoji + " Unlocked: " + m.name + "!"; this.bannerT = 3;
+        burst(W / 2, H * 0.3, 40, CONFETTI, { sp0: 120, sp1: 360, max: 1.5, size: 10, up: 200, g: 380 });
+        setTimeout(() => { if (Sound.ac) Sound.chime(Sound.ac.currentTime + 0.02); }, 120);
+      }
+      if (this.combo > 1 && this.combo % 10 === 0) { this.banner = "🔥 Combo x" + this.combo + "!"; this.bannerT = 1.6; }
+      if (!this.saveT) this.saveT = setTimeout(() => { this.saveT = 0; this.save(); }, 350);
+    },
+    popAt(x, y, kind, n) {
+      const cols = ["#ff7eb6", "#ff9fd0", "#ffd166", "#ffffff", "#c3a6ff", "#8fd8ff"];
+      for (let i = 0; i < n; i++) this.pops.push({ kind, x: x + rand(-18, 18), y, vx: rand(-60, 60), vy: rand(-190, -70), life: 0, max: rand(0.7, 1.2), size: rand(6, 12), color: cols[(Math.random() * cols.length) | 0], rot: rand(-0.5, 0.5) });
+      if (this.pops.length > 160) this.pops.splice(0, this.pops.length - 160);
+    },
+    update(dt) {
+      this.t += dt;
+      const now = performance.now() / 1000;
+      for (const k of this.keys) {
+        const hold = k.down || now < k.holdUntil;
+        const tgt = hold ? 1 : 0;
+        k.pv += ((tgt - k.press) * 420 - k.pv * 17) * dt; k.press += k.pv * dt;
+        if (k.press < -0.25) k.press = -0.25;
+        k.glow = Math.max(0, k.glow - dt * 2.5);
+        k.nextBlink -= dt; if (k.nextBlink < 0) { k.blink = 0.13; k.nextBlink = 2 + Math.random() * 3.5; }
+        if (k.blink > 0) k.blink -= dt;
+      }
+      for (let i = this.pops.length - 1; i >= 0; i--) { const p = this.pops[i]; p.life += dt; if (p.life > p.max) { this.pops.splice(i, 1); continue; } p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+      if (this.bannerT > 0) this.bannerT -= dt;
+      if (this.combo > 0 && performance.now() / 1000 - this.lastT > 1.6) this.combo = 0;
+    },
+    paint(c, share) {
+      const L = this.L;
+      c.save();
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillStyle = "#6e3d78"; c.font = "900 " + (W < 520 ? 26 : 32) + "px " + UIFONT;
+      c.fillText("🐾 Clicks: " + this.total, W / 2, 26);
+      c.font = "800 " + (W < 520 ? 15 : 18) + "px " + UIFONT;
+      const comboLive = this.combo >= 2, ban = this.bannerT > 0 && this.banner && !share;
+      c.fillStyle = ban ? "#d6428a" : comboLive ? "#ff4f93" : "#9a6a9f";
+      if (ban) c.font = "900 " + (W < 520 ? 16 : 19) + "px " + UIFONT;
+      c.fillText(ban ? this.banner : comboLive ? "🔥 Combo x" + this.combo + "!" : "Best combo: x" + this.bestCombo, W / 2, 52);
+      const fvc = CLK_ANIMALS.filter((a) => this.fav[a.id]).length;
+      for (let i = 0; i < this.keys.length; i++) {
+        const k = this.keys[i], a = k.a, fav = this.fav[a.id];
+        const st = { h: k.press > 0.35 || (k.down && k.press > 0.2), b: k.blink > 0 };
+        if (fav) { c.save(); c.globalAlpha = 0.45; const g = c.createRadialGradient(k.cx, k.cy, 4, k.cx, k.cy, L.s * 0.85); g.addColorStop(0, "#fff3a8"); g.addColorStop(1, "rgba(255,243,168,0)"); c.fillStyle = g; c.fillRect(k.cx - L.s, k.cy - L.s, L.s * 2, L.s * 2); c.restore(); }
+        drawKeycap(c, a, k.cx, k.cy, L.s, clamp(k.press, -0.2, 1.2), st, fav, k.glow);
+        const sp = this.starPos(k);
+        c.save(); star5(c, sp[0], sp[1], 13, -Math.PI / 2); c.fillStyle = fav ? "#ffc928" : "rgba(255,255,255,0.92)"; c.fill(); c.lineWidth = 2; c.strokeStyle = fav ? "#e59a00" : "#e3b8d8"; c.stroke(); c.restore();
+        c.fillStyle = "#6e3d78"; c.font = "800 " + (L.s > 110 ? 15 : 13) + "px " + UIFONT;
+        c.fillText(a.name + "  ×" + (this.per[a.id] || 0), k.cx, k.cy + L.s / 2 + 16);
+      }
+      // milestone badges
+      const by = H - L.bh / 2 - 2, gap = Math.min(70, (W - 24) / CLK_MILES.length);
+      CLK_MILES.forEach((m, i) => {
+        const bx = W / 2 + (i - (CLK_MILES.length - 1) / 2) * gap, on = this.unlocked[m.n];
+        c.save(); c.globalAlpha = on ? 1 : 0.45;
+        ell(c, bx, by - 5, 17, 17, on ? "#fff7c2" : "#ffffffb0"); c.lineWidth = 2.5; c.strokeStyle = on ? "#ffc928" : "#d9c3df"; c.stroke();
+        c.font = "20px " + UIFONT; c.fillStyle = "#000"; c.fillText(on ? m.emoji : "🔒", bx, by - 4);
+        c.font = "800 11px " + UIFONT; c.fillStyle = "#6e3d78"; c.fillText(String(m.n), bx, by + 18);
+        c.restore();
+      });
+      for (const p of this.pops) {
+        const k2 = 1 - p.life / p.max; c.save(); c.globalAlpha = clamp(k2 * 1.4, 0, 1); c.translate(p.x, p.y); c.rotate(p.rot);
+        c.fillStyle = p.color; if (p.kind === "heart") { p2heart(c, 0, 0, p.size * (0.6 + k2 * 0.5)); c.fill(); } else { drawStar(c, 0, 0, p.size * (0.5 + k2 * 0.6), p.life * 4); c.fill(); }
+        c.restore();
+      }
+      c.restore();
+    },
+    draw(c) { this.paint(c, false); },
+    snapshotCanvas() {
+      const out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
+      const g = out.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const keepP = this.pops; this.pops = []; this.paint(g, true); this.pops = keepP; return out;
+    },
+    leave() { this.hold.clear(); for (const k of this.keys) k.down = false; },
+    // test helper: tap a key like a real tap
+    tapIndex(i) { const k = this.keys[i]; this.down(900 + i, k.cx, k.cy); this.up(900 + i); }
+  };
+
+  // ================================================================ CLOTHING MAKER (canvas-drawn art only)
+  const CLO_ITEMS = ["hoodie", "tee", "dress", "skirt", "jacket", "sneakers", "hat"];
+  const CLO_COLORS = ["#ff9ecb", "#ff5fa8", "#ff6b6b", "#ffbf9b", "#ffe27a", "#b6e86a", "#9be8c4", "#52c7c0", "#8fd0ff", "#5a8bff", "#c6a8ff", "#9a6bff", "#ffffff", "#7a5560"];
+  const CLO_PATS = [{ id: "solid", name: "Solid" }, { id: "stripes", name: "Stripes" }, { id: "dots", name: "Dots" }, { id: "hearts", name: "Hearts" }, { id: "stars", name: "Stars" }, { id: "tiedye", name: "Tie-Dye" }];
+  const CLO_STICKERS = [{ id: "kitty", name: "Kitty" }, { id: "bunny", name: "Bunny" }, { id: "bear", name: "Bear" }, { id: "frog", name: "Frog" }, { id: "paw", name: "Paw" }, { id: "sparkle", name: "Sparkle" }, { id: "bow", name: "Bow" }, { id: "mochi", name: "Mochi" }, { id: "dumpling", name: "Dumpling" }, { id: "boba", name: "Boba" }, { id: "rainbow", name: "Rainbow" }];
+  const CLO_ADJ = ["Cozy", "Sparkly", "Rainbow", "Sunny", "Dreamy", "Bubblegum", "Fluffy", "Starry", "Candy", "Cloudy", "Berry", "Minty"];
+  const CLO_NAMES = { hoodie: "Hoodie", tee: "Tee", dress: "Dress", skirt: "Skirt", jacket: "Jacket", sneakers: "Sneakers", hat: "Beanie" };
+  const CLO_MAXP = 14;
+  // garment silhouettes in a 200x200 box
+  const GARM = {
+    hoodie: {
+      main: "M58 42 Q62 12 100 10 Q138 12 142 42 L180 68 L176 154 L150 157 L148 84 L148 182 Q148 190 140 190 L60 190 Q52 190 52 182 L52 84 L50 157 L24 154 L20 68 Z",
+      trims: ["M18 136 L52 140 L50 158 L23 155 Z", "M182 136 L148 140 L150 158 L177 155 Z", "M48 170 L152 170 L152 192 L48 192 Z"],
+      hit: []
+    },
+    tee: {
+      main: "M72 24 Q100 44 128 24 L176 46 L160 90 L138 80 L138 178 Q138 184 132 184 L68 184 Q62 184 62 178 L62 80 L40 90 L24 46 Z",
+      trims: ["M176 46 L160 90 L146 83 L162 42 Z", "M24 46 L40 90 L54 83 L38 42 Z", "M62 168 L138 168 L138 186 L62 186 Z"],
+      hit: []
+    },
+    dress: {
+      main: "M72 12 L86 12 L90 38 Q100 50 110 38 L114 12 L128 12 L136 68 L186 186 Q100 200 14 186 L64 68 Z",
+      trims: ["M64 62 L136 62 L138 76 L62 76 Z", "M10 172 L190 172 L192 200 L8 200 Z"],
+      hit: []
+    },
+    skirt: {
+      main: "M60 34 L140 34 L184 170 Q100 188 16 170 Z",
+      trims: ["M60 34 L140 34 L143 58 L57 58 Z", "M14 154 L186 154 L190 190 L10 190 Z"],
+      hit: []
+    },
+    jacket: {
+      main: "M64 22 L100 34 L136 22 L178 50 L174 156 L150 159 L148 84 L148 180 Q148 186 142 186 L58 186 Q52 186 52 180 L52 84 L50 159 L26 156 L22 50 Z",
+      trims: ["M22 138 L52 142 L50 160 L25 157 Z", "M178 138 L148 142 L150 160 L175 157 Z", "M52 168 L148 168 L148 188 L52 188 Z", "M64 22 L100 34 L100 58 L78 44 Z", "M136 22 L100 34 L100 58 L122 44 Z"],
+      hit: []
+    },
+    sneakers: {
+      main: "M26 58 Q26 50 34 50 L68 50 Q76 52 80 64 Q94 86 122 90 Q170 96 184 126 Q188 144 176 146 L22 146 Q18 146 18 134 Z",
+      trims: ["M120 90 Q170 96 184 126 Q188 144 176 146 L128 146 Q132 118 100 100 Q112 90 120 90 Z", "M26 58 Q26 50 34 50 L68 50 L66 66 L26 66 Z"],
+      hit: ["M12 140 L190 140 L190 162 L12 162 Z"]
+    },
+    hat: {
+      main: "M34 108 Q34 36 100 36 Q166 36 166 108 Z",
+      trims: [],
+      hit: ["M24 104 L176 104 L176 154 L24 154 Z", "M100 8 m-22 0 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0"]
+    }
+  };
+  for (const k of Object.keys(GARM)) { GARM[k].p = new Path2D(GARM[k].main); GARM[k].tp = GARM[k].trims.map((t) => new Path2D(t)); GARM[k].hp = [GARM[k].p].concat(GARM[k].hit.map((t) => new Path2D(t))); }
+  const cloHit = document.createElement("canvas").getContext("2d");
+
+  function drawPattern(c, pat, c1, c2) {
+    c.save();
+    if (pat === "stripes") { c.fillStyle = c2; for (let y = 4; y < 210; y += 26) c.fillRect(0, y, 200, 12); }
+    else if (pat === "dots") { c.fillStyle = c2; let r = 0; for (let y = 8; y < 214; y += 24, r++) for (let x = (r % 2) * 12 + 6; x < 214; x += 24) { c.beginPath(); c.arc(x, y, 5.6, 0, TAU); c.fill(); } }
+    else if (pat === "hearts") { c.fillStyle = c2; let r = 0; for (let y = 14; y < 214; y += 28, r++) for (let x = (r % 2) * 14 + 8; x < 214; x += 28) { p2heart(c, x, y, 7.5); c.fill(); } }
+    else if (pat === "stars") { c.fillStyle = c2; let r = 0; for (let y = 14; y < 214; y += 28, r++) for (let x = (r % 2) * 14 + 8; x < 214; x += 28) { star5(c, x, y, 9, -Math.PI / 2); c.fill(); } }
+    else if (pat === "tiedye") {
+      const pts = [[48, 50, c2, 95], [152, 70, "#8fd0ff", 85], [100, 150, "#ff9ecb", 95], [40, 165, "#9be8c4", 80], [165, 165, "#ffe27a", 80], [100, 95, "#ffffff", 50], [175, 20, "#c6a8ff", 70]];
+      for (const p of pts) { const g = c.createRadialGradient(p[0], p[1], 2, p[0], p[1], p[3]); g.addColorStop(0, p[2]); g.addColorStop(0.55, p[2] + "99"); g.addColorStop(1, p[2] + "00"); c.fillStyle = g; c.fillRect(0, 0, 200, 200); }
+      c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 3; for (let r = 14; r < 60; r += 14) { c.beginPath(); c.arc(100, 100, r, 0.4 * r / 14, 0.4 * r / 14 + 4.2); c.stroke(); }
+    }
+    c.restore();
+  }
+
+  function drawSticker(c, id, x, y, r) {
+    c.save(); c.translate(x, y);
+    c.shadowColor = "rgba(120,60,120,0.25)"; c.shadowBlur = r * 0.25; c.shadowOffsetY = r * 0.1;
+    ell(c, 0, 0, r, r, "#ffffff"); c.shadowColor = "transparent";
+    c.setLineDash([r * 0.22, r * 0.14]); c.lineWidth = Math.max(1, r * 0.09); c.strokeStyle = "#ff9ecb"; c.beginPath(); c.arc(0, 0, r * 0.88, 0, TAU); c.stroke(); c.setLineDash([]);
+    const face = { kitty: "cat", bunny: "bunny", bear: "bear", frog: "frog" }[id];
+    if (face) { drawFace(c, face, 0, r * (face === "bunny" ? 0.28 : 0.08), r * (face === "bunny" ? 0.36 : 0.5), { h: 1 }); }
+    else if (id === "paw") { c.fillStyle = "#ff8fb8"; ell(c, 0, r * 0.2, r * 0.36, r * 0.3, "#ff8fb8"); for (const p of [[-0.46, -0.1], [-0.16, -0.46], [0.16, -0.46], [0.46, -0.1]]) ell(c, p[0] * r, p[1] * r, r * 0.17, r * 0.21, "#ff8fb8"); }
+    else if (id === "sparkle") { c.fillStyle = "#ffc928"; drawStar(c, -r * 0.05, r * 0.05, r * 0.66, 0); c.fill(); c.fillStyle = "#ff9ecb"; drawStar(c, r * 0.42, -r * 0.42, r * 0.28, 0.2); c.fill(); drawStar(c, -r * 0.45, -r * 0.45, r * 0.2, 0.1); c.fill(); drawStar(c, r * 0.4, r * 0.48, r * 0.18, 0.3); c.fill(); }
+    else if (id === "bow") { poly(c, [[0, 0], [-r * 0.66, -r * 0.4], [-r * 0.66, r * 0.4]], "#ff5fa8"); poly(c, [[0, 0], [r * 0.66, -r * 0.4], [r * 0.66, r * 0.4]], "#ff5fa8"); poly(c, [[-r * 0.1, r * 0.1], [-r * 0.3, r * 0.62], [-r * 0.1, r * 0.5]], "#e0408a"); poly(c, [[r * 0.1, r * 0.1], [r * 0.3, r * 0.62], [r * 0.1, r * 0.5]], "#e0408a"); ell(c, 0, 0, r * 0.17, r * 0.2, "#e0408a"); }
+    else if (id === "mochi") { ell(c, 0, r * 0.12, r * 0.62, r * 0.5, "#ffd1e6"); ell(c, -r * 0.22, -r * 0.05, r * 0.2, r * 0.1, "rgba(255,255,255,0.7)", -0.4); ell(c, -r * 0.22, r * 0.14, r * 0.06, r * 0.07, "#3b2440"); ell(c, r * 0.22, r * 0.14, r * 0.06, r * 0.07, "#3b2440"); ell(c, -r * 0.4, r * 0.3, r * 0.1, r * 0.06, "rgba(255,110,150,0.5)"); ell(c, r * 0.4, r * 0.3, r * 0.1, r * 0.06, "rgba(255,110,150,0.5)"); }
+    else if (id === "dumpling") { c.beginPath(); c.moveTo(-r * 0.66, r * 0.3); c.quadraticCurveTo(-r * 0.7, -r * 0.55, 0, -r * 0.5); c.quadraticCurveTo(r * 0.7, -r * 0.55, r * 0.66, r * 0.3); c.quadraticCurveTo(0, r * 0.62, -r * 0.66, r * 0.3); c.closePath(); c.fillStyle = "#fff0cf"; c.fill(); c.strokeStyle = "#e6b97c"; c.lineWidth = r * 0.07; c.stroke(); for (let i = -2; i <= 2; i++) line(c, i * r * 0.2, -r * 0.46 + Math.abs(i) * r * 0.05, i * r * 0.2 + r * 0.02, -r * 0.16 + Math.abs(i) * r * 0.05, "#e6b97c", r * 0.06); ell(c, -r * 0.16, r * 0.12, r * 0.05, r * 0.06, "#3b2440"); ell(c, r * 0.16, r * 0.12, r * 0.05, r * 0.06, "#3b2440"); }
+    else if (id === "boba") { poly(c, [[-r * 0.42, -r * 0.3], [r * 0.42, -r * 0.3], [r * 0.3, r * 0.62], [-r * 0.3, r * 0.62]], "#e9c9a0"); poly(c, [[-r * 0.46, -r * 0.34], [r * 0.46, -r * 0.34], [r * 0.42, -r * 0.26], [-r * 0.42, -r * 0.26]], "#ffd6ea"); line(c, r * 0.1, -r * 0.3, r * 0.32, -r * 0.78, "#ff5fa8", r * 0.1); for (const p of [[-0.14, 0.5], [0.1, 0.52], [-0.02, 0.36], [0.18, 0.38], [-0.2, 0.34]]) ell(c, p[0] * r, p[1] * r, r * 0.07, r * 0.07, "#4a2c3a"); }
+    else if (id === "rainbow") { const cols = ["#ff6b6b", "#ffbf5a", "#ffe27a", "#7ee0b8", "#7fc4ff"]; c.lineCap = "butt"; cols.forEach((col, i) => { c.beginPath(); c.arc(0, r * 0.38, r * (0.62 - i * 0.1), Math.PI, TAU); c.strokeStyle = col; c.lineWidth = r * 0.11; c.stroke(); }); ell(c, -r * 0.55, r * 0.42, r * 0.2, r * 0.13, "#e9f4ff"); ell(c, r * 0.55, r * 0.42, r * 0.2, r * 0.13, "#e9f4ff"); }
+    c.restore();
+  }
+
+  function drawGarment(c, d, ox, oy, sz, opt) {
+    opt = opt || {};
+    const g = GARM[d.item] || GARM.hoodie, sc = sz / 200;
+    c.save(); c.translate(ox, oy); c.scale(sc, sc);
+    if (opt.rot) { c.translate(100, 190); c.rotate(opt.rot); c.translate(-100, -190); }
+    const c1 = d.c1, c2 = d.c2, edge = p2shade(c1, -0.32);
+    // ground shadow
+    ell(c, 100, d.item === "sneakers" ? 168 : d.item === "hat" ? 162 : 197, 72, 7, "rgba(150,90,150,0.16)");
+    // body fill + pattern + shine
+    c.save(); c.clip(g.p);
+    c.fillStyle = c1; c.fillRect(-10, -10, 220, 220);
+    drawPattern(c, d.pat, c1, c2);
+    c.fillStyle = c2;
+    for (const t of g.tp) { c.fill(t); }
+    // soft fold shading
+    const sh = c.createLinearGradient(0, 0, 200, 0); sh.addColorStop(0, "rgba(255,255,255,0.26)"); sh.addColorStop(0.45, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(60,20,80,0.13)");
+    c.fillStyle = sh; c.fillRect(-10, -10, 220, 220);
+    c.restore();
+    c.lineJoin = "round"; c.lineCap = "round";
+    // item-specific details
+    const dk = p2shade(c1, -0.28), tr = c2;
+    c.save(); c.clip(g.p);
+    for (const t of g.tp) { c.strokeStyle = p2shade(c2, -0.25); c.lineWidth = 1.6; c.stroke(t); }
+    c.restore();
+    if (d.item === "hoodie") {
+      ell(c, 100, 44, 25, 18, p2shade(c1, -0.3)); ell(c, 100, 41, 22, 14, p2shade(c1, -0.42));
+      c.beginPath(); c.moveTo(75, 44); c.quadraticCurveTo(100, 66, 125, 44); c.strokeStyle = edge; c.lineWidth = 3; c.stroke();
+      line(c, 90, 62, 88, 98, tr, 3.4); line(c, 110, 62, 112, 98, tr, 3.4); ell(c, 88, 100, 3.6, 3.6, p2shade(tr, -0.15)); ell(c, 112, 100, 3.6, 3.6, p2shade(tr, -0.15));
+      c.beginPath(); c.moveTo(66, 128); c.lineTo(134, 128); c.lineTo(144, 166); c.lineTo(56, 166); c.closePath(); c.strokeStyle = dk; c.lineWidth = 2.6; c.stroke();
+    } else if (d.item === "tee") {
+      c.beginPath(); c.moveTo(72, 24); c.quadraticCurveTo(100, 44, 128, 24); c.strokeStyle = c2; c.lineWidth = 7; c.stroke();
+      c.beginPath(); c.moveTo(72, 24); c.quadraticCurveTo(100, 44, 128, 24); c.strokeStyle = p2shade(c2, -0.25); c.lineWidth = 1.6; c.stroke();
+    } else if (d.item === "dress") {
+      ell(c, 100, 69, 8, 8, p2shade(c2, 0.2)); poly(c, [[100, 69], [80, 60], [80, 78]], p2shade(c2, 0.1)); poly(c, [[100, 69], [120, 60], [120, 78]], p2shade(c2, 0.1));
+      c.beginPath(); c.moveTo(90, 38); c.quadraticCurveTo(100, 52, 110, 38); c.strokeStyle = edge; c.lineWidth = 2.6; c.stroke();
+      for (const x of [86, 100, 114]) line(c, 100 + (x - 100) * 0.4, 80, 100 + (x - 100) * 2.1, 170, "rgba(255,255,255,0.35)", 1.8);
+    } else if (d.item === "skirt") {
+      for (const x of [-40, -20, 0, 20, 40]) line(c, 100 + x * 0.55, 60, 100 + x * 1.95, 152, "rgba(60,20,80,0.14)", 2);
+    } else if (d.item === "jacket") {
+      line(c, 100, 36, 100, 186, p2shade(c1, -0.3), 3); for (let y = 62; y < 180; y += 9) line(c, 98, y, 102, y, "#fff", 1.6);
+      ell(c, 100, 70, 4, 6, "#ffd23f"); c.beginPath(); c.moveTo(66, 132); c.lineTo(84, 132); c.lineTo(86, 160); c.strokeStyle = dk; c.lineWidth = 2.4; c.stroke(); c.beginPath(); c.moveTo(134, 132); c.lineTo(116, 132); c.lineTo(114, 160); c.stroke();
+      ell(c, 100, 28, 3, 3, p2shade(c2, -0.1));
+    } else if (d.item === "sneakers") {
+      // sole + laces
+      c.beginPath(); c.moveTo(14, 140); c.lineTo(188, 140); c.quadraticCurveTo(194, 158, 178, 162); c.lineTo(24, 162); c.quadraticCurveTo(10, 160, 14, 140); c.closePath(); c.fillStyle = "#ffffff"; c.fill(); c.strokeStyle = p2shade(c1, -0.32); c.lineWidth = 3; c.stroke();
+      line(c, 18, 152, 184, 152, p2shade(c2, 0.2), 4);
+      for (let i = 0; i < 4; i++) { const x = 76 + i * 11, y = 74 + i * 4; line(c, x - 5, y + 4, x + 7, y - 4, "#fff", 3.2); }
+      ell(c, 46, 58, 14, 5, p2shade(c1, -0.4));
+      c.beginPath(); c.moveTo(26, 68); c.lineTo(66, 68); c.strokeStyle = edge; c.lineWidth = 2; c.stroke();
+    } else if (d.item === "hat") {
+      // folded cuff + pom-pom
+      c.beginPath(); c.moveTo(34, 112); c.lineTo(34, 154); c.quadraticCurveTo(34, 158, 40, 158); c.lineTo(160, 158); c.quadraticCurveTo(166, 158, 166, 154); c.lineTo(166, 112); c.closePath(); c.fillStyle = c2; c.fill(); c.lineWidth = 3; c.strokeStyle = p2shade(c2, -0.3); c.stroke();
+      c.beginPath(); c.moveTo(26, 108); c.quadraticCurveTo(26, 98, 36, 98); c.lineTo(164, 98); c.quadraticCurveTo(174, 98, 174, 108); c.lineTo(174, 150); c.quadraticCurveTo(174, 160, 164, 160); c.lineTo(36, 160); c.quadraticCurveTo(26, 160, 26, 150); c.closePath(); c.fillStyle = c2; c.fill(); c.strokeStyle = p2shade(c2, -0.3); c.lineWidth = 3; c.stroke();
+      for (let x = 42; x < 166; x += 14) line(c, x, 106, x, 152, p2shade(c2, -0.18), 2.6);
+      ell(c, 100, 30, 22, 20, p2shade(c2, 0.12)); c.strokeStyle = p2shade(c2, -0.3); c.lineWidth = 3; c.stroke();
+      for (const p of [[-8, -6], [8, -8], [0, 6], [-12, 8], [12, 6]]) ell(c, 100 + p[0], 30 + p[1], 5, 4, "rgba(255,255,255,0.45)");
+      // hat dome outline redrawn on top of cuff
+      c.beginPath(); c.moveTo(34, 100); c.quadraticCurveTo(34, 36, 100, 36); c.quadraticCurveTo(166, 36, 166, 100); c.strokeStyle = edge; c.lineWidth = 3; c.stroke();
+    }
+    if (d.item !== "hat") { c.strokeStyle = edge; c.lineWidth = 3; c.stroke(g.p); }
+    // patches
+    if (!opt.noPatches) {
+      d.patches.forEach((p, i) => {
+        const r = 15 * p.z;
+        drawSticker(c, p.s, p.x, p.y, r);
+        if (opt.sel === i) { c.save(); c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeStyle = "#a77bff"; c.beginPath(); c.arc(p.x, p.y, r + 4, 0, TAU); c.stroke(); c.restore(); }
+      });
+    }
+    c.restore();
+  }
+
+  function cloNewDesign() {
+    return { id: "", item: "hoodie", c1: "#ff9ecb", c2: "#ffffff", pat: "solid", patches: [], name: cloSuggest("hoodie") };
+  }
+  function cloSuggest(item) { return CLO_ADJ[(Math.random() * CLO_ADJ.length) | 0] + " " + (CLO_NAMES[item] || "Outfit"); }
+  function cloClean(v) {
+    if (!v || typeof v !== "object") return null;
+    const hex = (s, d) => (typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : d);
+    const out = {
+      id: typeof v.id === "string" ? v.id.slice(0, 24) : "", item: CLO_ITEMS.indexOf(v.item) >= 0 ? v.item : "hoodie",
+      c1: hex(v.c1, "#ff9ecb"), c2: hex(v.c2, "#ffffff"), pat: CLO_PATS.some((p) => p.id === v.pat) ? v.pat : "solid",
+      name: typeof v.name === "string" && v.name.trim() ? v.name.trim().slice(0, 26) : "My Outfit", patches: []
+    };
+    if (Array.isArray(v.patches)) for (const p of v.patches.slice(0, CLO_MAXP)) {
+      if (p && CLO_STICKERS.some((s) => s.id === p.s) && isFinite(p.x) && isFinite(p.y)) out.patches.push({ s: p.s, x: clamp(Number(p.x), 4, 196), y: clamp(Number(p.y), 4, 196), z: [0.75, 1, 1.4].indexOf(Number(p.z)) >= 0 ? Number(p.z) : 1 });
+    }
+    return out;
+  }
+  const clo = {
+    cur: null, closet: [], tab: "item", sel: "kitty", t: 0, wig: 0, drag: null, msg: "", msgT: 0, built: false, dirty: false, delArm: null, delT: 0,
+    G: { ox: 0, oy: 0, sz: 200 },
+    load() {
+      try {
+        const v = JSON.parse(localStorage.getItem(CLO_KEY) || "null");
+        if (v && typeof v === "object") {
+          this.cur = cloClean(v.cur);
+          if (Array.isArray(v.closet)) this.closet = v.closet.map(cloClean).filter(Boolean).slice(0, 24);
+        }
+      } catch (e) {}
+      if (!this.cur) this.cur = cloNewDesign();
+    },
+    save() { try { localStorage.setItem(CLO_KEY, JSON.stringify({ v: 1, cur: this.cur, closet: this.closet })); } catch (e) {} },
+    init() {
+      if (this.built) return; this.built = true; this.load(); this.renderUI();
+    },
+    enter() { this.init(); this.resize(); this.wig = 0.6; },
+    resize() {
+      const top = 46, sz = Math.max(120, Math.min(W - 16, H - top - 8, 600));
+      this.G.sz = sz; this.G.ox = (W - sz) / 2; this.G.oy = top + (H - top - sz) / 2;
+    },
+    toG(x, y) { const G = this.G; return [(x - G.ox) / (G.sz / 200), (y - G.oy) / (G.sz / 200)]; },
+    patchAt(gx, gy) {
+      const ps = this.cur.patches;
+      for (let i = ps.length - 1; i >= 0; i--) if (Math.hypot(gx - ps[i].x, gy - ps[i].y) <= 15 * ps[i].z + 4) return i;
+      return -1;
+    },
+    insideGarment(gx, gy) { const hp = GARM[this.cur.item].hp; cloHit.setTransform(1, 0, 0, 1, 0, 0); for (const p of hp) if (cloHit.isPointInPath(p, gx, gy)) return true; return false; },
+    say(m) { this.msg = m; this.msgT = 2.2; },
+    down(pid, x, y) {
+      const [gx, gy] = this.toG(x, y);
+      const hit = this.patchAt(gx, gy);
+      if (hit >= 0) { const p = this.cur.patches[hit]; this.cur.patches.push(this.cur.patches.splice(hit, 1)[0]); this.drag = { i: this.cur.patches.length - 1, dx: p.x - gx, dy: p.y - gy, moved: false, fresh: false, sx: x, sy: y }; return; }
+      if (this.tab === "patches" && this.sel && this.insideGarment(gx, gy)) {
+        if (this.cur.patches.length >= CLO_MAXP) { this.say("That's a lot of patches! Tap ↩ Undo ✨"); return; }
+        this.cur.patches.push({ s: this.sel, x: clamp(gx, 8, 192), y: clamp(gy, 8, 192), z: 1 });
+        this.drag = { i: this.cur.patches.length - 1, dx: 0, dy: 0, moved: false, fresh: true, sx: x, sy: y };
+        this.markDirty(); Sound.play("pop", { vol: 0.5, rate: rand(1.1, 1.5) }); sparkle(x, y); sparkle(x + 10, y - 8, "#ff9ecb"); this.renderUndo(); return;
+      }
+      if (this.insideGarment(gx, gy)) { this.wig = 1; Sound.play("mochi", { vol: 0.35, rate: 1.3 }); sparkle(x, y); }
+    },
+    move(pid, x, y) {
+      const d = this.drag; if (!d) return;
+      if (Math.hypot(x - d.sx, y - d.sy) > 6) d.moved = true;
+      if (!d.moved) return;
+      const [gx, gy] = this.toG(x, y); const p = this.cur.patches[d.i]; if (!p) return;
+      p.x = clamp(gx + d.dx, 6, 194); p.y = clamp(gy + d.dy, 6, 194); this.dirty = true;
+    },
+    up() {
+      const d = this.drag; if (!d) return; this.drag = null;
+      const p = this.cur.patches[d.i]; if (!p) return;
+      if (d.moved) { this.markDirty(); }
+      else if (!d.fresh) { p.z = p.z === 1 ? 1.4 : p.z === 1.4 ? 0.75 : 1; this.markDirty(); Sound.play("pop", { vol: 0.35, rate: 1.0 + p.z * 0.2 }); }
+    },
+    markDirty() { this.dirty = true; this.save(); },
+    setItem(it) { this.cur.item = it; if (!this.cur.nameCustom) this.cur.name = cloSuggest(it); this.wig = 1; this.markDirty(); this.renderUI(); Sound.play("pop", { vol: 0.5, rate: 1.1 }); },
+    update(dt) {
+      this.t += dt; if (this.wig > 0) this.wig = Math.max(0, this.wig - dt * 0.9);
+      if (this.msgT > 0) this.msgT -= dt;
+      if (this.delT > 0) { this.delT -= dt; if (this.delT <= 0 && this.delArm) { this.delArm = null; if (this.tab === "closet") this.renderUI(); } }
+    },
+    paint(c, share) {
+      c.save(); c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillStyle = "#6e3d78"; c.font = "900 " + (W < 520 ? 21 : 27) + "px " + UIFONT;
+      c.fillText("✨ " + this.cur.name + " ✨", W / 2, 24);
+      const rot = share ? 0 : Math.sin(this.t * 1.3) * 0.014 + Math.sin(this.wig * 14) * this.wig * 0.07;
+      const G = this.G;
+      drawGarment(c, this.cur, G.ox, G.oy, G.sz, { rot, noPatches: false, sel: share || !this.drag ? -1 : this.drag.i });
+      if (!share) {
+        if (this.tab === "patches" && !this.cur.patches.length && this.msgT <= 0) { c.font = "800 13px " + UIFONT; c.fillStyle = "#9a6aa0"; c.fillText("Pick a patch, then tap the outfit — drag to move, tap to resize", W / 2, H - 14); }
+        if (this.msgT > 0) { c.globalAlpha = clamp(this.msgT / 0.4, 0, 1); const tw = Math.min(W - 24, 280); c.fillStyle = "#ffffffee"; roundRect(c, W / 2 - tw / 2, H - 46, tw, 34, 17); c.fill(); c.fillStyle = "#d6428a"; c.font = "900 15px " + UIFONT; c.fillText(this.msg, W / 2, H - 29); c.globalAlpha = 1; }
+      }
+      c.restore();
+    },
+    draw(c) { this.paint(c, false); },
+    snapshotCanvas() {
+      const out = document.createElement("canvas"); out.width = canvas.width; out.height = canvas.height;
+      const g = out.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      g.fillStyle = "rgba(255,255,255,0.55)"; roundRect(g, 10, 8, W - 20, H - 16, 28); g.fill();
+      this.paint(g, true); return out;
+    },
+    // ---------------- UI
+    thumb(w, h, fn) { const cv = document.createElement("canvas"); const k = Math.min(DPR, 2); cv.width = w * k; cv.height = h * k; cv.style.width = w + "px"; cv.style.height = h + "px"; const g = cv.getContext("2d"); g.setTransform(k, 0, 0, k, 0, 0); fn(g, w, h); return cv; },
+    renderUI() {
+      const tabsEl = $("cloTabs"), optsEl = $("cloOpts"); if (!tabsEl || !optsEl) return;
+      const TABS = [["item", "👚", "Item"], ["color", "🎨", "Color"], ["trim", "🎀", "Trim"], ["pattern", "🔶", "Pattern"], ["patches", "🏷️", "Patches"], ["closet", "👗", "Closet"]];
+      tabsEl.textContent = "";
+      for (const t of TABS) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "stab" + (this.tab === t[0] ? " active" : ""); b.dataset.tab = t[0];
+        b.setAttribute("aria-label", t[2]); b.textContent = t[1] + (this.tab === t[0] ? " " + t[2] : "");
+        b.addEventListener("click", () => { unlock(); this.tab = t[0]; this.renderUI(); });
+        tabsEl.appendChild(b);
+      }
+      optsEl.textContent = ""; const d = this.cur;
+      const chip = (cls, child, label, onclick, active) => { const b = document.createElement("button"); b.type = "button"; b.className = cls + (active ? " active" : ""); b.setAttribute("aria-label", label); if (child) b.appendChild(child); b.addEventListener("click", () => { unlock(); onclick(b); }); optsEl.appendChild(b); return b; };
+      const lab = (txt) => { const s = document.createElement("span"); s.textContent = txt; return s; };
+      if (this.tab === "item") {
+        for (const it of CLO_ITEMS) {
+          const wrap = document.createElement("span"); wrap.className = "clo-chipin";
+          wrap.appendChild(this.thumb(34, 34, (g) => drawGarment(g, { item: it, c1: d.c1, c2: d.c2, pat: d.pat, patches: [] }, 0, 0, 34, { noPatches: true })));
+          wrap.appendChild(lab(CLO_NAMES[it]));
+          chip("opt-chip clo-chip", wrap, CLO_NAMES[it], () => this.setItem(it), d.item === it).dataset.item = it;
+        }
+      } else if (this.tab === "color" || this.tab === "trim") {
+        const key = this.tab === "color" ? "c1" : "c2";
+        for (const col of CLO_COLORS) { const b = chip("clo-dot", null, "Color " + col, () => { d[key] = col; this.wig = 0.5; this.markDirty(); Sound.play("pop", { vol: 0.4, rate: 1.2 }); this.renderUI(); }, d[key] === col); b.style.setProperty("--c", col); b.dataset.color = col; }
+      } else if (this.tab === "pattern") {
+        for (const p of CLO_PATS) {
+          const wrap = document.createElement("span"); wrap.className = "clo-chipin";
+          wrap.appendChild(this.thumb(34, 34, (g) => { g.save(); roundRect(g, 1, 1, 32, 32, 9); g.clip(); g.fillStyle = d.c1; g.fillRect(0, 0, 34, 34); g.scale(0.17, 0.17); drawPattern(g, p.id, d.c1, d.c2); g.restore(); g.lineWidth = 2; g.strokeStyle = p2shade(d.c1, -0.3); roundRect(g, 1, 1, 32, 32, 9); g.stroke(); }));
+          wrap.appendChild(lab(p.name));
+          chip("opt-chip clo-chip", wrap, p.name + " pattern", () => { d.pat = p.id; this.wig = 0.6; this.markDirty(); Sound.play("pop", { vol: 0.45, rate: 1.0 }); this.renderUI(); }, d.pat === p.id).dataset.pat = p.id;
+        }
+      } else if (this.tab === "patches") {
+        for (const s of CLO_STICKERS) {
+          const b = chip("clo-stk", this.thumb(40, 40, (g) => drawSticker(g, s.id, 20, 20, 17)), s.name + " patch", () => { this.sel = s.id; this.renderUI(); Sound.play("pop", { vol: 0.35, rate: 1.4 }); }, this.sel === s.id); b.dataset.sticker = s.id;
+        }
+        chip("mini-pill reset", lab("↩ Undo"), "Undo last patch", () => { if (d.patches.length) { d.patches.pop(); this.markDirty(); Sound.play("pop", { vol: 0.3, rate: 0.8 }); } }).id = "cloUndo";
+        const clr = chip("mini-pill wobble", lab("🧹 Clear"), "Clear all patches", () => {
+          if (!d.patches.length) return;
+          if (!this.clearArm) { this.clearArm = true; clr.textContent = "Sure? 🧹"; clearTimeout(this.clearT); this.clearT = setTimeout(() => { this.clearArm = false; if (this.tab === "patches") this.renderUI(); }, 2500); return; }
+          this.clearArm = false; d.patches.length = 0; this.markDirty(); this.renderUI(); this.say("All clean! ✨");
+        }); clr.id = "cloClear";
+      } else {
+        chip("mini-pill sl-save", lab("💾 Save"), "Save to my closet", () => this.saveToCloset()).id = "cloSave";
+        chip("mini-pill accent", lab("🎲 Name"), "Pick a new name", () => { d.name = cloSuggest(d.item); d.nameCustom = false; this.markDirty(); this.say("Name: " + d.name); }).id = "cloName";
+        chip("mini-pill reset", lab("➕ New"), "Start a new design", () => { this.cur = cloNewDesign(); this.dirty = false; this.wig = 1; this.save(); this.say("Fresh design! 🌈"); this.renderUI(); }).id = "cloNew";
+        if (!this.closet.length) { const e = document.createElement("span"); e.className = "clo-empty"; e.textContent = "Your closet is empty — save an outfit!"; optsEl.appendChild(e); }
+        this.closet.forEach((cd, i) => {
+          const wrap = document.createElement("span"); wrap.className = "clo-saved"; wrap.dataset.idx = String(i);
+          const lb = document.createElement("button"); lb.type = "button"; lb.className = "clo-load"; lb.setAttribute("aria-label", "Wear " + cd.name);
+          lb.appendChild(this.thumb(46, 46, (g) => drawGarment(g, cd, 0, 0, 46, { noPatches: false })));
+          lb.addEventListener("click", () => { unlock(); this.cur = cloClean(JSON.parse(JSON.stringify(cd))); this.dirty = false; this.wig = 1; this.save(); Sound.play("pop", { vol: 0.5, rate: 1.3 }); sparkle(W / 2, H / 2); sparkle(W / 2 - 40, H / 2 - 20, "#ff9ecb"); this.say("Wearing " + cd.name + " 💖"); });
+          const del = document.createElement("button"); del.type = "button"; del.className = "clo-del" + (this.delArm === cd.id ? " arm" : ""); del.setAttribute("aria-label", this.delArm === cd.id ? "Tap again to delete" : "Delete " + cd.name); del.textContent = this.delArm === cd.id ? "Sure?" : "✕";
+          del.addEventListener("click", () => {
+            unlock();
+            if (this.delArm !== cd.id) { this.delArm = cd.id; this.delT = 2.5; this.renderUI(); return; }
+            this.delArm = null; this.closet = this.closet.filter((x) => x.id !== cd.id); if (this.cur.id === cd.id) this.cur.id = ""; this.save(); this.renderUI(); this.say("Removed from closet");
+          });
+          wrap.appendChild(lb); wrap.appendChild(del); optsEl.appendChild(wrap);
+        });
+      }
+    },
+    renderUndo() { /* patches tab keeps its row; nothing to refresh */ },
+    saveToCloset() {
+      const d = this.cur;
+      const snap = cloClean(JSON.parse(JSON.stringify(d)));
+      const ex = d.id ? this.closet.findIndex((x) => x.id === d.id) : -1;
+      if (ex >= 0) { snap.id = d.id; this.closet[ex] = snap; }
+      else {
+        if (this.closet.length >= 24) { this.say("Closet is full — remove one first 💭"); return; }
+        snap.id = "c" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); d.id = snap.id; this.closet.unshift(snap);
+      }
+      this.dirty = false; this.save(); this.renderUI(); this.say("Saved to your closet! 👗"); Sound.chime && Sound.ac && Sound.chime(Sound.ac.currentTime + 0.02);
+      burst(W / 2, H * 0.4, 26, CONFETTI, { sp0: 100, sp1: 300, max: 1.3, size: 9, up: 160, g: 360 });
+    },
+    leave() { this.drag = null; }
+  };
+
   // ---------------------------------------------------------------- mode manager
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn };
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -3609,6 +4267,8 @@
     avatar: "Tap your doll to wave & sparkle! ✨",
     maker: "Design your squishy & tap to squish it!",
     color: "Pick a color, then tap its numbers!",
+    clickers: "Tap the animal faces — click, clack & pop!",
+    clothing: "Design your outfit — pick, color & add patches!",
   };
 
   function setMode(m) {
@@ -3633,6 +4293,8 @@
     $("dumplingTools").hidden = m !== "dumplings";
     $("slimeTools").hidden = m !== "slime";
     $("colorTools").hidden = m !== "color";
+    $("clickerTools").hidden = m !== "clickers";
+    $("clothingTools").hidden = m !== "clothing";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -3731,7 +4393,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-20-saiges-world-7";
+  const APP_BUILD_VERSION = "2026-12-20-saiges-world-8";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -3838,7 +4500,9 @@
     "mxupujox-fxe50k": { status: "Completed" },
     "mxw7249g-gis09u": { status: "Completed" },
     "mxunlrhj-2ycriw": { status: "Completed" },
-    "mxupc285-dkdlnm": { status: "Denied", note: "Added Share button" }
+    "mxupc285-dkdlnm": { status: "Denied", note: "Added Share button" },
+    "mxwif8et-cvmo31": { status: "Completed" },
+    "mxwqw29t-vhwu4k": { status: "Completed" }
   };
   let remoteIdeas = null; // { items: {id:{text,ts,status,note}}, map: {id:{status,note}} }
   function normStatus(v) {
@@ -3986,6 +4650,8 @@
 
   // Debug/test hook (read-only state + local test helpers; no data leaves the device)
   window.__cbn = cbn;
+  window.__clk = clk;
+  window.__clo = clo;
   window.__squishy = {
     get mode() { return mode; },
     get frames() { return frames; },
