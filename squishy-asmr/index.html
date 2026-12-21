@@ -13,7 +13,7 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-2">
+<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-3">
 </head>
 <body class="on-hub">
 <div id="app">
@@ -47,7 +47,7 @@
   <section id="hub" class="hub" aria-label="Main menu">
     <h2 class="hubtitle">What shall we play? ✨</h2>
     <div class="hubgrid">
-    <button class="hubcard wide new" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint cute pictures!</span><span class="hub-new">NEW! ✨</span></button>
+    <button class="hubcard wide new" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Coloring Book</span><span class="hub-sub">Paint inside the lines!</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard new" type="button" data-go="clickers"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Animal Clickers</span><span class="hub-sub">Click, clack &amp; pop!</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard new" type="button" data-go="clothing"><span class="hub-emoji" aria-hidden="true">👗</span><span class="hub-name">Clothing Maker</span><span class="hub-sub">Design your outfits</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard wide new" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">Step-by-step lessons</span><span class="hub-new">NEW! ✨</span></button>
@@ -123,15 +123,30 @@
 
     <div id="colorTools" class="cbn-tools" hidden>
       <div id="cbnPicker" class="cbn-picker" role="group" aria-label="Pick a picture"></div>
+      <div class="cbn-bar">
+        <div class="cbn-seg" role="group" aria-label="Coloring style">
+          <button id="cbnModeNum" class="cbn-segb" type="button" aria-pressed="false" aria-label="Color by number">🔢<span class="cbn-seglbl"> Numbers</span></button>
+          <button id="cbnModePaint" class="cbn-segb on" type="button" aria-pressed="true" aria-label="Free paint">🖌️<span class="cbn-seglbl"> Paint</span></button>
+        </div>
+        <button id="cbnLines" class="mini-pill cbn-lines on" type="button" aria-pressed="true" aria-label="Stay inside the lines">🔒 In Lines</button>
+        <span class="tut-ctl" data-tut="color"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span>
+      </div>
+      <div id="cbnBrushes" class="cbn-brushes" role="group" aria-label="Brushes and sizes"></div>
       <div class="cbn-palrow">
         <div id="cbnPalette" class="cbn-palette" role="group" aria-label="Color palette"></div>
-        <button id="cbnReset" class="mini-pill reset" type="button" aria-label="Start this picture over">🔄 Reset</button>
+        <div id="cbnFree" class="cbn-free" role="group" aria-label="Paint colors"></div>
+        <div class="cbn-side">
+          <button id="cbnUndo" class="mini-pill cbn-ic" type="button" aria-label="Undo">↩️</button>
+          <button id="cbnClear" class="mini-pill cbn-ic reset" type="button" aria-label="Clear my painting">🗑️</button>
+          <button id="cbnReset" class="mini-pill reset" type="button" aria-label="Start this picture over">🔄 Reset</button>
+        </div>
       </div>
     </div>
     <div id="clickerTools" class="clk-tools" hidden><div id="clkStyles" class="clk-styles" role="group" aria-label="Click sound style"></div></div>
     <div id="clothingTools" class="studio-panel" hidden>
       <div class="studio-tabs" id="cloTabs" role="group" aria-label="Clothing studio sections"></div>
       <div class="studio-opts clo-opts" id="cloOpts"></div>
+      <div class="tut-row"><span class="tut-ctl" data-tut="clothing"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
     </div>
     <div id="drawTools" class="drw-tools" hidden>
       <div id="drwPacks" class="drw-packs" role="group" aria-label="Difficulty packs"></div>
@@ -146,7 +161,7 @@
         <button id="drwNext" class="mini-pill drw-next" type="button">Next Step ▶</button>
         <button id="drwGuide" class="mini-pill" type="button" aria-pressed="true">👁️ Guide On</button>
       </div>
-      <p id="drwTip" class="drw-tip" aria-live="polite"></p>
+      <div class="drw-tiprow"><p id="drwTip" class="drw-tip" aria-live="polite"></p><span class="tut-ctl" data-tut="draw"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
       <div id="drwColors" class="drw-colors" role="group" aria-label="Colors"></div>
       <div id="drwBrushes" class="drw-brushrow" role="group" aria-label="Brush"></div>
       <div class="drw-toolrow">
@@ -182,11 +197,12 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-21-saiges-world-2"></script>
-<script src="draw-lessons.js?v=2026-12-21-saiges-world-2"></script>
-<script src="app.js?v=2026-12-21-saiges-world-2"></script>
-<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-2"></script>
-<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-2"></script>
-<script src="share.js?v=2026-12-21-saiges-world-2"></script>
+<script src="cbn-data.js?v=2026-12-21-saiges-world-3"></script>
+<script src="draw-lessons.js?v=2026-12-21-saiges-world-3"></script>
+<script src="tutorials.js?v=2026-12-21-saiges-world-3"></script>
+<script src="app.js?v=2026-12-21-saiges-world-3"></script>
+<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-3"></script>
+<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-3"></script>
+<script src="share.js?v=2026-12-21-saiges-world-3"></script>
 </body>
 </html>
