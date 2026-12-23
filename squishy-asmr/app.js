@@ -4706,18 +4706,20 @@
   // Geometry lives in draw-lessons.js. Strokes are drawn to an offscreen white "paper" (the guide is a separate overlay, so the eraser never touches it).
   // 100% on-device: no camera, no photos, no network. Gallery = small canvas drawings in localStorage.
   const DRW_KEY = "saigesWorld.drawings.v1";
-  const DRW_MAX = 16, DRW_UNDO = 30, DRW_PX = 900, DRW_THUMB = 520;
+  const DRW_MAX = 32, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
   const DRW_SIZES = [["S", 2.5, 7], ["M", 5, 11], ["L", 9, 17], ["XL", 15, 24]];
-  const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🌸", "Pastel"], ["glitter", "✨", "Glitter"]];
+  const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"]];
+  const DRW_TITLES = ["Sunny Masterpiece", "Star Sketch", "Cozy Creation", "Happy Doodle", "Rainbow Daydream", "Little Wonder", "Bright Idea", "Sweet Scribble"];
+  const DRW_MEM_KEY = "saigesWorld.drawMemory.v1";
   const DRW_CLEAR_HTML = "🗑️<span class=\"drw-lbl\"> Clear</span>";
   const DRW_PROG_KEY = "saigesWorld.drawProgress.v1";
   const DRW_PACKS = (window.DrawLessons && window.DrawLessons.PACKS) || [];
   function drwMk(cls, txt, label) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = txt; if (label) b.setAttribute("aria-label", label); return b; }
-  const DRW_COLORS = [["Ink", "#3b2a4a"], ["Pink", "#ff8fc7"], ["Hot Pink", "#ff4fa3"], ["Red", "#ff5a5f"], ["Coral", "#ff8f6b"], ["Peach", "#ffd0a8"], ["Yellow", "#ffd84d"],
-    ["Mint", "#8fe6c0"], ["Green", "#4cc26a"], ["Sky Blue", "#8fc9ff"], ["Blue", "#4f7cff"], ["Purple", "#b58cff"], ["Brown", "#9a6a45"], ["White", "#ffffff"]];
+  const DRW_COLORS = [["Ink", "#1f2340"], ["Slate", "#6b7090"], ["White", "#ffffff"], ["Red", "#e5484d"], ["Orange", "#f28c28"], ["Yellow", "#f5c518"], ["Green", "#4caf50"], ["Teal", "#2e9e8f"],
+    ["Blue", "#3a86ff"], ["Indigo", "#5b6fd6"], ["Purple", "#8e5bd6"], ["Pink", "#f2a7c3"], ["Brown", "#8d5a3b"], ["Peach", "#f6d7b0"], ["Sky Blue", "#9ad0f5"], ["Mint", "#b8e0a8"]];
   const drw = {
     L: (window.DrawLessons && window.DrawLessons.list) || [], lesson: null, step: 0, done: false, guide: true,
-    color: DRW_COLORS[0][1], size: 1, eraser: false, brush: "pencil", pack: "all", prog: { v: 1, lessons: {} }, cov: [], demo: null, sugStage: -1, starAnim: null, lastStars: 0, fb: 0,
+    color: DRW_COLORS[0][1], size: 1, eraser: false, brush: "pencil", pack: "animals", memory: false, memBadges: {}, artSeq: 0, prog: { v: 1, lessons: {} }, cov: [], demo: null, sugStage: -1, starAnim: null, lastStars: 0, fb: 0,
     paper: null, pg: null, base: null, strokes: [], cur: null, pid: null, cleared: null, dirty: false,
     A: 280, ox: 0, oy: 0, S: 1, t: 0, built: false, armClear: 0, armDel: null, gallery: [],
     // ---- setup
@@ -4732,7 +4734,7 @@
       const mkBtn = drwMk;
       this.renderLessons();
       const packs = $("drwPacks");
-      for (const [id, label] of [["all", "All"], [1, "⭐ Starter"], [2, "⭐⭐ Level Up"], [3, "⭐⭐⭐ Pro"]]) {
+      for (const [id, label] of DRW_PACKS.map((p) => [p.id, p.name])) {
         const b = mkBtn("mini-pill drw-pack", label, label + " lessons"); b.dataset.pack = String(id); b.setAttribute("aria-pressed", "false");
         b.addEventListener("click", () => { unlock(); this.pack = id; this.renderLessons(); this.refreshSteps(); Sound.play("pop", { vol: 0.25, rate: 1.2 }); });
         packs.appendChild(b);
@@ -4768,19 +4770,20 @@
       $("drwNext").addEventListener("click", () => { unlock(); this.go(1); });
       $("drwGuide").addEventListener("click", () => { unlock(); this.guide = !this.guide; this.refreshSteps(); Sound.play("pop", { vol: 0.25, rate: 1 }); });
       $("drwDemo").addEventListener("click", () => { unlock(); this.startDemo(); Sound.play("pop", { vol: 0.25, rate: 1.3 }); });
+      $("drwMemory").addEventListener("click", () => { unlock(); this.toggleMemory(); });
     },
     renderLessons() {
       const les = $("drwLessons"); if (!les) return; les.textContent = "";
       const list = this.L.filter((L) => this.pack === "all" || L.pack === this.pack).concat([{ id: "free", name: "Free Draw", emoji: "✏️", pack: 0 }]);
       for (const L of list) {
-        const pr = L.id === "free" ? null : this.prog.lessons[L.id], pk = DRW_PACKS.find((p) => p.id === L.pack);
+        const pr = L.id === "free" ? null : this.prog.lessons[L.id], pk = DRW_PACKS.find((p) => p.id === L.pack), mem = L.id !== "free" && !!this.memBadges[L.id];
         const b = drwMk("cbn-tab drw-tab", "", L.name); b.dataset.id = L.id; b.dataset.pack = String(L.pack);
-        b.title = L.name + (pk ? " — " + pk.name + " " + pk.stars : "") + (pr ? " · earned " + "⭐".repeat(pr.stars) : "");
+        b.title = L.name + (pk ? " — " + pk.name : "") + (pr ? " · earned " + "⭐".repeat(pr.stars) : "") + (mem ? " · 🏅 Memory Artist" : "");
         const e = document.createElement("span"); e.className = "cbn-tab-emoji"; e.textContent = L.emoji;
         const n = document.createElement("span"); n.className = "cbn-tab-name"; n.textContent = L.name;
         const sub = document.createElement("span"); sub.className = "drw-sub"; sub.textContent = pr ? "★".repeat(pr.stars) : "";
         b.append(e, n); b.appendChild(sub);
-        if (pk) { const lv = document.createElement("span"); lv.className = "drw-lv"; lv.textContent = pr ? "★".repeat(pr.stars) : "•".repeat(pk.id); b.appendChild(lv); }
+        if (pk) { const lv = document.createElement("span"); lv.className = "drw-lv"; lv.textContent = (mem ? "🏅" : "") + (pr ? "★".repeat(pr.stars) : ""); b.appendChild(lv); }
         b.addEventListener("click", () => { unlock(); this.pickLesson(L.id); }); les.appendChild(b);
       }
       this.updatePackUI();
@@ -4789,7 +4792,8 @@
       for (const b of document.querySelectorAll(".drw-pack")) { const on = b.dataset.pack === String(this.pack); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       const done = this.L.filter((L) => this.prog.lessons[L.id]), stars = done.reduce((a, L) => a + this.prog.lessons[L.id].stars, 0), bd = $("drwBadge");
       if (bd) bd.textContent = "🏅 " + done.length + "/" + this.L.length + (stars ? " · ⭐ " + stars : "");
-      for (const p of DRW_PACKS) { const n = this.L.filter((L) => L.pack === p.id && this.prog.lessons[L.id]).length, t = this.L.filter((L) => L.pack === p.id).length, b = document.querySelector('.drw-pack[data-pack="' + p.id + '"]'); if (b) b.textContent = p.stars + " " + p.name + (n ? " " + n + "/" + t : ""); }
+      for (const p of DRW_PACKS) { const n = this.L.filter((L) => L.pack === p.id && this.prog.lessons[L.id]).length, t = this.L.filter((L) => L.pack === p.id).length, b = document.querySelector('.drw-pack[data-pack="' + p.id + '"]'); if (b) b.textContent = p.name + (n ? " " + n + "/" + t : ""); }
+      const mb = $("drwMemBadge"); if (mb) mb.hidden = !(this.lesson && this.memBadges[this.lesson]);
     },
     loadProg() {
       let v = null; try { v = JSON.parse(localStorage.getItem(DRW_PROG_KEY) || "null"); } catch (e) {}
@@ -4800,10 +4804,23 @@
     saveProg() { try { localStorage.setItem(DRW_PROG_KEY, JSON.stringify(this.prog)); } catch (e) {} },
     // ---- lesson / steps
     cur_() { return this.lesson ? window.DrawLessons.byId[this.lesson] : null; },
+    loadMem() {
+      let v = null; try { v = JSON.parse(localStorage.getItem(DRW_MEM_KEY) || "null"); } catch (e) {}
+      const out = {}; if (v && typeof v === "object") for (const L of this.L) if (v[L.id]) out[L.id] = 1;
+      this.memBadges = out;
+    },
+    saveMem() { try { localStorage.setItem(DRW_MEM_KEY, JSON.stringify(this.memBadges)); } catch (e) {} },
+    toggleMemory() {
+      if (!this.cur_()) return;
+      this.memory = !this.memory; this.demo = null;
+      if (this.memory) { this.say("Memory Mode! Draw it from memory, no guide 🧠"); } else this.say("Guide is back! 👁️");
+      this.refreshSteps(); this.renderLessons(); Sound.play("pop", { vol: 0.25, rate: this.memory ? 1.3 : 1 });
+    },
     pickLesson(id) {
       const had = this.dirty && this.strokes.length;
       if (id === (this.lesson || "free") && !this.done) return;
       this.lesson = id === "free" ? null : id; this.step = 0; this.done = false; this.cov = []; this.sugStage = -1; this.starAnim = null;
+      if (!this.lesson) this.memory = false;
       if (had) { this.clearPaper(); this.say("Fresh paper! Tap ↩ Undo to get your drawing back 💖"); }
       this.refreshSteps(); this.suggest(); this.startDemo(); Sound.play("pop", { vol: 0.35, rate: 1.1 });
     },
@@ -4825,26 +4842,29 @@
       const L = this.cur_(); if (!L || this.done) return; const st = L.steps[this.step]; if (!st || this.sugStage === st.stage) return;
       this.sugStage = st.stage; this.brush = ["pencil", "marker", "pastel"][st.stage]; this.eraser = false;
       if (st.stage === 2 && this.color === DRW_COLORS[0][1]) this.color = "#ff8fc7";
-      this.refreshTools(); this.say(["Sketch time! Light pencil lines ✏️", "Ink time! Trace it with the marker 🖊️", "Color & Shade! Pastel + a little glitter 🌸✨"][st.stage]);
+      this.refreshTools(); this.say(["Sketch time! Light pencil lines ✏️", "Ink time! Trace it with the marker 🖊️", "Color & Shade! Crayon + a little glitter 🖍️✨"][st.stage]);
     },
     startDemo() {
       const L = this.cur_(); if (!L || this.done) { this.demo = null; return; }
+      if (this.memory) { this.demo = null; return; }
       const plan = window.DrawLessons.demoPlan(L, this.step); this.demo = plan.items.length ? { plan, t: -0.3 } : null;
     },
     refreshSteps() {
       const L = this.cur_(), free = !L, n = L ? L.steps.length : 0, st = L && !this.done ? L.steps[this.step] : null;
       for (const b of document.querySelectorAll(".drw-tab")) { const on = b.dataset.id === (this.lesson || "free"); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); if (on && b.scrollIntoView) { const p = $("drwLessons"); if (p && p.scrollWidth > p.clientWidth) { const x = b.offsetLeft - (p.clientWidth - b.offsetWidth) / 2; p.scrollLeft = Math.max(0, x); } } }
       $("drwStep").textContent = free ? "Free Draw ✏️" : "Step " + (this.done ? n : this.step + 1) + "/" + n;
-      $("drwTip").textContent = free ? "Draw anything you can imagine! 🌟" : this.done ? "Amazing! You drew a " + L.name + "! " + "⭐".repeat(this.lastStars || 2) + " Save it to your gallery! 💖" : L.steps[this.step].tip;
+      $("drwTip").textContent = free ? "Draw anything you can imagine! 🌟" : this.memory && !this.done ? "🧠 Memory Mode: draw it from memory, no guide!" : this.done ? "Amazing! You drew a " + L.name + "! " + "⭐".repeat(this.lastStars || 2) + " Save it to your gallery! 💖" : L.steps[this.step].tip;
       $("drwBack").disabled = free || (!this.done && this.step === 0);
       $("drwNext").disabled = free;
       $("drwNext").textContent = !free && (this.step === n - 1 || this.done) ? "Finish! 🎉" : "Next Step ▶";
-      $("drwGuide").disabled = free; $("drwGuide").setAttribute("aria-pressed", this.guide ? "true" : "false");
-      $("drwGuide").textContent = this.guide ? "👁️ Guide On" : "🙈 Guide Off";
+      $("drwGuide").disabled = free || this.memory; $("drwGuide").setAttribute("aria-pressed", this.guide && !this.memory ? "true" : "false");
+      $("drwGuide").textContent = this.guide && !this.memory ? "👁️ Guide On" : "🙈 Guide Off";
+      const mm = $("drwMemory"); mm.disabled = free; mm.setAttribute("aria-pressed", this.memory ? "true" : "false"); mm.classList.toggle("active", this.memory);
+      mm.textContent = this.memory ? "🧠 Memory: On" : "🧠 Memory: Off";
       const sr = $("drwStageRow"); sr.hidden = free;
       const cur = free ? -1 : this.done ? 3 : st.stage;
       for (const li of document.querySelectorAll("#drwStages li")) { const k = Number(li.dataset.s); li.classList.toggle("on", k === cur); li.classList.toggle("past", k < cur); if (k === cur) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); }
-      $("drwDemo").disabled = free || this.done;
+      $("drwDemo").disabled = free || this.done || this.memory;
       this.updatePackUI();
     },
     refreshTools() {
@@ -4958,7 +4978,9 @@
       const stars = n && sum / n >= 0.4 ? 3 : 2; this.lastStars = stars;
       const prev = this.prog.lessons[L.id];
       this.prog.lessons[L.id] = { stars: Math.max(prev ? prev.stars : 0, stars), done: 1, runs: (prev ? prev.runs : 0) + 1, ts: new Date().toISOString() };
-      this.saveProg(); this.renderLessons(); this.starAnim = { t: 0, n: stars };
+      this.saveProg();
+      if (this.memory && !this.memBadges[L.id]) { this.memBadges[L.id] = 1; this.saveMem(); this.say("🏅 Memory Artist badge earned!"); }
+      this.renderLessons(); this.starAnim = { t: 0, n: stars };
     },
     // ---- celebration
     celebrate(fresh) {
@@ -4993,22 +5015,23 @@
     saveToGallery() {
       if (!this.strokes.length && !this.dirty) { this.say("Draw something first! ✏️"); return; }
       const L = this.cur_();
-      this.gallery.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lesson: L ? L.name : "Free Draw", emoji: L ? L.emoji : "✏️", ts: new Date().toISOString(), img: this.thumbURL() });
+      const title = DRW_TITLES[(this.gallery.length + (this.artSeq++)) % DRW_TITLES.length];
+      this.gallery.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, lesson: L ? L.name : "Free Draw", emoji: L ? L.emoji : "✏️", ts: new Date().toISOString(), img: this.thumbURL() });
       while (this.gallery.length > DRW_MAX) this.gallery.shift();
       const ok = this.persistGallery(); this.dirty = false; this.refreshTools(); this.renderGallery();
-      this.say(ok ? "Saved to your Art Gallery! 🖼️💖" : "Oops, no room to save 💭");
+      this.say(ok ? "Saved to your Art Book! 📖💖" : "Oops, no room to save 💭");
       if (ok) { burst(W / 2, H * 0.4, 22, CONFETTI, { sp0: 100, sp1: 300, max: 1.2, size: 9, up: 160, g: 360 }); if (Sound.ac && Sound.enabled) Sound.chime(Sound.ac.currentTime + 0.02); }
     },
     openGallery(open) { $("drwGallery").hidden = !open; if (open) this.renderGallery(); },
     renderGallery() {
       const grid = $("drwGrid"); grid.textContent = ""; this.armDel = null;
-      $("drwGalTitle").textContent = "🖼️ My Art Gallery (" + this.gallery.length + "/" + DRW_MAX + ")";
-      if (!this.gallery.length) { const p = document.createElement("p"); p.className = "drw-empty"; p.textContent = "No drawings yet. Tap 💾 Save to keep one! ✨"; grid.appendChild(p); return; }
+      $("drwGalTitle").textContent = "📖 My Art Book (" + this.gallery.length + "/" + DRW_MAX + ")";
+      if (!this.gallery.length) { const p = document.createElement("p"); p.className = "drw-empty"; p.textContent = "No drawings yet. Tap 💾 Save to keep one in your Art Book! ✨"; grid.appendChild(p); return; }
       for (const it of this.gallery.slice().reverse()) {
         const w = document.createElement("div"); w.className = "drw-item";
         const b = document.createElement("button"); b.type = "button"; b.className = "drw-open"; b.setAttribute("aria-label", "Open " + it.lesson + " drawing");
         const im = document.createElement("img"); im.alt = it.lesson; im.src = it.img; im.width = 120; im.height = 120;
-        const cap = document.createElement("span"); const d = new Date(it.ts); cap.textContent = (it.emoji || "") + " " + it.lesson + " · " + (isNaN(d) ? "" : (d.getMonth() + 1) + "/" + d.getDate());
+        const cap = document.createElement("span"); const d = new Date(it.ts); cap.textContent = (it.title ? it.title + " · " : "") + (it.emoji || "") + " " + it.lesson;
         b.append(im, cap); b.addEventListener("click", () => { unlock(); this.loadItem(it); });
         const x = document.createElement("button"); x.type = "button"; x.className = "drw-del"; x.textContent = "✕"; x.setAttribute("aria-label", "Delete drawing");
         x.addEventListener("click", (e) => {
@@ -5029,7 +5052,7 @@
     },
     // ---- lifecycle
     enter() {
-      this.initPaper(); this.loadProg(); this.buildUI(); this.renderLessons(); this.loadGallery(); this.layout(); this.refreshSteps(); this.refreshTools();
+      this.initPaper(); this.loadProg(); this.loadMem(); this.buildUI(); this.renderLessons(); this.loadGallery(); this.layout(); this.refreshSteps(); this.refreshTools();
       if (!this.lesson && !this.entered) { this.entered = true; this.lesson = "cat"; this.refreshSteps(); this.suggest(); }
       this.startDemo();
     },
@@ -5046,7 +5069,7 @@
       c.shadowColor = "transparent"; c.clip();
       c.drawImage(this.paper, x, y, A, A);
       const L = this.cur_();
-      if (L) { c.save(); c.translate(x, y); c.scale(this.S, this.S); if (this.guide) window.DrawLessons.paintGuide(c, L, this.done ? L.steps.length : this.step, this.t); if (this.demo && !this.done) window.DrawLessons.demoPaint(c, this.demo.plan, Math.max(0, this.demo.t)); c.restore(); }
+      if (L) { c.save(); c.translate(x, y); c.scale(this.S, this.S); if (this.guide && !this.memory) window.DrawLessons.paintGuide(c, L, this.done ? L.steps.length : this.step, this.t); if (this.demo && !this.done && !this.memory) window.DrawLessons.demoPaint(c, this.demo.plan, Math.max(0, this.demo.t)); c.restore(); }
       if (this.starAnim) this.paintStars(c);
       c.restore();
     },
@@ -5064,7 +5087,7 @@
     // clean artwork on a framed card for the 📸 Share picture (no guide, no camera)
     snapshotCanvas() {
       const out = document.createElement("canvas"); out.width = 1000; out.height = 1140; const g = out.getContext("2d");
-      const L = this.cur_(), title = (L ? L.emoji + " " + L.name : "✏️ My Drawing");
+      const L = this.cur_(), title = (L ? L.emoji + " " + L.name + (this.memory ? " · 🏅 Memory" : "") : "✏️ My Drawing");
       g.shadowColor = "rgba(160,100,160,0.3)"; g.shadowBlur = 24; g.shadowOffsetY = 6; g.fillStyle = "#fffafd";
       g.beginPath(); g.moveTo(60, 30); g.arcTo(970, 30, 970, 1110, 44); g.arcTo(970, 1110, 30, 1110, 44); g.arcTo(30, 1110, 30, 30, 44); g.arcTo(30, 30, 970, 30, 44); g.closePath(); g.fill();
       g.shadowColor = "transparent"; g.fillStyle = "#6a3d78"; g.font = "800 56px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
@@ -5255,7 +5278,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-21-saiges-world-4";
+  const APP_BUILD_VERSION = "2026-12-23-saiges-world-1";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
