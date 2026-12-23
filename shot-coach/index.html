@@ -26,6 +26,12 @@
       <video id="video" class="video" playsinline muted autoplay></video>
       <canvas id="hudCanvas" class="hud-canvas" aria-label="2K Shot Meter and Pose Overlay"></canvas>
       <div id="greenFlash" class="green-flash" aria-hidden="true"></div>
+      <div id="hoopGuide" class="hoop-guide hidden" aria-hidden="true">
+        <div class="hoop-backboard"><div class="hoop-square"></div></div>
+        <div class="hoop-rim"></div>
+        <div class="hoop-net"></div>
+        <span class="hoop-label">HOOP GUIDE · line up the rim</span>
+      </div>
 
       <!-- Top Broadcast Header -->
       <header class="top-bar">
@@ -34,6 +40,7 @@
           <span id="modePill" class="pill pill-mode">JUMP</span>
           <span id="handPill" class="pill pill-hand">R-HAND</span>
           <span id="statusPill" class="pill pill-status">READY</span>
+          <span id="layoutPill" class="pill pill-layout" title="Automatic iPhone Duo layout">OUTER</span>
         </div>
         <div class="top-actions">
           <div class="zoom-group" role="group" aria-label="Zoom 0.5× to 4×">
@@ -135,6 +142,42 @@
           </div>
         </div>
 
+        <!-- iPhone Duo camera framing: zoom presets + slider + Wide Basket View + hoop guide -->
+        <div class="cam-dock" role="group" aria-label="Camera zoom and basket framing">
+          <div class="zoom-presets" role="group" aria-label="Zoom presets">
+            <button class="zoom-preset" type="button" data-zoom="0.5" aria-pressed="false">0.5× Wide</button>
+            <button class="zoom-preset" type="button" data-zoom="1" aria-pressed="false">1×</button>
+            <button class="zoom-preset" type="button" data-zoom="1.5" aria-pressed="false">1.5×</button>
+            <button class="zoom-preset" type="button" data-zoom="2" aria-pressed="false">2×</button>
+          </div>
+          <div class="zoom-slider-row">
+            <span class="zoom-slider-end" aria-hidden="true">0.5×</span>
+            <input id="zoomSlider" class="zoom-slider" type="range" min="0.5" max="4" step="0.05" value="1" aria-label="Zoom slider 0.5× to 4×">
+            <span class="zoom-slider-end" aria-hidden="true">4×</span>
+            <output id="zoomOut" class="zoom-out" for="zoomSlider">1.0×</output>
+          </div>
+          <div class="framing-row">
+            <div class="seg" role="group" aria-label="Wide Basket View">
+              <button id="viewFitBtn" class="seg-btn" type="button" aria-pressed="true">▭ Fit</button>
+              <button id="viewWideBtn" class="seg-btn" type="button" aria-pressed="false">⤢ Wide</button>
+            </div>
+            <button id="hoopGuideBtn" class="seg-btn hoop-btn" type="button" aria-pressed="true">◎ Hoop Guide On</button>
+            <span id="zoomModePill" class="zoom-mode" title="How zoom is applied">PREVIEW ZOOM</span>
+          </div>
+        </div>
+
+        <!-- Make / Miss / Green result logging -->
+        <div class="result-row" role="group" aria-label="Log shot result">
+          <button id="madeBtn" class="res-btn res-made" type="button">✓ Made</button>
+          <button id="missBtn" class="res-btn res-miss" type="button">✗ Miss</button>
+          <div class="res-counts">
+            <span class="stat-item"><span class="stat-k">MADE</span><span id="sMade" class="stat-v stat-green">0</span></span>
+            <span class="stat-item"><span class="stat-k">MISS</span><span id="sMiss" class="stat-v">0</span></span>
+            <span class="stat-item"><span class="stat-k">GREEN</span><span id="sGreenN" class="stat-v stat-green">0</span></span>
+            <span class="stat-item"><span class="stat-k">FG %</span><span id="sFgPct" class="stat-v">--</span></span>
+          </div>
+        </div>
+
         <div class="controls-row">
           <button id="demoBtn" class="ctrl-btn ctrl-primary" type="button">▶ Demo</button>
           <button id="camBtn" class="ctrl-btn" type="button">📷 Cam</button>
@@ -149,9 +192,9 @@
         <div class="start-card">
           <div class="start-logo">🏀</div>
           <h1 id="startTitle" class="start-title">2K SHOT COACH</h1>
-          <p class="start-sub">v2 · Side-Profile Form · 2K Shot Meter · One-Motion Timing</p>
+          <p class="start-sub">Duo · Side-Profile Form · 2K Shot Meter · Wide Basket View</p>
           <div class="start-tip">
-            <strong>Quick Setup:</strong> Prop phone 8–10 ft away, landscape side view, full body in frame. If the shooter looks small, use <strong>🔍 Zoom</strong>. Works on court (<strong>Jump Shot</strong>) or indoors (<strong>Set · Free Throw</strong>).
+            <strong>Quick Setup:</strong> Prop phone 8–10 ft away, side view, full body <em>and the basket</em> in frame. Tap <strong>⤢ Wide</strong> or <strong>0.5× Wide</strong> to fit the whole hoop, and use <strong>◎ Hoop Guide</strong> to line up the rim. Unfold to the 7.6″ inner display for the wide basket view with a side coach panel. Works on court (<strong>Jump Shot</strong>) or indoors (<strong>Set · Free Throw</strong>).
           </div>
           <div class="start-actions">
             <button id="startCamBtn" class="cta-btn cta-green" type="button">📷 Start Live Camera</button>
@@ -190,10 +233,11 @@
                 <th>Hold</th>
                 <th>Form</th>
                 <th>Checks</th>
+                <th>Result</th>
               </tr>
             </thead>
             <tbody id="logBody">
-              <tr class="empty-row"><td colspan="8">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>
+              <tr class="empty-row"><td colspan="9">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>
             </tbody>
           </table>
         </div>
