@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self';">
+<meta name="theme-color" content="#070b12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Workout Coach">
+<title>Workout Coach</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="top-bar">
+    <div class="brand-group">
+      <img class="brand-icon" src="icon.svg" alt="" width="28" height="28">
+      <span class="brand-badge">WORKOUT COACH</span>
+      <span class="pill" id="buildPill">v1</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute chimes" title="Mute chimes">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="snd-on" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/></g><g class="snd-off" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9l6 6M22 9l-6 6"/></g></svg>
+      </button>
+      <button class="icon-btn" id="refreshBtn" type="button" aria-label="Refresh" title="Refresh">&#8635;</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Main">
+    <button class="tab active" id="tabToday" role="tab" data-view="today" aria-selected="true" type="button">Today</button>
+    <button class="tab" id="tabPlan" role="tab" data-view="plan" aria-selected="false" type="button">28-Day Plan</button>
+    <button class="tab" id="tabLog" role="tab" data-view="log" aria-selected="false" type="button">Log</button>
+  </nav>
+
+  <main class="views">
+    <!-- TODAY -->
+    <section class="view" id="viewToday" data-view="today">
+      <article class="hero card" id="heroCard">
+        <div class="hero-top">
+          <span class="kicker" id="heroKicker">Cycle Day 1 of 28</span>
+          <span class="badge hinge hidden" id="hingeBadge">Hinge Health today</span>
+        </div>
+        <h1 class="hero-title" id="heroTitle">Upper / Push</h1>
+        <p class="hero-sub" id="heroSub"></p>
+        <ul class="ex-preview" id="heroExercises"></ul>
+        <div class="seg-row">
+          <span class="seg-label">Short on time?</span>
+          <div class="seg" role="group" aria-label="Rounds">
+            <button class="seg-btn" id="rounds2" data-rounds="2" type="button">2 Rounds</button>
+            <button class="seg-btn active" id="rounds3" data-rounds="3" type="button">3 Rounds</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-hero" id="startTodayBtn" type="button">&#9654; Start Today</button>
+        <div class="override-row">
+          <span class="seg-label">Change day</span>
+          <div class="stepper">
+            <button class="icon-btn sm" id="dayPrev" type="button" aria-label="Previous cycle day">&#8722;</button>
+            <select id="daySelect" aria-label="Current cycle day"></select>
+            <button class="icon-btn sm" id="dayNext" type="button" aria-label="Next cycle day">+</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="card hoops-card" id="hoopsCard">
+        <div class="card-head">
+          <h2>Hoops Quick-Log</h2>
+          <span class="muted small">One tap, alongside or instead of a circuit</span>
+        </div>
+        <div class="chip-row">
+          <button class="chip chip-hoops" id="hoopsPre" data-hoops="pre" type="button"><span class="hoops-dot" aria-hidden="true"></span> Pre-Shift Hoops</button>
+          <button class="chip chip-hoops" id="hoopsPost" data-hoops="post" type="button"><span class="hoops-dot" aria-hidden="true"></span> Post-Shift Hoops</button>
+        </div>
+      </article>
+
+      <article class="card" id="resumeCard" hidden>
+        <div class="card-head"><h2>Session in progress</h2></div>
+        <p class="muted" id="resumeText"></p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="resumeBtn" type="button">Resume</button>
+          <button class="btn btn-ghost" id="discardBtn" type="button">Discard</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- 28-DAY PLAN -->
+    <section class="view" id="viewPlan" data-view="plan" hidden>
+      <div class="plan-head">
+        <div>
+          <h1 class="view-title">28-Day Plan</h1>
+          <p class="muted small" id="planNote"></p>
+        </div>
+        <span class="pill" id="planProgress">0 / 28 done</span>
+      </div>
+      <div id="planWeeks"></div>
+      <article class="card preview" id="dayPreview" hidden>
+        <div class="hero-top">
+          <span class="kicker" id="previewKicker"></span>
+          <span class="badge" id="previewStatus"></span>
+        </div>
+        <h2 class="hero-title" id="previewTitle"></h2>
+        <p class="hero-sub" id="previewSub"></p>
+        <ul class="ex-preview" id="previewExercises"></ul>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="previewStart" type="button">&#9654; Start This Day</button>
+          <button class="btn btn-ghost" id="previewSetCurrent" type="button">Set as Current Day</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- LOG -->
+    <section class="view" id="viewLog" data-view="log" hidden>
+      <div class="plan-head">
+        <div>
+          <h1 class="view-title">Session Log</h1>
+          <p class="muted small">Saved only on this device.</p>
+        </div>
+        <button class="pill-btn" id="logWeightToggle" type="button" aria-pressed="false">Show Weight</button>
+      </div>
+      <div class="btn-row export-row">
+        <button class="btn btn-secondary" id="exportJson" type="button">Export JSON</button>
+        <button class="btn btn-secondary" id="exportCsv" type="button">Export CSV</button>
+      </div>
+      <p class="muted small" id="exportStatus" aria-live="polite"></p>
+      <div id="logList" class="log-list"></div>
+      <p class="muted empty hidden" id="logEmpty">No sessions yet. Finish a workout or tap a Hoops chip to log one.</p>
+    </section>
+  </main>
+</div>
+
+<!-- SESSION RUNNER -->
+<div class="runner" id="runner" hidden role="dialog" aria-modal="true" aria-label="Session runner">
+  <header class="top-bar runner-bar">
+    <button class="icon-btn" id="runnerClose" type="button" aria-label="Close runner, keep progress">&#8592;</button>
+    <div class="brand-group runner-title">
+      <span class="brand-badge" id="runnerDayLabel">Day 1</span>
+      <span class="pill" id="runnerRoundsPill">3 Rounds</span>
+    </div>
+    <button class="icon-btn" id="runnerMuteBtn" type="button" aria-pressed="false" aria-label="Mute chimes">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g class="snd-on" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/></g><g class="snd-off" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9l6 6M22 9l-6 6"/></g></svg>
+    </button>
+  </header>
+
+  <div class="runner-body">
+    <h1 class="runner-name" id="runnerTitle"></h1>
+
+    <section class="card timer-card" id="timerCard">
+      <div class="phase-row">
+        <span class="phase" id="timerPhase">WORK</span>
+        <span class="muted small" id="timerExercise"></span>
+      </div>
+      <div class="timer-display" id="timerDisplay">0:40</div>
+      <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+      <div class="btn-row timer-controls">
+        <button class="btn btn-primary" id="timerStart" type="button">Start</button>
+        <button class="btn btn-secondary" id="timerPause" type="button">Pause</button>
+        <button class="btn btn-secondary" id="timerReset" type="button">Reset</button>
+        <button class="btn btn-secondary" id="timerPlus" type="button">+15s</button>
+      </div>
+      <button class="btn btn-ghost full" id="timerSkip" type="button">Skip to next phase &#8250;</button>
+    </section>
+
+    <section class="card" id="roundsCard">
+      <div class="card-head">
+        <h2>Rounds</h2>
+        <div class="round-tabs" id="roundTabs" role="tablist" aria-label="Round"></div>
+      </div>
+      <p class="muted small" id="roundStatus"></p>
+      <ul class="checklist" id="exerciseList"></ul>
+    </section>
+
+    <section class="card hinge-card" id="hingeCard">
+      <label class="check-row big" for="hingeDone">
+        <input type="checkbox" id="hingeDone">
+        <span class="check-box" aria-hidden="true"></span>
+        <span class="check-text">Hinge Health Done</span>
+      </label>
+      <label class="inline-field" for="hingeMin">Minutes (optional)
+        <input type="number" id="hingeMin" inputmode="numeric" min="0" max="180" placeholder="15 min">
+      </label>
+    </section>
+
+    <section class="card cooldown-card" id="cooldownCard">
+      <div class="card-head">
+        <h2>Gentle-Stretch Cool-Down</h2>
+        <span class="muted small">Static &amp; easy only</span>
+      </div>
+      <ol class="stretch-list" id="stretchList"></ol>
+      <div class="stretch-active" id="stretchActive">
+        <div class="stretch-name" id="stretchName"></div>
+        <p class="muted small" id="stretchCue"></p>
+        <div class="cooldown-timer">
+          <span class="cooldown-display" id="cooldownDisplay">0:45</span>
+          <button class="btn btn-secondary" id="cooldownStart" type="button">Start Stretch</button>
+          <button class="btn btn-ghost" id="swapStretch" type="button">&#8646; Swap Stretch</button>
+        </div>
+      </div>
+    </section>
+
+    <button class="btn btn-primary btn-hero" id="finishBtn" type="button">Finish Session</button>
+  </div>
+</div>
+
+<!-- WRAP-UP SHEET -->
+<div class="sheet-backdrop" id="wrapBackdrop" hidden></div>
+<div class="sheet" id="wrapup" hidden role="dialog" aria-modal="true" aria-labelledby="wrapTitle">
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div class="sheet-head">
+    <h2 id="wrapTitle">Wrap Up</h2>
+    <button class="icon-btn sm" id="wrapClose" type="button" aria-label="Back to session">&#10005;</button>
+  </div>
+  <p class="muted small" id="wrapSummary"></p>
+
+  <div class="wrap-block">
+    <div class="card-head">
+      <span class="label">Private weight</span>
+      <button class="pill-btn" id="weightToggle" type="button" aria-pressed="false">Show Weight Entry</button>
+    </div>
+    <div class="weight-field hidden" id="weightField">
+      <label class="inline-field" for="weightInput">Weight (lb)
+        <input type="number" id="weightInput" inputmode="decimal" step="0.1" min="0" max="999" placeholder="lb" autocomplete="off">
+      </label>
+      <label class="check-row" for="includeWeight">
+        <input type="checkbox" id="includeWeight">
+        <span class="check-box" aria-hidden="true"></span>
+        <span class="check-text">Include weight in Copy for Health</span>
+      </label>
+    </div>
+    <p class="muted small" id="weightHiddenNote">Hidden. Weight stays private unless you tap Show.</p>
+  </div>
+
+  <div class="wrap-block">
+    <span class="label">Effort</span>
+    <div class="seg effort-seg" role="group" aria-label="Effort">
+      <button class="seg-btn" id="effortEasy" data-effort="Easy" type="button">Easy</button>
+      <button class="seg-btn" id="effortGood" data-effort="Good" type="button">Good</button>
+      <button class="seg-btn" id="effortHard" data-effort="Hard" type="button">Hard</button>
+    </div>
+  </div>
+
+  <div class="wrap-block">
+    <label class="label" for="sessionNote">Note (optional)</label>
+    <textarea id="sessionNote" rows="2" maxlength="240" placeholder="How did it feel?"></textarea>
+  </div>
+
+  <button class="btn btn-primary btn-hero" id="saveSession" type="button">Save Session</button>
+
+  <div class="wrap-block after-save hidden" id="afterSave">
+    <p class="saved-note" id="savedNote"></p>
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="copyHealth" type="button">Copy for Health</button>
+      <a class="btn btn-secondary" id="appleHealth" href="#">Save to Apple Health</a>
+    </div>
+    <pre class="preview-text hidden" id="copyPreview"></pre>
+    <details class="setup-card" id="shortcutSetup">
+      <summary>3-Step iPhone Shortcut Setup</summary>
+      <ol>
+        <li>Open the <strong>Shortcuts</strong> app, tap <strong>+</strong>, and name the new shortcut <strong>Log Workout</strong>.</li>
+        <li>Add <strong>Log Workout</strong> (Apple Health), set its type and duration from the shortcut input, and turn on <strong>Use as Quick Action / Show in Share Sheet</strong> if asked.</li>
+        <li>In <strong>Health &rsaquo; Sharing &rsaquo; Apps</strong>, allow <strong>UHC Rewards</strong> (2027 Giga Direct / Surest) and <strong>Healow</strong> to read Workouts, if you use them. Then tap <strong>Save to Apple Health</strong> after each session.</li>
+      </ol>
+      <p class="muted small">Uses only built-in Apple apps. $0, no paid apps.</p>
+    </details>
+    <button class="btn btn-ghost full" id="wrapDone" type="button">Done</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="workouts-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
