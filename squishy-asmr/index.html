@@ -13,7 +13,7 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-21-saiges-world-4">
+<link rel="stylesheet" href="styles.css?v=2026-12-23-saiges-world-1">
 </head>
 <body class="on-hub">
 <div id="app">
@@ -69,8 +69,8 @@
     <div id="plush3dHost" class="webgl-host" hidden aria-label="3D slow-rise kitty plush"></div>
     <div id="avatar3dHost" class="webgl-host" hidden aria-label="3D character dress-up stage"></div>
     <div id="cbnBadge" class="cbn-badge" role="status" hidden><span class="cbn-badge-star" aria-hidden="true">🌟</span> Masterpiece! ✨</div>
-    <section id="drwGallery" class="drw-gal" aria-label="My Art Gallery" hidden>
-      <div class="drw-galhead"><h2 id="drwGalTitle">🖼️ My Art Gallery</h2><button id="drwGalClose" class="close" type="button" aria-label="Close gallery">✕</button></div>
+    <section id="drwGallery" class="drw-gal" aria-label="My Art Book" hidden>
+      <div class="drw-galhead"><h2 id="drwGalTitle">📖 My Art Book</h2><button id="drwGalClose" class="close" type="button" aria-label="Close Art Book">✕</button></div>
       <div id="drwGrid" class="drw-grid"></div>
     </section>
     <div id="hint" class="hint" aria-hidden="true">Poke, squish & stretch me!</div>
@@ -149,7 +149,7 @@
       <div class="tut-row"><span class="tut-ctl" data-tut="clothing"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
     </div>
     <div id="drawTools" class="drw-tools" hidden>
-      <div id="drwPacks" class="drw-packs" role="group" aria-label="Difficulty packs"></div>
+      <div id="drwPacks" class="drw-packs" role="group" aria-label="Lesson packs"></div>
       <div id="drwLessons" class="cbn-picker drw-lessons" role="group" aria-label="Pick a drawing lesson"></div>
       <div id="drwStageRow" class="drw-stagerow">
         <ol id="drwStages" class="drw-stages" aria-label="Lesson stages"><li data-s="0">1. Sketch</li><li data-s="1">2. Ink</li><li data-s="2">3. Color &amp; Shade</li></ol>
@@ -160,6 +160,8 @@
         <span id="drwStep" class="drw-step" aria-live="polite">Step 1/6</span>
         <button id="drwNext" class="mini-pill drw-next" type="button">Next Step ▶</button>
         <button id="drwGuide" class="mini-pill" type="button" aria-pressed="true">👁️ Guide On</button>
+        <button id="drwMemory" class="mini-pill drw-memory" type="button" aria-pressed="false" aria-label="Memory Mode: draw the lesson from memory with no guide">🧠 Memory: Off</button>
+        <span id="drwMemBadge" class="drw-membadge" hidden>🏅 Memory Artist</span>
       </div>
       <div class="drw-tiprow"><p id="drwTip" class="drw-tip" aria-live="polite"></p><span class="tut-ctl" data-tut="draw"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
       <div id="drwColors" class="drw-colors" role="group" aria-label="Colors"></div>
@@ -169,8 +171,8 @@
         <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽<span class="drw-lbl"> Eraser</span></button>
         <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️<span class="drw-lbl"> Undo</span></button>
         <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️<span class="drw-lbl"> Clear</span></button>
-        <button id="drwSave" class="mini-pill drw-t accent" type="button" aria-label="Save to my art gallery">💾 Save</button>
-        <button id="drwGalBtn" class="mini-pill drw-t" type="button" aria-label="Open my art gallery">🖼️ <span class="drw-count"></span></button>
+        <button id="drwSave" class="mini-pill drw-t accent" type="button" aria-label="Save to my Art Book">💾 Save</button>
+        <button id="drwGalBtn" class="mini-pill drw-t" type="button" aria-label="Open my Art Book">📖 <span class="drw-count"></span></button>
       </div>
     </div>
     <div id="slimeTools" class="studio-panel slimetools" hidden></div>
@@ -197,12 +199,12 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-21-saiges-world-4"></script>
-<script src="draw-lessons.js?v=2026-12-21-saiges-world-4"></script>
-<script src="tutorials.js?v=2026-12-21-saiges-world-4"></script>
-<script src="app.js?v=2026-12-21-saiges-world-4"></script>
-<script type="module" src="plush3d.js?v=2026-12-21-saiges-world-4"></script>
-<script type="module" src="avatar3d.js?v=2026-12-21-saiges-world-4"></script>
-<script src="share.js?v=2026-12-21-saiges-world-4"></script>
+<script src="cbn-data.js?v=2026-12-23-saiges-world-1"></script>
+<script src="draw-lessons.js?v=2026-12-23-saiges-world-1"></script>
+<script src="tutorials.js?v=2026-12-23-saiges-world-1"></script>
+<script src="app.js?v=2026-12-23-saiges-world-1"></script>
+<script type="module" src="plush3d.js?v=2026-12-23-saiges-world-1"></script>
+<script type="module" src="avatar3d.js?v=2026-12-23-saiges-world-1"></script>
+<script src="share.js?v=2026-12-23-saiges-world-1"></script>
 </body>
 </html>
