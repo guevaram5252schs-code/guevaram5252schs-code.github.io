@@ -3,12 +3,15 @@
    Zero video/photo recording, zero canvas export, zero uploads, zero ads, zero TTS.
    Saved data is numbers-only in localStorage (shotCoach.session.v1). */
 
-const APP_VERSION = "2026-12-19-shot-coach-2.1";
+const APP_VERSION = "2026-12-23-shot-coach-duo-m1";
 const STORAGE_KEY = "shotCoach.session.v1";
 const PREFS_KEY = "shotCoach.prefs.v1";
 const RELOAD_GUARD_KEY = "shotCoach.reloadedTo";
 const VENDOR_BASE = new URL("../vendor/mediapipe-1.2.3/", location.href).href;
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+const ZOOM_MIN = 0.5, ZOOM_MAX = 4;
+const ZOOM_PRESETS = [0.5, 1, 1.5, 2];
+const normZoom = (z) => Math.round(clamp(z, ZOOM_MIN, ZOOM_MAX) * 20) / 20;
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -234,6 +237,9 @@ const state = {
   shots: [], streak: 0, bestStreak: 0,
   demoActive: false, demoStartMs: 0, demoIndex: 0, demoScenario: null, demoReleased: false,
   demoLms: null,
+  view: "fit",           // Wide Basket View: "fit" | "wide" (wide = full frame, never cropped)
+  hoopGuide: true,       // rim/backboard alignment guide overlay
+  layout: "outer",
 };
 
 function loadSession() {
@@ -251,8 +257,10 @@ function loadSession() {
       if (p.mode === "jump" || p.mode === "set") state.mode = p.mode;
       if (p.hand === "R" || p.hand === "L") state.hand = p.hand;
       if (typeof p.sound === "boolean") Sound.enabled = p.sound;
-      if (ZOOMS.includes(p.zoom)) state.zoom = p.zoom;
+      if (Number.isFinite(p.zoom) && p.zoom >= ZOOM_MIN && p.zoom <= ZOOM_MAX) state.zoom = normZoom(p.zoom);
       if (p.fit === "fit" || p.fit === "fill") state.fit = p.fit;
+      if (p.view === "fit" || p.view === "wide") state.view = p.view;
+      if (typeof p.hoopGuide === "boolean") state.hoopGuide = p.hoopGuide;
     }
   } catch {}
 }
@@ -264,7 +272,7 @@ function saveSession() {
 }
 
 function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom, fit: state.fit })); } catch {}
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom, fit: state.fit, view: state.view, hoopGuide: state.hoopGuide })); } catch {}
 }
 
 // ------------------------------------------------------------ Safe stage (dynamic HUD bounds)
@@ -285,10 +293,12 @@ function safeStage() {
     if (wasHidden) { gc.classList.add("hidden"); gc.style.visibility = ""; }
     top = Math.max(top, r.bottom - stageR.top);
   }
-  const bottom = Math.min(H, bb.top - stageR.top);
+  const sidePanel = state.layout !== "outer" && bb.left - stageR.left > canvasW * 0.4;
+  const bottom = sidePanel ? H : Math.min(H, bb.top - stageR.top);
   const pad = Math.max(8, Math.round(H * 0.018));
   top = clamp(top + pad, 0, H);
-  return { top, bottom: Math.max(top + 60, bottom - pad), left: 8, right: canvasW - 8 };
+  const right = sidePanel ? Math.min(canvasW, bb.left - stageR.left) - pad : canvasW - 8;
+  return { top, bottom: Math.max(top + 60, bottom - pad), left: 8, right: Math.max(right, 120) };
 }
 
 // ------------------------------------------------------------ Grading & Coaching
@@ -457,6 +467,11 @@ function updateHudNumbers(r) {
   $("sShots").textContent = String(total); $("sShotsL").textContent = String(total);
   $("sAvgForm").textContent = avgForm;
   $("sStreak").textContent = String(state.streak); $("sStreakL").textContent = String(state.streak);
+  const rc = resultCounts();
+  if ($("sMade")) $("sMade").textContent = String(rc.made);
+  if ($("sMiss")) $("sMiss").textContent = String(rc.miss);
+  if ($("sGreenN")) $("sGreenN").textContent = String(rc.green);
+  if ($("sFgPct")) $("sFgPct").textContent = rc.fg;
   $("logCountBadge").textContent = String(total);
   $("logBestStreak").textContent = String(state.bestStreak);
   $("logWindowBonus").textContent = "+" + state.meterBonusMs + " ms";
@@ -487,7 +502,7 @@ function renderLogDrawer() {
   const tbody = $("logBody");
   if (!tbody) return;
   if (!state.shots.length) {
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="8">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>';
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="9">No shots yet — tap ▶ Demo or Start Live Camera!</td></tr>';
     return;
   }
   tbody.innerHTML = [...state.shots].reverse().slice(0, 40).map((s) => {
@@ -502,7 +517,8 @@ function renderLogDrawer() {
       "<td>" + (typeof s.lf === "number" ? s.lf.toFixed(2) : "--") + "</td>" +
       "<td>" + (typeof s.hd === "number" ? s.hd.toFixed(2) + "s" : "--") + "</td>" +
       "<td>" + s.form + "</td>" +
-      "<td>" + checks + "</td></tr>";
+      "<td>" + checks + "</td>" +
+      "<td>" + (s.r === "made" ? "✓ MADE" : s.r === "miss" ? "✗ MISS" : "--") + "</td></tr>";
   }).join("");
 }
 
@@ -661,8 +677,9 @@ function applyZoom() {
   const mirror = isFrontLens();
   const sc = state.camActive ? state.digitalScale : 1;
   v.style.transform = (mirror ? "scaleX(-1) " : "") + "scale(" + sc + ")";
-  v.classList.toggle("fit-fill", state.fit === "fill");
-  v.classList.toggle("fit-fit", state.fit !== "fill");
+  const fill = state.fit === "fill" && state.view !== "wide";
+  v.classList.toggle("fit-fill", fill);
+  v.classList.toggle("fit-fit", !fill);
 }
 
 function syncControlLabels() {
@@ -675,9 +692,14 @@ function syncControlLabels() {
   $("camBtn").textContent = state.camActive ? "⏹ Stop" : "📷 Cam";
   const fl = $("flipBtn");
   if (fl) {
+    if (window.innerWidth <= 420) {
+      fl.textContent = "🔄 " + (state.lensFront ? "F" : "R");
+      fl.title = "Switch lens: " + state.lensLabel;
+    } else {
     const short = state.lensLabel.replace("Rear ", "R·").replace("Front ", "F·").replace(" Ultra-Wide", " UW").replace(" Telephoto", " Tele").replace(" Center Stage", " Ctr");
     fl.textContent = "🔄 " + short;
     fl.title = "Switch lens: " + state.lensLabel;
+    }
   }
   $("camBtn").classList.toggle("ctrl-active", state.camActive);
   $("zoomPill").textContent = zoomLabel();
@@ -690,7 +712,118 @@ function syncControlLabels() {
   $("fitBtn").classList.toggle("fit-fill-on", fill);
   $("fitCtrlBtn").textContent = fill ? "▣ Fill" : "▭ Fit";
   $("fitCtrlBtn").classList.toggle("fit-fill-on", fill);
+  syncDuoControls();
   applyZoom();
+}
+
+// ------------------------------------------------------------ iPhone Duo: layout, zoom presets/slider, Wide Basket View, hoop guide
+// Automatic responsive layout: outer 5.4" (~375x812) single column; inner 7.6" unfolded
+// (>=700px wide) uses a side-by-side coach panel so the basket viewport stays clear.
+function detectLayout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (w >= 700) return w > h ? "inner-landscape" : "inner-portrait";
+  return "outer";
+}
+
+function applyLayout() {
+  const lay = detectLayout();
+  state.layout = lay;
+  document.body.dataset.layout = lay;
+  const pill = $("layoutPill");
+  if (pill) pill.textContent = lay === "outer" ? "OUTER 5.4″" : lay === "inner-portrait" ? "INNER 7.6″" : "INNER 7.6″ ▭";
+  demoFit = null;
+  resizeCanvas();
+}
+
+function effectiveFit() { return state.view === "wide" ? "fit" : state.fit; }
+
+function zoomEngineLabel() {
+  if (!state.camActive) return "PREVIEW ZOOM";
+  if (state.hwZoom) return "HW ZOOM";
+  return "DIGITAL ZOOM";
+}
+
+function syncDuoControls() {
+  const z = state.zoom;
+  document.querySelectorAll(".zoom-preset").forEach((b) => {
+    const on = Math.abs(Number(b.dataset.zoom) - z) < 0.001;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  const sl = $("zoomSlider");
+  if (sl && document.activeElement !== sl) sl.value = String(z);
+  else if (sl) sl.value = String(z);
+  if ($("zoomOut")) $("zoomOut").textContent = zoomLabel();
+  const wide = state.view === "wide";
+  for (const [id, on] of [["viewFitBtn", !wide], ["viewWideBtn", wide]]) {
+    const b = $(id);
+    if (b) { b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); }
+  }
+  const hg = $("hoopGuideBtn");
+  if (hg) {
+    hg.textContent = state.hoopGuide ? "◎ Hoop Guide On" : "◎ Hoop Guide Off";
+    hg.classList.toggle("active", state.hoopGuide);
+    hg.setAttribute("aria-pressed", String(state.hoopGuide));
+  }
+  const guide = $("hoopGuide");
+  if (guide) {
+    guide.classList.toggle("hidden", !state.hoopGuide);
+    positionHoopGuide();
+  }
+  const zm = $("zoomModePill");
+  if (zm) zm.textContent = zoomEngineLabel();
+  document.body.classList.toggle("wide-view", wide);
+}
+
+// Keep the hoop guide inside the visible camera area (between top bar and bottom HUD / left of side panel).
+function positionHoopGuide() {
+  const guide = $("hoopGuide");
+  if (!guide || guide.classList.contains("hidden")) return;
+  const safe = safeStage();
+  const h = Math.max(80, safe.bottom - safe.top);
+  const w = safe.right - safe.left;
+  const gw = clamp(Math.min(w * 0.30, h * 0.34), 70, 210);
+  guide.style.width = gw + "px";
+  guide.style.left = Math.round(safe.left + w * 0.06) + "px";
+  guide.style.top = Math.round(safe.top + h * 0.10) + "px";
+}
+
+async function setView(view) {
+  state.view = view === "wide" ? "wide" : "fit";
+  if (state.view === "wide") {
+    state.fit = "fit";              // never crop the hoop in Wide Basket View
+    await setZoom(0.5);             // 0.5x Wide full-frame basket framing
+    return;
+  }
+  savePrefs();
+  syncControlLabels();
+}
+
+function toggleHoopGuide() {
+  state.hoopGuide = !state.hoopGuide;
+  savePrefs();
+  syncControlLabels();
+}
+
+// ------------------------------------------------------------ Make / Miss result logging (numbers only, on-device)
+function markResult(outcome) {
+  // Tag the most recent shot that has no result yet; otherwise the latest shot (lets Michael correct a tap).
+  let idx = -1;
+  for (let i = state.shots.length - 1; i >= 0; i--) { if (state.shots[i].r == null) { idx = i; break; } }
+  if (idx < 0) idx = state.shots.length - 1;
+  if (idx < 0) { showToast("Take a shot first (▶ Demo or live), then tap Made / Miss."); setTimeout(() => showToast(""), 2200); return; }
+  const s = state.shots[idx];
+  s.r = s.r === outcome ? null : outcome;   // tap again to clear
+  saveSession();
+  updateHudNumbers(null);
+  renderLogDrawer();
+}
+
+function resultCounts() {
+  const made = state.shots.filter((s) => s.r === "made").length;
+  const miss = state.shots.filter((s) => s.r === "miss").length;
+  const green = state.shots.filter((s) => s.g === "GR").length;
+  return { made, miss, green, fg: made + miss ? Math.round((made / (made + miss)) * 100) + "%" : "--" };
 }
 
 // ------------------------------------------------------------ Live pose geometry (aspect-corrected)
@@ -1080,7 +1213,7 @@ let canvasH = 844;
 let lastMeterCenter = null;
 
 function resizeCanvas() {
-  const rect = $("stage").getBoundingClientRect();
+  const rect = canvas.getBoundingClientRect();
   canvasW = Math.max(240, Math.round(rect.width));
   canvasH = Math.max(240, Math.round(rect.height));
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1108,7 +1241,7 @@ function mapVideoPoint(nx, ny, o) {
 function videoMapper(mirrored) {
   const v = $("video");
   const vw = v.videoWidth || 1280, vh = v.videoHeight || 720;
-  const o = { vw, vh, cw: canvasW, ch: canvasH, fit: state.fit, mirrored, cssScale: state.digitalScale };
+  const o = { vw, vh, cw: canvasW, ch: canvasH, fit: state.view === "wide" ? "fit" : state.fit, mirrored, cssScale: state.digitalScale };
   return (p) => { const m = mapVideoPoint(p.x, p.y, o); return { x: m.x, y: m.y, v: p.visibility ?? 1 }; };
 }
 const normMapper = (p) => ({ x: p.x * canvasW, y: p.y * canvasH, v: p.visibility ?? 1 });
@@ -1507,6 +1640,7 @@ function frameLoop(nowMs) {
 
 // ------------------------------------------------------------ Events
 function toggleFit() {
+  if (state.view === "wide") { state.view = "fit"; state.fit = "fill"; savePrefs(); syncControlLabels(); return; }
   state.fit = state.fit === "fill" ? "fit" : "fill";
   savePrefs();
   syncControlLabels();
@@ -1534,6 +1668,13 @@ function wireEvents() {
   $("zoomPill")?.addEventListener("click", () => setZoom(1));
   $("fitBtn")?.addEventListener("click", toggleFit);
   $("fitCtrlBtn")?.addEventListener("click", toggleFit);
+  document.querySelectorAll(".zoom-preset").forEach((b) => b.addEventListener("click", () => setZoom(normZoom(Number(b.dataset.zoom)))));
+  $("zoomSlider")?.addEventListener("input", (e) => { const z = normZoom(Number(e.target.value)); if (Number.isFinite(z)) setZoom(z); });
+  $("viewFitBtn")?.addEventListener("click", () => setView("fit"));
+  $("viewWideBtn")?.addEventListener("click", () => setView("wide"));
+  $("hoopGuideBtn")?.addEventListener("click", toggleHoopGuide);
+  $("madeBtn")?.addEventListener("click", () => markResult("made"));
+  $("missBtn")?.addEventListener("click", () => markResult("miss"));
   $("logBtn")?.addEventListener("click", () => { renderLogDrawer(); $("logDrawer")?.classList.toggle("hidden"); });
   $("closeLogBtn")?.addEventListener("click", () => $("logDrawer")?.classList.add("hidden"));
   $("resetBtn")?.addEventListener("click", () => {
@@ -1542,13 +1683,14 @@ function wireEvents() {
     state.demoIndex = 0;
     saveSession(); updateHudNumbers(null); renderLogDrawer();
   });
-  const onResize = () => { resizeCanvas(); };
+  const onResize = () => { applyLayout(); positionHoopGuide(); };
   window.addEventListener("resize", onResize);
   window.addEventListener("orientationchange", () => setTimeout(onResize, 120));
 }
 
 function boot() {
   loadSession();
+  applyLayout();
   resizeCanvas();
   syncControlLabels();
   updateHudNumbers(null);
@@ -1573,6 +1715,10 @@ function boot() {
       return { top: demoFit.oy + minY * demoFit.scale, bottom: demoFit.oy + maxY * demoFit.scale, left: demoFit.ox + minX * demoFit.scale, right: demoFit.ox + maxX * demoFit.scale };
     },
     lenses: () => ({ list: state.lenses.map((l) => l.name + (l.front ? " [front]" : " [rear]")), idx: state.lensIdx, label: state.lensLabel, front: state.lensFront, transform: $("video").style.transform }),
+    layout: () => state.layout,
+    results: () => resultCounts(),
+    duo: () => ({ view: state.view, hoopGuide: state.hoopGuide, effectiveFit: effectiveFit(), slider: $("zoomSlider")?.value }),
+    shotsRaw: () => state.shots.map((s) => ({ ...s })),
     state: () => ({ shots: state.shots.length, streak: state.streak, zoom: state.zoom, mode: state.mode, hand: state.hand, fit: state.fit, hwZoom: state.hwZoom, hwApplied: state.hwApplied, digitalScale: state.digitalScale, camActive: state.camActive }),
     mapVideoPoint,
     videoInfo: () => { const v = $("video"); return { vw: v.videoWidth, vh: v.videoHeight, objectFit: getComputedStyle(v).objectFit, transform: v.style.transform }; },
