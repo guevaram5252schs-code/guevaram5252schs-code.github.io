@@ -576,3 +576,16 @@ body.tips-off .hint{display:none!important}
 .cbn-palrow{justify-content:center}
 
 .cbn-free{flex:0 1 auto}
+
+/* Learn to Draw Studio update (2026-12-23): 3 packs, Memory Mode, Memory Artist badge */
+.drw-tab[data-pack="animals"]{box-shadow:0 3px 0 #ffb27a}
+.drw-tab[data-pack="treats"]{box-shadow:0 3px 0 #ff9ec7}
+.drw-tab[data-pack="magic"]{box-shadow:0 3px 0 #9fb8ff}
+.drw-tab.active[data-pack]{box-shadow:0 3px 0 #c887bd,0 0 0 2px #fff inset}
+.drw-memory{white-space:nowrap}
+.drw-memory.active{background:linear-gradient(135deg,#d9c8ff,#bfe0ff);box-shadow:0 2.5px 0 #9f8fd4,0 0 0 2.5px #fff inset}
+.drw-membadge{flex:0 0 auto;font-size:12px;font-weight:900;color:#7a4f00;background:#fff1b8;border-radius:999px;padding:4px 9px;white-space:nowrap;box-shadow:0 2px 0 #e8c96a}
+.drw-membadge[hidden]{display:none}
+.drw-steprow{flex-wrap:wrap;row-gap:4px}
+.drw-steprow .mini-pill{flex:0 0 auto}
+@media (max-width:430px){.drw-steprow{gap:4px}.drw-steprow .mini-pill{padding:6px 8px;font-size:12px}}
