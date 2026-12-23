@@ -1,0 +1,8 @@
+{
+  "build": "2026-12-23-workout-coach-1",
+  "name": "Workout Coach PWA",
+  "builtAt": "2026-12-23T02:00:00-06:00",
+  "plan": "Health final 28-day kettlebell & bodyweight plan",
+  "camera": false,
+  "network": "none (CSP connect-src 'none')"
+}
