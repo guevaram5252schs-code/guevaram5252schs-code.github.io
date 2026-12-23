@@ -837,3 +837,220 @@ html, body {
   .pill-hand { display: none; }
   .top-actions { gap: 4px; }
 }
+
+/* ================= iPhone Duo M1 (2026-12-23-shot-coach-duo-m1) ================= */
+.pill-layout { color: var(--amber); border-color: rgba(255, 184, 0, 0.4); }
+
+/* Camera framing dock */
+.cam-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(10, 16, 28, 0.82);
+  backdrop-filter: blur(8px);
+}
+.zoom-presets { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 5px; }
+.zoom-preset, .seg-btn {
+  appearance: none;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 0 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.zoom-preset.active, .seg-btn.active {
+  background: rgba(0, 255, 135, 0.16);
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 0 1px rgba(0, 255, 135, 0.35) inset;
+}
+.zoom-slider-row { display: flex; align-items: center; gap: 7px; }
+.zoom-slider-end { font-size: 10px; font-weight: 800; color: var(--muted); }
+.zoom-slider { flex: 1; min-width: 0; height: 32px; accent-color: #00ff87; margin: 0; }
+.zoom-out {
+  min-width: 44px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.framing-row { display: flex; align-items: center; gap: 6px; }
+.seg { display: inline-flex; gap: 4px; flex: 1 1 auto; }
+.seg .seg-btn { flex: 1; }
+.hoop-btn { flex: 1.3 1 auto; }
+.zoom-mode {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+/* Make / Miss */
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.72);
+}
+.res-btn {
+  appearance: none;
+  min-height: 38px;
+  min-width: 70px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  padding: 0 8px;
+}
+.res-made { border: 1.5px solid rgba(0, 255, 135, 0.6); background: rgba(0, 255, 135, 0.14); color: var(--green); }
+.res-miss { border: 1.5px solid rgba(255, 59, 92, 0.6); background: rgba(255, 59, 92, 0.12); color: #fda4af; }
+.res-counts { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+
+/* Hoop alignment guide */
+.hoop-guide {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  aspect-ratio: 4 / 4.2;
+  opacity: 0.85;
+}
+.hoop-backboard {
+  position: absolute;
+  left: 8%; right: 8%; top: 0; height: 58%;
+  border: 2px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.hoop-square {
+  position: absolute;
+  left: 32%; right: 32%; top: 38%; bottom: 10%;
+  border: 2px solid rgba(255, 107, 0, 0.7);
+}
+.hoop-rim {
+  position: absolute;
+  left: 22%; right: 22%; top: 56%; height: 9%;
+  border: 3px solid rgba(255, 107, 0, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255, 107, 0, 0.35);
+}
+.hoop-net {
+  position: absolute;
+  left: 28%; right: 28%; top: 63%; height: 24%;
+  border-left: 1.5px dashed rgba(255, 255, 255, 0.5);
+  border-right: 1.5px dashed rgba(255, 255, 255, 0.5);
+  border-bottom: 1.5px dashed rgba(255, 255, 255, 0.5);
+  clip-path: polygon(0 0, 100% 0, 82% 100%, 18% 100%);
+}
+.hoop-label {
+  position: absolute;
+  left: 0; right: 0; bottom: -4px;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+/* Outer 5.4" compact: keep single column tidy */
+@media (max-width: 420px) {
+  .pill-layout { display: none; }
+  .bottom-hud { gap: 6px; }
+  .zoom-preset, .seg-btn, .res-btn { min-height: 36px; font-size: 11.5px; }
+}
+
+/* Inner 7.6" unfolded: side-by-side coach panel, wide basket viewport on the left */
+body[data-layout="inner-portrait"], body[data-layout="inner-landscape"] { --panel-w: 312px; }
+body[data-layout="inner-landscape"] { --panel-w: 340px; }
+
+body[data-layout^="inner"] .video,
+body[data-layout^="inner"] .hud-canvas,
+body[data-layout^="inner"] .green-flash {
+  right: auto;
+  width: calc(100% - var(--panel-w));
+}
+body[data-layout^="inner"] .top-bar { right: var(--panel-w); }
+body[data-layout^="inner"] .bottom-hud {
+  left: auto;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--panel-w);
+  overflow-y: auto;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: calc(12px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) 12px;
+  background: linear-gradient(180deg, #0c1322 0%, #070b12 100%);
+  border-left: 1.5px solid rgba(0, 255, 135, 0.28);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.12);
+}
+body[data-layout^="inner"] .bottom-hud::before {
+  content: "COACH PANEL · 2K SHOT METER";
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: var(--green);
+}
+body[data-layout^="inner"] .metrics-strip { grid-template-columns: repeat(3, 1fr); }
+body[data-layout^="inner"] .mech-strip { grid-template-columns: repeat(2, 1fr); }
+body[data-layout^="inner"] .stats-row { display: grid; }
+body[data-layout^="inner"] .stats-inline { display: none; }
+body[data-layout^="inner"] .controls-row { grid-template-columns: repeat(3, 1fr); }
+body[data-layout^="inner"] .ctrl-btn { padding: 11px 4px; font-size: 12px; }
+body[data-layout^="inner"] .metric-val { font-size: 15px; }
+body[data-layout^="inner"] .takeover-banner,
+body[data-layout^="inner"] .grade-callout { left: calc((100% - var(--panel-w)) / 2); }
+body[data-layout^="inner"] .log-drawer { right: var(--panel-w); }
+body[data-layout^="inner"] .start-overlay { right: 0; }
+body[data-layout="inner-landscape"] .bottom-hud { gap: 7px; }
+body[data-layout="inner-landscape"] .cam-dock { gap: 5px; padding: 6px 8px; }
+
+/* Outer compact: fit the 6 control buttons without clipping lens/mode labels */
+@media (max-width: 420px) {
+  .controls-row { gap: 4px; }
+  .controls-row .ctrl-btn { font-size: 10px; padding-left: 1px; padding-right: 1px; letter-spacing: 0; }
+}
+
+/* Duo M1 header fit fixes */
+@media (max-width: 420px) {
+  .pill-hand { display: none; }
+  .top-actions .zoom-group { height: 32px; }
+}
+body[data-layout="inner-portrait"] .top-bar { flex-wrap: wrap; row-gap: 6px; }
+body[data-layout="inner-portrait"] .brand-group { flex: 1 1 100%; flex-wrap: nowrap; }
+body[data-layout="inner-portrait"] .top-actions { margin-left: auto; }
+body[data-layout^="inner"] .bottom-hud {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+body[data-layout^="inner"] .bottom-hud > * { flex: 0 0 auto; width: 100%; }
+body[data-layout^="inner"] .mech-chip { font-size: 9px; letter-spacing: 0.02em; }
+body[data-layout="inner-landscape"] .metrics-strip { grid-template-columns: repeat(6, 1fr); }
+body[data-layout="inner-landscape"] .mech-strip { grid-template-columns: repeat(4, 1fr); }
+.framing-row { flex-wrap: wrap; }
+.zoom-mode { margin-left: auto; }
+body[data-layout="inner-portrait"] .zoom-mode { flex: 1 1 100%; text-align: right; border: none; padding: 0; }
+.hoop-label { left: -30px; right: -30px; }
+
+/* Duo inner portrait: the header wraps to 2 rows (brand pills, then zoom row), so drop the
+   GREEN STREAK / TAKEOVER badge and the grade callout below the wrapped header with clear gaps */
+body[data-layout="inner-portrait"] .takeover-banner { top: calc(92px + var(--safe-t)); }
+body[data-layout="inner-portrait"] .grade-callout { top: calc(134px + var(--safe-t)); }
