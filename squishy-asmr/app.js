@@ -4705,13 +4705,101 @@
   };
 
 
+  // ---- xmas2: 5 extra kid brushes for Learn to Draw (Free Draw + guided lessons). Whole-stroke renderers, deterministic from the stroke seed.
+  const DRW_FANCY = { paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1 };
+  function drwRGB(hex) { let h = String(hex || "#ff5fa8").replace("#", ""); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function drwRGBA(hex, a) { const c = drwRGB(hex); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
+  function drwTint(hex, t) { const c = drwRGB(hex); return "rgb(" + Math.round(c[0] + (255 - c[0]) * t) + "," + Math.round(c[1] + (255 - c[1]) * t) + "," + Math.round(c[2] + (255 - c[2]) * t) + ")"; }
+  function drwHSL(h, sat, l) { h = ((h % 360) + 360) % 360; const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2; let r = 0, g = 0, b = 0; if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; } return "rgb(" + Math.round((r + m) * 255) + "," + Math.round((g + m) * 255) + "," + Math.round((b + m) * 255) + ")"; }
+  function drwTrace(g, p) { g.beginPath(); g.moveTo(p[0][0], p[0][1]); if (p.length === 1) g.lineTo(p[0][0] + 0.01, p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); }
+  function drwStarPath(g, x, y, r, rot) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r, px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+    g.closePath();
+  }
+  function drwFancy(g, s) {
+    const p = s.p; if (!p || !p.length) return;
+    const w = s.w, col = s.c, rng = cloRng((s.seed * 7919 + 17) | 0);
+    g.save(); g.lineCap = "round"; g.lineJoin = "round";
+    if (s.b === "paint") {
+      const rad = w * 1.25, step = Math.max(1.2, w * 0.32);
+      const dab = (x, y) => {
+        const grd = g.createRadialGradient(x, y, rad * 0.12, x, y, rad);
+        grd.addColorStop(0, drwRGBA(col, 0.075)); grd.addColorStop(0.6, drwRGBA(col, 0.04)); grd.addColorStop(1, drwRGBA(col, 0));
+        g.fillStyle = grd; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
+      };
+      dab(p[0][0], p[0][1]);
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / step));
+        for (let k = 1; k <= n; k++) dab(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+      }
+      g.globalAlpha = 0.07; g.strokeStyle = col; g.lineWidth = w * 1.7; drwTrace(g, p); g.stroke();
+    } else if (s.b === "spray") {
+      const R = w * 1.7;
+      const mist = (x, y, n) => {
+        for (let k = 0; k < n; k++) {
+          const a = rng() * TAU, r = Math.sqrt(rng()) * R, dx = x + Math.cos(a) * r, dy = y + Math.sin(a) * r;
+          g.globalAlpha = 0.28 + rng() * 0.42; g.fillStyle = col;
+          g.beginPath(); g.arc(dx, dy, 0.35 + rng() * Math.max(0.45, w * 0.075), 0, TAU); g.fill();
+        }
+      };
+      mist(p[0][0], p[0][1], 14);
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / 1.1));
+        for (let k = 1; k <= n; k++) mist(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, Math.max(3, Math.round(w * 1.3)));
+      }
+    } else if (s.b === "rainbow") {
+      const hue0 = rng() * 360, per = 3.4;
+      g.lineWidth = w;
+      if (p.length === 1) { g.fillStyle = drwHSL(hue0, 0.9, 0.55); g.beginPath(); g.arc(p[0][0], p[0][1], w / 2, 0, TAU); g.fill(); }
+      let dist = 0;
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        g.strokeStyle = drwHSL(hue0 + dist * per, 0.9, 0.55);
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        dist += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+    } else if (s.b === "neon") {
+      g.shadowColor = col; g.shadowBlur = w * 2.2; g.strokeStyle = g.fillStyle = col; g.lineWidth = w;
+      if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], w / 2, 0, TAU); g.fill(); g.fill(); }
+      else { drwTrace(g, p); g.stroke(); g.stroke(); }
+      g.shadowBlur = w * 0.8; g.strokeStyle = g.fillStyle = drwTint(col, 0.72); g.lineWidth = Math.max(1, w * 0.38);
+      if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], w * 0.2, 0, TAU); g.fill(); }
+      else { drwTrace(g, p); g.stroke(); }
+    } else if (s.b === "stars") {
+      const spacing = Math.max(9, w * 2.3), base = Math.max(3.2, w * 1.05);
+      let idx = 0;
+      const stamp = (x, y, ang) => {
+        const big = idx % 2 === 0, r = base * (big ? 1.15 : 0.82), tilt = ang + (big ? -0.22 : 0.28) + (rng() - 0.5) * 0.2;
+        g.globalAlpha = 0.22; g.fillStyle = col; drwStarPath(g, x, y, r * 1.28, tilt); g.fill();
+        g.globalAlpha = 1; g.fillStyle = col; drwStarPath(g, x, y, r, tilt); g.fill();
+        g.fillStyle = drwTint(col, 0.55); drwStarPath(g, x, y, r * 0.42, tilt); g.fill();
+        const sa = rng() * TAU, sd = r * 1.45;
+        g.globalAlpha = 0.9; cloSpark(g, x + Math.cos(sa) * sd, y + Math.sin(sa) * sd, r * 0.32, idx % 3 === 0 ? "#fff3b0" : drwTint(col, 0.35));
+        g.globalAlpha = 1; idx++;
+      };
+      stamp(p[0][0], p[0][1], 0);
+      let acc = 0;
+      for (let i = 1; i < p.length; i++) {
+        let a = p[i - 1]; const b = p[i]; let d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        while (d > 0 && acc + d >= spacing) {
+          const t = (spacing - acc) / d, nx = a[0] + (b[0] - a[0]) * t, ny = a[1] + (b[1] - a[1]) * t;
+          stamp(nx, ny, ang * 0.15); d -= spacing - acc; a = [nx, ny]; acc = 0;
+        }
+        acc += d;
+      }
+    }
+    g.restore();
+  }
+
   // ---------------------------------------------------------------- LEARN TO DRAW (step-by-step guided lessons, canvas artwork only)
   // Geometry lives in draw-lessons.js. Strokes are drawn to an offscreen white "paper" (the guide is a separate overlay, so the eraser never touches it).
   // 100% on-device: no camera, no photos, no network. Gallery = small canvas drawings in localStorage.
   const DRW_KEY = "saigesWorld.drawings.v1";
   const DRW_MAX = 48, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
   const DRW_SIZES = [["S", 2.5, 7], ["M", 5, 11], ["L", 9, 17], ["XL", 15, 24]];
-  const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"]];
+  const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"]];
   const DRW_TITLES = ["Sunny Masterpiece", "Star Sketch", "Cozy Creation", "Happy Doodle", "Rainbow Daydream", "Little Wonder", "Bright Idea", "Sweet Scribble"];
   const DRW_MEM_KEY = "saigesWorld.drawMemory.v1";
   const DRW_CLEAR_HTML = "🗑️<span class=\"drw-lbl\"> Clear</span>";
@@ -4919,7 +5007,7 @@
         return;
       }
       const p = s.p;
-      if (s.ln && p.length) {
+      if (s.ln && p.length && !DRW_FANCY[s.b]) {
         const a = p[0], b = p[p.length - 1];
         g.save(); g.strokeStyle = g.fillStyle = s.c; g.lineWidth = s.w; g.lineCap = "round"; g.lineJoin = "round";
         if (s.b === "pencil") g.globalAlpha = 0.92;
@@ -4933,6 +5021,7 @@
         if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], s.w / 2, 0, TAU); g.fill(); return; }
         g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.stroke(); return;
       }
+      if (!s.e && DRW_FANCY[s.b]) { drwFancy(g, s); return; }
       for (let i = 0; i < p.length; i++) cloSeg(g, s, i ? p[i - 1][0] : p[0][0], i ? p[i - 1][1] : p[0][1], p[i][0], p[i][1], i === 0, i, 0);
     },
     clearPaper() {
@@ -4976,6 +5065,7 @@
     },
     segPaint(from) {
       const s = this.cur, p = s.p, g = this.pg;
+      if (!s.e && DRW_FANCY[s.b]) { this.repaint(); this.renderStroke(g, s); return; }
       for (let i = from; i < p.length; i++) {
         const x0 = i ? p[i - 1][0] : p[0][0], y0 = i ? p[i - 1][1] : p[0][1], x1 = p[i][0], y1 = p[i][1];
         if (s.e) { g.strokeStyle = g.fillStyle = "#ffffff"; g.lineWidth = s.w; g.lineCap = "round"; if (i === 0) { g.beginPath(); g.arc(x1, y1, s.w / 2, 0, TAU); g.fill(); } else { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } }
@@ -5936,7 +6026,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas1";
+  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas2";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
