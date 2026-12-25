@@ -660,3 +660,103 @@ body.tips-off .hint{display:none!important}
 .drw-brushrow>:first-child,.drw-brushrow>:last-child{margin-left:0;margin-right:0}
 @media (max-width:480px){.drw-brushrow{justify-content:center;gap:4px;row-gap:4px}.drw-brushrow .drw-brush,.drw-brushrow .drw-t{padding:5px 7px}}
 @media (min-width:481px){.drw-brushrow{display:grid;grid-template-columns:repeat(5,max-content);justify-content:center}}
+
+/* ============ xmas3: grouped Menu, clean in-game header, category quick-switch, What's New ============ */
+.topbar{gap:6px}
+.topbar .menu{flex:0 0 auto}
+.modepill{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  padding:7px 12px;min-height:38px;border-radius:999px;font-size:14px;font-weight:900;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(135deg,#fff,#ffe3f3);box-shadow:0 0 0 2.5px #ffffffcc inset,0 3px 0 #e9c3e2}
+body.on-hub .modepill,body.on-hub #menuBtn,body.on-hub #shareBtn{display:none}
+body:not(.on-hub) .title{display:none}
+.pill.wnbtn{background:linear-gradient(135deg,#fff3a6,#ffb8e0);font-weight:900}
+
+/* Row 2: category pills + only the current category's games, wrapping so nothing scrolls sideways */
+.toys{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;overflow:visible;padding:2px 2px 7px}
+.catbar{display:flex;gap:5px;flex:0 0 auto;align-items:stretch;padding-right:6px;border-right:2px dashed #e3b8d8}
+.catpill{border:0;border-radius:14px;min-height:46px;min-width:44px;padding:4px 9px;font:inherit;font-size:12px;font-weight:900;color:var(--ink);
+  background:#ffffffa8;box-shadow:0 2.5px 0 #e6c3e0;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+.catpill.active{background:linear-gradient(135deg,#ffe08a,#ffc1e2);box-shadow:0 2.5px 0 #d9a35a,0 0 0 2px #fff inset}
+.catpill.allgames{background:linear-gradient(135deg,#d7f3ff,#e3d8ff)}
+.catpill:active{transform:scale(.95)}
+.toyrow{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 0;min-width:0;justify-content:flex-start}
+.toyrow .toy{position:relative;flex:1 1 62px;min-width:58px;max-width:120px}
+.toyrow .toy[hidden]{display:none}
+.toy-new{position:absolute;top:-5px;right:-3px;background:#ff4fa3;color:#fff;font-size:8.5px;font-weight:900;padding:1px 5px;border-radius:999px;box-shadow:0 1.5px 0 #c02a78;letter-spacing:.3px}
+@media (max-width:480px){
+  .toys{gap:5px}
+  .catbar{gap:4px;padding-right:5px}
+  .catpill{padding:4px 7px;font-size:15px;min-width:38px}
+  .catpill .cat-lbl{display:none}
+  .toyrow .toy{flex:1 1 52px;min-width:50px;padding:5px 4px;font-size:11px}
+  .topbar{gap:4px}
+  .modepill{font-size:12.5px;padding:6px 8px}
+  .topbtns .pill{padding-left:8px;padding-right:8px}
+  .topbtns .share-lbl,.topbtns .ideas-lbl,.topbtns .wn-lbl{display:none}
+}
+@media (min-width:700px){
+  .toys{justify-content:center}
+  .toyrow{flex:0 1 auto;justify-content:center}
+  .toyrow .toy{flex:0 0 auto;min-width:84px}
+  .catpill{font-size:14px;min-height:52px;padding:4px 14px}
+  .modepill{font-size:17px;flex:0 1 auto;min-width:190px}
+  .topbar .menu{font-size:16px;padding:9px 18px}
+}
+
+/* Grouped Menu */
+.hubtop{display:flex;gap:10px;align-items:stretch;margin:0 0 12px}
+.wn-banner{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:22px;cursor:pointer;
+  background:linear-gradient(120deg,#fff2a8,#ffc4e6 55%,#d9ccff);box-shadow:0 5px 0 rgba(0,0,0,.12),0 0 0 3px #ffffffb0 inset}
+.wn-banner-emoji{font-size:32px;line-height:1}
+.wn-banner-txt{display:flex;flex-direction:column;min-width:0;flex:1 1 auto;color:var(--ink)}
+.wn-banner-txt strong{font-size:17px;font-weight:900;line-height:1.15}
+.wn-banner-sub{font-size:12px;font-weight:700;opacity:.8;line-height:1.2}
+.wn-open{flex:0 0 auto;background:#fff;font-weight:900}
+.hub-ideas{flex:0 0 auto;font-size:16px;font-weight:900;padding:10px 16px;border-radius:22px;box-shadow:0 5px 0 #e0b84a,0 0 0 3px #ffffffb0 inset}
+.hubcat{margin:0 0 14px;padding:10px 10px 12px;border-radius:26px;background:#ffffff70;box-shadow:0 0 0 2px #ffffffaa inset}
+.hubcat-title{margin:0 0 9px 4px;font-size:18px;font-weight:900;color:var(--ink)}
+.hub .hubgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hub .hubcard{min-height:108px}
+.hub .hubcard.wide{grid-column:auto}
+.hub .hub-new{top:7px;right:8px;font-size:10.5px;padding:2px 8px}
+@media (min-width:700px){
+  .hub .hubgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  .hub .hubcard{min-height:140px}
+  .hubcat-title{font-size:23px}
+  .wn-banner-txt strong{font-size:22px}.wn-banner-sub{font-size:15px}.wn-banner-emoji{font-size:42px}
+  .hub-ideas{font-size:19px;padding:12px 24px}
+}
+@media (max-width:480px){.wn-banner{gap:7px;padding:9px 9px}.wn-banner-emoji{font-size:26px}.wn-banner-txt strong{font-size:15.5px}.hub-ideas{padding:8px 11px;font-size:14px}}
+
+/* What's New sheet */
+.wn-backdrop{z-index:30}
+.wnsheet{z-index:31}
+.wn-intro{margin:0 0 10px;font-weight:800;text-align:center;opacity:.85}
+.wn-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.wn-item{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:20px;background:#fff;box-shadow:0 3px 0 #ecd0e8}
+.wn-item:nth-child(1){background:linear-gradient(135deg,#fff,#fff1c9)}
+.wn-item:nth-child(2){background:linear-gradient(135deg,#fff,#ffe3f3)}
+.wn-item:nth-child(3){background:linear-gradient(135deg,#fff,#efe6ff)}
+.wn-item:nth-child(4){background:linear-gradient(135deg,#fff,#dcf6ff)}
+.wn-emoji{font-size:32px;line-height:1;flex:0 0 auto}
+.wn-txt{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;gap:2px}
+.wn-txt strong{font-size:15px;font-weight:900;line-height:1.2}
+.wn-txt span{font-size:12.5px;font-weight:700;opacity:.78;line-height:1.25}
+.wn-try{flex:0 0 auto;background:linear-gradient(135deg,#ff7fc0,#b58cff);color:#fff;font-weight:900;box-shadow:0 3px 0 #a44f9a}
+.wn-play{display:block;margin:14px auto 2px;min-width:200px;font-size:18px;font-weight:900;padding:12px 26px;background:linear-gradient(135deg,#ffe27a,#ff9fd0);box-shadow:0 4px 0 #d99a4a}
+@media (min-width:700px){.wnsheet{width:min(600px,92vw)}.wn-txt strong{font-size:17px}.wn-txt span{font-size:14px}.wn-emoji{font-size:38px}}
+
+/* Subtle NEW markers on the newest Draw tools (Paint, Spray, Rainbow, Neon, Stars, Line) */
+.drw-brush[data-b="paint"],.drw-brush[data-b="spray"],.drw-brush[data-b="rainbow"],.drw-brush[data-b="neon"],.drw-brush[data-b="stars"],#drwLine{position:relative}
+.drw-brush[data-b="paint"]::after,.drw-brush[data-b="spray"]::after,.drw-brush[data-b="rainbow"]::after,.drw-brush[data-b="neon"]::after,.drw-brush[data-b="stars"]::after,#drwLine::after{
+  content:"✦";position:absolute;top:-6px;right:-3px;font-size:10px;line-height:1;color:#ff4fa3;text-shadow:0 0 2px #fff,0 0 2px #fff;pointer-events:none}
+/* xmas3 fix: category pills stay one compact row; games wrap below across the full width */
+.toys{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.catbar{border-right:0;border-bottom:2px dashed #e3b8d8;padding:0 0 6px;justify-content:center;align-items:center}
+.catpill{flex:1 1 0;max-width:150px}
+.toyrow{flex:0 0 auto;width:100%;justify-content:center}
+@media (max-width:480px){.catpill{font-size:13px;min-height:40px;padding:4px 8px}.catpill .cat-lbl{display:inline}.toyrow .toy{flex:1 1 64px;min-width:60px;max-width:96px}}
+@media (min-width:700px){.catpill{flex:0 0 auto;min-width:110px}.toyrow .toy{flex:0 0 auto}}
+.hubcard[data-go="colorpop"]{--a:#ffe3f6;--b:#c9c2ff}
+.hubcard[data-go="jelly"]{--a:#ffd9ef;--b:#ffc1d6}
+.hubcard[data-go="sand"]{--a:#fff1c9;--b:#ffd9a8}
