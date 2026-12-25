@@ -5371,7 +5371,7 @@
     const cr = (lx, ly, lw, lh) => { const r = canvas.getBoundingClientRect(); return { x: r.left + lx, y: r.top + ly, w: lw, h: lh }; };
     Tut.register("draw", {
       steps: () => [
-        { before() { const L = drw.cur_(); if ((!L || drw.done) && !(drw.dirty && drw.strokes.length) && drw.L[0]) drw.pickLesson(drw.L[0].id); else if (L && !drw.done) drw.startDemo(); },
+        { before() { const L = drw.cur_(); if (((!L && !drw.entered) || drw.done) && !(drw.dirty && drw.strokes.length) && drw.L[0]) drw.pickLesson(drw.L[0].id); else if (!drw.done && (L || drw.entered)) drw.startDemo(); },
           target() { const L = drw.cur_(), pl = L && !drw.done && window.DrawLessons.demoPlan(L, drw.step), p = pl && pl.items[0] && pl.items[0].p[0];
             if (!p) return cr(drw.ox + drw.A * 0.4, drw.oy + drw.A * 0.4, 56, 56);
             return cr(drw.ox + p[0] * drw.S - 28, drw.oy + p[1] * drw.S - 28, 56, 56); }, round: true, text: "Watch the pencil start!" },
@@ -5941,6 +5941,7 @@
     resize();
     modes[m].enter();
     if (window.Tutorials) window.Tutorials.maybeAuto(m);
+    syncNav(m);
     const h = $("hint"); h.textContent = hints[m] || ""; h.classList.remove("hide");
     clearTimeout(setMode.t); setMode.t = setTimeout(() => h.classList.add("hide"), 2800);
   }
@@ -6009,6 +6010,77 @@
   });
   $("menuBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
 
+  // ---------------------------------------------------------------- xmas3: grouped Menu categories, category quick-switch, What's New
+  const NAV_CATS = {
+    draw: ["draw", "colorpop", "color"],
+    create: ["clothing", "avatar", "maker", "slime"],
+    squish: ["mochi", "popit", "plush", "dumplings", "noodles", "tower", "clickers", "jelly", "sand"],
+  };
+  const MODE_PILL = {
+    mochi: "🍡 Mochi", popit: "🌈 Pop-It", slime: "🌌 Slime", plush: "🐱 Kitty", dumplings: "🥟 Dumplings",
+    noodles: "🍜 Noodles", tower: "🗼 Tower", avatar: "🎀 3D Me", maker: "🎨 Make", color: "🖍️ Color by Number",
+    clickers: "🐾 Clicky", draw: "✏️ Draw", clothing: "👗 Clothes", jelly: "🍮 Jelly", colorpop: "✨ Color Pop", sand: "🏖️ Sand",
+  };
+  function navCatOf(m) { for (const k in NAV_CATS) if (NAV_CATS[k].indexOf(m) >= 0) return k; return "squish"; }
+  function syncNav(m) {
+    const cat = navCatOf(m);
+    for (const b of document.querySelectorAll(".toy")) b.hidden = navCatOf(b.dataset.mode) !== cat;
+    for (const c of document.querySelectorAll(".catpill[data-cat]")) {
+      const on = c.dataset.cat === cat;
+      c.classList.toggle("active", on); c.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    const mp = $("modePill"); if (mp) mp.textContent = MODE_PILL[m] || m;
+    const row = $("toyRow"); if (row) row.dataset.cat = cat;
+  }
+  for (const c of document.querySelectorAll(".catpill[data-cat]")) c.addEventListener("click", () => {
+    unlock();
+    const cat = c.dataset.cat;
+    if (navCatOf(mode) !== cat && NAV_CATS[cat]) setMode(NAV_CATS[cat][0]);
+    Sound.play("pop", { vol: 0.35, rate: 1.15 });
+  });
+  $("allGamesBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+  $("ideasMenuBtn").addEventListener("click", () => { $("ideasBtn").click(); });
+
+  const WN_SEEN_KEY = "saiges_world_seen_whats_new_v";
+  const wnSheet = $("wnSheet"), wnBackdrop = $("wnBackdrop");
+  let wnOpener = null;
+  function openWhatsNew(from) {
+    wnOpener = from || null;
+    wnBackdrop.hidden = false; wnSheet.hidden = false;
+    wnSheet.scrollTop = 0;
+    try { $("wnPlay").focus({ preventScroll: true }); } catch (e) {}
+  }
+  function closeWhatsNew() {
+    if (wnSheet.hidden) return;
+    wnSheet.hidden = true; wnBackdrop.hidden = true;
+    try { localStorage.setItem(WN_SEEN_KEY, APP_BUILD_VERSION); } catch (e) {}
+    if (wnOpener && wnOpener.focus && !wnOpener.hidden) { try { wnOpener.focus({ preventScroll: true }); } catch (e) {} }
+    wnOpener = null;
+  }
+  function whatsNewSeen() { try { return localStorage.getItem(WN_SEEN_KEY) === APP_BUILD_VERSION; } catch (e) { return false; } }
+  $("wnBtn").addEventListener("click", () => { unlock(); openWhatsNew($("wnBtn")); Sound.play("pop", { vol: 0.35, rate: 1.2 }); });
+  $("wnOpenMenu").addEventListener("click", () => { unlock(); openWhatsNew($("wnOpenMenu")); Sound.play("pop", { vol: 0.35, rate: 1.2 }); });
+  $("wnBanner").addEventListener("click", (e) => { if (e.target.closest("button")) return; unlock(); openWhatsNew($("wnOpenMenu")); });
+  $("wnClose").addEventListener("click", () => closeWhatsNew());
+  $("wnPlay").addEventListener("click", () => { closeWhatsNew(); Sound.play("pop", { vol: 0.4, rate: 1.1 }); });
+  wnBackdrop.addEventListener("click", () => closeWhatsNew());
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !wnSheet.hidden) closeWhatsNew(); });
+  function wnTryDrawBrushes() {
+    const free = document.querySelector('#drwLessons [data-id="free"]');
+    if (free) free.click();
+    const rb = document.querySelector('#drwBrushes [data-b="rainbow"]');
+    if (rb) rb.click();
+  }
+  for (const t of document.querySelectorAll(".wn-try")) t.addEventListener("click", () => {
+    unlock();
+    const go = t.dataset.try;
+    closeWhatsNew();
+    if (go === "draw") { enterGame("draw"); wnTryDrawBrushes(); }
+    else if (go === "jelly") { enterGame("jelly"); }
+    else if (go) enterGame(go);
+    Sound.play("pop", { vol: 0.45, rate: 1.1 });
+  });
+
 
   // Tower buttons
   for (const tb of document.querySelectorAll("[data-stack]")) {
@@ -6026,7 +6098,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas2";
+  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas3";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -6296,6 +6368,7 @@
   if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stage);
   resize();
   setMode("mochi");
+  if (!whatsNewSeen()) setTimeout(() => openWhatsNew(null), 350);
   requestAnimationFrame(frame);
 
   // Debug/test hook (read-only state + local test helpers; no data leaves the device)
