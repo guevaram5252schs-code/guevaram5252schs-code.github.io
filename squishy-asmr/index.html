@@ -13,7 +13,7 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-23-saiges-world-w1p4">
+<link rel="stylesheet" href="styles.css?v=2026-12-25-saiges-world-xmas1">
 </head>
 <body class="on-hub">
 <div id="app">
@@ -43,6 +43,7 @@
     <button class="toy" type="button" data-mode="draw" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✏️</span><span>Draw</span></button>
     <button class="toy" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothes</span></button>
     <button class="toy" type="button" data-mode="jelly" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍮</span><span>Jelly</span></button>
+    <button class="toy" type="button" data-mode="colorpop" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✨</span><span>Color Pop</span></button>
     <button class="toy" type="button" data-mode="sand" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🏖️</span><span>Sand</span></button>
   </nav>
 
@@ -55,6 +56,7 @@
     <button class="hubcard new" type="button" data-go="jelly"><span class="hub-emoji" aria-hidden="true">🍮</span><span class="hub-name">Jelly Cubes</span><span class="hub-sub">Wobbly &amp; jiggly</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard new" type="button" data-go="sand"><span class="hub-emoji" aria-hidden="true">🏖️</span><span class="hub-name">Calm Sand &amp; Pebbles</span><span class="hub-sub">Rake &amp; nudge</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard wide new" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">Step-by-step lessons</span><span class="hub-new">NEW! ✨</span></button>
+    <button class="hubcard wide new" type="button" data-go="colorpop"><span class="hub-emoji" aria-hidden="true">✨</span><span class="hub-name">Color Pop</span><span class="hub-sub">Tap to pop in bright color!</span><span class="hub-new">NEW! ✨</span></button>
     <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
     <button class="hubcard" type="button" data-go="popit"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Bubble Pop-It</span><span class="hub-sub">Pop every bubble</span></button>
     <button class="hubcard" type="button" data-go="slime"><span class="hub-emoji" aria-hidden="true">🌌</span><span class="hub-name">Slime Studio</span><span class="hub-sub">Galaxy + Mix Your Own</span></button>
@@ -165,6 +167,20 @@
         </div>
       </div>
     </div>
+    <div id="colorPopTools" class="cp-tools" hidden>
+      <div id="cpPages" class="cp-pages" role="group" aria-label="Pick a Color Pop page"></div>
+      <div class="cp-row">
+        <div id="cpPals" class="cp-pals" role="group" aria-label="Color palette"></div>
+        <button id="cpGlow" class="mini-pill cp-t" type="button" aria-pressed="false">✨ Glow Pop</button>
+        <button id="cpMagic" class="mini-pill cp-t" type="button" aria-pressed="false">🪄 Magic Shimmer</button>
+        <span id="cpProgress" class="cp-progress" aria-live="polite"></span>
+      </div>
+      <div class="cp-palrow">
+        <div id="cpSwatches" class="cp-swatches" role="group" aria-label="Colors"></div>
+        <button id="cpUndo" class="mini-pill cp-t" type="button" aria-label="Undo">↩️<span class="cp-lbl"> Undo</span></button>
+        <button id="cpClear" class="mini-pill cp-t reset" type="button" aria-label="Clear this page">🧽<span class="cp-lbl"> Clear</span></button>
+      </div>
+    </div>
     <div id="jellyTools" class="stw-tools" hidden><div id="jellyThemes" class="stw-chips" role="group" aria-label="Jelly flavor"></div></div>
     <div id="sandTools" class="stw-tools" hidden><div class="stw-chips"><span class="stw-note">Rake the sand, nudge the pebbles.</span><button id="sandSmoothBtn" class="mini-pill stw-smooth" type="button">🧹 Smooth Sand</button></div></div>
     <div id="clickerTools" class="clk-tools" hidden><div id="clkStyles" class="clk-styles" role="group" aria-label="Click sound style"></div></div>
@@ -193,6 +209,7 @@
       <div id="drwBrushes" class="drw-brushrow" role="group" aria-label="Brush"></div>
       <div class="drw-toolrow">
         <div id="drwSizes" class="drw-sizes" role="group" aria-label="Brush size"></div>
+        <button id="drwLine" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Straight line tool">📏<span class="drw-lbl"> Line</span></button>
         <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽<span class="drw-lbl"> Eraser</span></button>
         <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️<span class="drw-lbl"> Undo</span></button>
         <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️<span class="drw-lbl"> Clear</span></button>
@@ -226,12 +243,13 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script src="draw-lessons.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script src="tutorials.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script src="app.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script type="module" src="plush3d.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script type="module" src="avatar3d.js?v=2026-12-23-saiges-world-w1p4"></script>
-<script src="share.js?v=2026-12-23-saiges-world-w1p4"></script>
+<script src="cbn-data.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script src="colorpop-pages.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script src="draw-lessons.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script src="tutorials.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script src="app.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script type="module" src="plush3d.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script type="module" src="avatar3d.js?v=2026-12-25-saiges-world-xmas1"></script>
+<script src="share.js?v=2026-12-25-saiges-world-xmas1"></script>
 </body>
 </html>
