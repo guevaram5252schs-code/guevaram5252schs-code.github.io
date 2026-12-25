@@ -4738,7 +4738,7 @@
     ["Blue", "#3a86ff"], ["Indigo", "#5b6fd6"], ["Purple", "#8e5bd6"], ["Pink", "#f2a7c3"], ["Brown", "#8d5a3b"], ["Peach", "#f6d7b0"], ["Sky Blue", "#9ad0f5"], ["Mint", "#b8e0a8"]];
   const drw = {
     L: (window.DrawLessons && window.DrawLessons.list) || [], lesson: null, step: 0, done: false, guide: true,
-    color: DRW_COLORS[0][1], size: 1, eraser: false, brush: "pencil", pack: "animals", memory: false, memBadges: {}, artSeq: 0, prog: { v: 1, lessons: {} }, cov: [], demo: null, sugStage: -1, starAnim: null, lastStars: 0, fb: 0,
+    color: DRW_COLORS[0][1], size: 1, eraser: false, lineTool: false, linePrev: null, brush: "pencil", pack: "animals", memory: false, memBadges: {}, artSeq: 0, prog: { v: 1, lessons: {} }, cov: [], demo: null, sugStage: -1, starAnim: null, lastStars: 0, fb: 0,
     paper: null, pg: null, base: null, strokes: [], cur: null, pid: null, cleared: null, dirty: false,
     A: 280, ox: 0, oy: 0, S: 1, t: 0, built: false, armClear: 0, armDel: null, gallery: [], mile: { freeDraw: 0, ids: [] }, galFilter: "all", sticker: null, stickerImgs: {},
     // ---- setup
@@ -4770,7 +4770,7 @@
       const br = $("drwBrushes");
       for (const [id, em, nm] of DRW_BRUSHES) {
         const b = mkBtn("mini-pill drw-brush", em + " " + nm, nm + " brush"); b.dataset.b = id; b.setAttribute("aria-pressed", "false");
-        b.addEventListener("click", () => { unlock(); this.brush = id; this.eraser = false; this.sticker = null; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 1.1 }); });
+        b.addEventListener("click", () => { unlock(); this.brush = id; this.eraser = false; this.lineTool = false; this.sticker = null; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 1.1 }); });
         br.appendChild(b);
       }
       br.appendChild($("drwEraser"));
@@ -4781,7 +4781,8 @@
         b.addEventListener("click", () => { unlock(); this.size = i; this.refreshTools(); Sound.play("pop", { vol: 0.2, rate: 1 + i * 0.1 }); });
         sz.appendChild(b);
       });
-      $("drwEraser").addEventListener("click", () => { unlock(); this.eraser = !this.eraser; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 0.9 }); });
+      $("drwLine").addEventListener("click", () => { unlock(); this.lineTool = !this.lineTool; if (this.lineTool) { this.eraser = false; this.sticker = null; this.say("Line tool! Drag to draw a straight line 📏"); } this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 1.15 }); });
+      $("drwEraser").addEventListener("click", () => { unlock(); this.eraser = !this.eraser; if (this.eraser) this.lineTool = false; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 0.9 }); });
       $("drwUndo").addEventListener("click", () => { unlock(); this.undo(); });
       $("drwClear").addEventListener("click", () => { unlock(); this.tapClear(); });
       $("drwSave").addEventListener("click", () => { unlock(); this.saveToGallery(); });
@@ -4899,6 +4900,7 @@
       for (const b of document.querySelectorAll(".drw-sw")) { const on = !this.eraser && b.dataset.c === this.color; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       for (const b of document.querySelectorAll(".drw-size")) { const on = Number(b.dataset.i) === this.size; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       for (const b of document.querySelectorAll(".drw-brush")) { const on = !this.eraser && b.dataset.b === this.brush; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      const lb = $("drwLine"); if (lb) { lb.classList.toggle("active", this.lineTool); lb.setAttribute("aria-pressed", this.lineTool ? "true" : "false"); }
       const e = $("drwEraser"); e.classList.toggle("active", this.eraser); e.setAttribute("aria-pressed", this.eraser ? "true" : "false");
       $("drwUndo").disabled = !(this.strokes.length || this.cleared);
       $("drwGalBtn").querySelector(".drw-count").textContent = this.gallery.length ? String(this.gallery.length) : "";
@@ -4917,6 +4919,15 @@
         return;
       }
       const p = s.p;
+      if (s.ln && p.length) {
+        const a = p[0], b = p[p.length - 1];
+        g.save(); g.strokeStyle = g.fillStyle = s.c; g.lineWidth = s.w; g.lineCap = "round"; g.lineJoin = "round";
+        if (s.b === "pencil") g.globalAlpha = 0.92;
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        if (s.b === "glitter") { const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 5)); const rng = cloRng(s.seed | 0); g.fillStyle = "#ffffff"; for (let k = 0; k <= n; k++) { const t = k / n; g.globalAlpha = 0.55 + rng() * 0.4; g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * t + (rng() - 0.5) * s.w * 0.6, a[1] + (b[1] - a[1]) * t + (rng() - 0.5) * s.w * 0.6, 0.5 + rng() * 0.7, 0, TAU); g.fill(); } }
+        g.restore();
+        return;
+      }
       if (s.e) {
         g.strokeStyle = g.fillStyle = "#ffffff"; g.lineWidth = s.w; g.lineCap = "round";
         if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], s.w / 2, 0, TAU); g.fill(); return; }
@@ -4928,7 +4939,7 @@
       // keep one level of "undo clear"
       const keep = document.createElement("canvas"); keep.width = keep.height = DRW_PX; keep.getContext("2d").drawImage(this.paper, 0, 0);
       this.cleared = this.strokes.length ? keep : null;
-      this.strokes = []; this.cur = null; this.dirty = false;
+      this.strokes = []; this.cur = null; this.linePrev = null; this.dirty = false;
       const b = this.base.getContext("2d"); b.fillStyle = "#fff"; b.fillRect(0, 0, DRW_PX, DRW_PX); this.repaint(); this.refreshTools();
     },
     undo() {
@@ -4953,6 +4964,12 @@
       if (lx < 0 || ly < 0 || lx > 300 || ly > 300) return;
       this.pid = id; this.demo = null;
       if (!this.lesson && this.sticker && this.earnedIds().includes(this.sticker)) { this.stampSticker(lx, ly); this.pid = null; return; }
+      if (this.lineTool && !this.eraser) {
+        this.pid = id; this.demo = null;
+        const w = DRW_SIZES[this.size][1];
+        this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush };
+        return;
+      }
       const w = DRW_SIZES[this.size][1] * (this.eraser ? 2 : 1);
       this.cur = { c: this.color, w, e: this.eraser ? 1 : 0, b: this.brush, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: [[lx, ly]], raw: [[lx, ly]] };
       this.segPaint(0);
@@ -4965,7 +4982,20 @@
         else cloSeg(g, s, x0, y0, x1, y1, i === 0, i, 0);
       }
     },
+    // gentle snap: within ~5 degrees of flat or upright, the line straightens itself
+    snapLine(x0, y0, x1, y1) {
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+      if (len < 4) return [x1, y1];
+      const lim = Math.tan(5 * Math.PI / 180);
+      if (Math.abs(dy) <= Math.abs(dx) * lim) return [x1, y0];
+      if (Math.abs(dx) <= Math.abs(dy) * lim) return [x0, y1];
+      return [x1, y1];
+    },
     move(id, x, y) {
+      if (id === this.pid && this.linePrev) {
+        let [lx, ly] = this.toLocal(x, y); lx = clamp(lx, 0, 300); ly = clamp(ly, 0, 300);
+        const lp = this.linePrev, [sx, sy] = this.snapLine(lp.x0, lp.y0, lx, ly); lp.x1 = sx; lp.y1 = sy; return;
+      }
       if (id !== this.pid || !this.cur) return;
       const s = this.cur, q = s.raw; let [lx, ly] = this.toLocal(x, y);
       lx = clamp(lx, 0, 300); ly = clamp(ly, 0, 300);
@@ -4978,6 +5008,20 @@
     },
     up(id) {
       if (id !== this.pid) return;
+      if (this.linePrev) {
+        this.pid = null; const lp = this.linePrev; this.linePrev = null;
+        const len = Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0);
+        const pts = [];
+        if (len < 1.5) pts.push([lp.x0, lp.y0], [lp.x0 + 0.01, lp.y0]);
+        else { const n = Math.max(2, Math.ceil(len / 1.1)); for (let k = 0; k <= n; k++) pts.push([lp.x0 + (lp.x1 - lp.x0) * k / n, lp.y0 + (lp.y1 - lp.y0) * k / n]); }
+        const s = { c: lp.c, w: lp.w, e: 0, b: lp.b, ln: 1, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: pts };
+        this.strokes.push(s); this.dirty = true; this.cleared = null;
+        if (this.strokes.length > DRW_UNDO) { const old = this.strokes.shift(); const b = this.base.getContext("2d"); b.save(); b.setTransform(DRW_PX / 300, 0, 0, DRW_PX / 300, 0, 0); b.lineCap = b.lineJoin = "round"; this.renderStroke(b, old); b.restore(); }
+        this.repaint();
+        Sound.play("pop", { vol: 0.32, rate: 1.45 });
+        this.refreshTools(); this.feedback(s);
+        return;
+      }
       this.pid = null; const s = this.cur; this.cur = null; if (!s) return;
       const q = s.raw; delete s.raw;
       if (q.length > 1) {
@@ -5100,7 +5144,7 @@
       if (!this.lesson && !this.entered) { this.entered = true; this.lesson = "cat"; this.refreshSteps(); this.suggest(); }
       this.startDemo();
     },
-    leave() { this.pid = null; this.cur = null; this.demo = null; this.openGallery(false); },
+    leave() { this.pid = null; this.cur = null; this.linePrev = null; this.demo = null; this.openGallery(false); },
     layout() { const m = 8; this.A = Math.max(120, Math.min(W, H) - m * 2); this.S = this.A / 300; this.ox = (W - this.A) / 2; this.oy = (H - this.A) / 2; },
     resize() { this.layout(); },
     update(dt) { this.t += dt; if (this.demo) { this.demo.t += dt; if (this.demo.t > this.demo.plan.total + 0.7) this.demo = null; } if (this.starAnim) { this.starAnim.t += dt; if (this.starAnim.t > 4) this.starAnim = null; } },
@@ -5112,9 +5156,23 @@
       c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + A, y, x + A, y + A, r); c.arcTo(x + A, y + A, x, y + A, r); c.arcTo(x, y + A, x, y, r); c.arcTo(x, y, x + A, y, r); c.closePath(); c.fill();
       c.shadowColor = "transparent"; c.clip();
       c.drawImage(this.paper, x, y, A, A);
+      if (this.linePrev) this.paintLinePreview(c);
       const L = this.cur_();
       if (L) { c.save(); c.translate(x, y); c.scale(this.S, this.S); if (this.guide && !this.memory) window.DrawLessons.paintGuide(c, L, this.done ? L.steps.length : this.step, this.t); if (this.demo && !this.done && !this.memory) window.DrawLessons.demoPaint(c, this.demo.plan, Math.max(0, this.demo.t)); c.restore(); }
       if (this.starAnim) this.paintStars(c);
+      c.restore();
+    },
+    paintLinePreview(c) {
+      const lp = this.linePrev;
+      c.save(); c.translate(this.ox, this.oy); c.scale(this.S, this.S);
+      c.lineCap = "round"; c.globalAlpha = 0.9; c.strokeStyle = lp.c; c.lineWidth = lp.w;
+      c.beginPath(); c.moveTo(lp.x0, lp.y0); c.lineTo(lp.x1, lp.y1); c.stroke();
+      const r = Math.max(lp.w * 0.9, 4.5) / Math.max(this.S, 0.3);
+      for (const [ax, ay] of [[lp.x0, lp.y0], [lp.x1, lp.y1]]) {
+        c.globalAlpha = 0.95; c.fillStyle = "#ffffff"; c.beginPath(); c.arc(ax, ay, r, 0, TAU); c.fill();
+        c.strokeStyle = lp.c; c.lineWidth = 1.8 / Math.max(this.S, 0.3); c.beginPath(); c.arc(ax, ay, r, 0, TAU); c.stroke();
+        c.fillStyle = lp.c; c.beginPath(); c.arc(ax, ay, r * 0.38, 0, TAU); c.fill();
+      }
       c.restore();
     },
     paintStars(c) {
@@ -5515,7 +5573,221 @@
   })();
   const jelly = STW.jelly, sand = STW.sand;
 
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand };
+  // ---------------------------------------------------------------- COLOR POP (Christmas 2026): tap-to-fill coloring pages
+  // Original vector pages in colorpop-pages.js. Tap a region to fill it with the picked color. 100% on-device:
+  // no camera, no photos, no uploads, no network. All sounds go through Sound.master -> limiter.
+  const CP_PALS = {
+    neon: [["Electric Pink", "#ff2fa0"], ["Cyber Cyan", "#00d8ff"], ["Laser Lime", "#9dff00"], ["Vivid Violet", "#9b3dff"], ["Neon Yellow", "#fff200"], ["Tangerine Pop", "#ff7a00"], ["Berry Glow", "#ff3d7f"], ["Electric Mint", "#00f5b8"], ["Hot Magenta", "#ff00d4"], ["Sky Pop", "#3d8bff"]],
+    pastel: [["Pink", "#ffc2dd"], ["Mint", "#bdf0d8"], ["Lavender", "#d8c8ff"], ["Butter", "#fff1a8"], ["Peach", "#ffd3b0"], ["Sky", "#bfe4ff"], ["Lilac", "#ecc8f5"], ["Sage", "#d3e8b0"], ["Coral", "#ffb8b0"], ["Cream", "#fff6dc"]],
+    rainbow: [["Red", "#f0444c"], ["Orange", "#ff8f2e"], ["Yellow", "#ffd633"], ["Green", "#3fbf5a"], ["Teal", "#22b3a6"], ["Blue", "#3a86ff"], ["Purple", "#8e5bd6"], ["Pink", "#ff7fbf"], ["Brown", "#9a6440"], ["White", "#ffffff"]],
+  };
+  const CP_PAL_NAMES = [["neon", "🌈 Neon Pop"], ["pastel", "🍡 Pastel Pop"], ["rainbow", "🎨 Rainbow"]];
+  const CP_KEY = "saigesWorld.colorPop.v1";
+  const CP_UNDO = 30;
+  const cpop = {
+    pages: (window.ColorPopPages && window.ColorPopPages.pages) || [], idx: 0, pal: "neon", color: CP_PALS.neon[0][1], magic: false,
+    glow: false, fills: {}, undoSt: [], pops: [], built: false, pid: null, A: 280, S: 1, ox: 0, oy: 0, t: 0, armClear: 0, magicN: 0,
+    page() { return this.pages[this.idx]; },
+    cur() { const p = this.page(); if (!p) return []; if (!this.fills[p.id]) this.fills[p.id] = p.regs.map(() => null); return this.fills[p.id]; },
+    load() {
+      let v = null; try { v = JSON.parse(localStorage.getItem(CP_KEY) || "null"); } catch (e) {}
+      if (!v || typeof v !== "object") return;
+      if (CP_PALS[v.pal]) this.pal = v.pal;
+      if (typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color)) this.color = v.color;
+      this.glow = !!v.glow; this.magic = !!v.magic;
+      const i = this.pages.findIndex((p) => p.id === v.page); if (i >= 0) this.idx = i;
+      if (v.fills && typeof v.fills === "object") for (const p of this.pages) { const f = v.fills[p.id]; if (Array.isArray(f) && f.length === p.regs.length) this.fills[p.id] = f.map((x) => (typeof x === "string" && (/^#[0-9a-f]{6}$/i.test(x) || /^m#[0-9a-f]{6}$/i.test(x))) ? x : null); }
+    },
+    save() { try { const p = this.page(); localStorage.setItem(CP_KEY, JSON.stringify({ v: 1, page: p ? p.id : "", pal: this.pal, color: this.color, glow: this.glow ? 1 : 0, magic: this.magic ? 1 : 0, fills: this.fills })); } catch (e) {} },
+    buildUI() {
+      if (this.built) return; this.built = true;
+      const pg = $("cpPages");
+      this.pages.forEach((p, i) => {
+        const b = drwMk("cp-page", "", p.name); b.dataset.i = String(i); b.setAttribute("aria-pressed", "false");
+        const e = document.createElement("span"); e.className = "cp-page-emoji"; e.textContent = p.emoji; e.setAttribute("aria-hidden", "true");
+        const n = document.createElement("span"); n.className = "cp-page-name"; n.textContent = p.name;
+        b.append(e, n);
+        b.addEventListener("click", () => { unlock(); this.pick(i); });
+        pg.appendChild(b);
+      });
+      const pals = $("cpPals");
+      for (const [id, label] of CP_PAL_NAMES) {
+        const b = drwMk("mini-pill cp-pal", label, label.replace(/^\S+\s/, "") + " palette"); b.dataset.pal = id; b.setAttribute("aria-pressed", "false");
+        b.addEventListener("click", () => { unlock(); this.pal = id; if (!CP_PALS[id].some((c) => c[1] === this.color)) this.color = CP_PALS[id][0][1]; this.renderSwatches(); this.refreshUI(); this.save(); Sound.play("pop", { vol: 0.25, rate: 1.2 }); });
+        pals.appendChild(b);
+      }
+      $("cpGlow").addEventListener("click", () => { unlock(); this.glow = !this.glow; this.refreshUI(); this.save(); this.say(this.glow ? "Glow Pop! Your colors shine bright ✨" : "Glow Pop off 🖍️"); Sound.play("pop", { vol: 0.3, rate: this.glow ? 1.4 : 0.9 }); });
+      $("cpMagic").addEventListener("click", () => { unlock(); this.magic = !this.magic; this.refreshUI(); this.save(); this.say(this.magic ? "Magic Shimmer on! Tap to fill with sparkly color ✨" : "Magic Shimmer off"); Sound.play("pop", { vol: 0.3, rate: this.magic ? 1.5 : 0.9 }); });
+      $("cpUndo").addEventListener("click", () => { unlock(); this.undo(); });
+      $("cpClear").addEventListener("click", () => { unlock(); this.tapClear(); });
+      this.renderSwatches();
+    },
+    renderSwatches() {
+      const box = $("cpSwatches"); box.textContent = "";
+      for (const [name, hex] of CP_PALS[this.pal]) {
+        const b = drwMk("cp-sw", "", name); b.dataset.c = hex; b.style.setProperty("--c", hex); b.setAttribute("aria-pressed", "false");
+        b.addEventListener("click", () => { unlock(); this.color = hex; this.refreshUI(); this.save(); Sound.play("pop", { vol: 0.25, rate: 1.25 }); });
+        box.appendChild(b);
+      }
+    },
+    refreshUI() {
+      for (const b of document.querySelectorAll(".cp-page")) { const on = Number(b.dataset.i) === this.idx; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      for (const b of document.querySelectorAll(".cp-pal")) { const on = b.dataset.pal === this.pal; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      for (const b of document.querySelectorAll(".cp-sw")) { const on = b.dataset.c === this.color; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      const g = $("cpGlow"); g.classList.toggle("active", this.glow); g.setAttribute("aria-pressed", this.glow ? "true" : "false"); g.textContent = this.glow ? "✨ Glow Pop: On" : "✨ Glow Pop";
+      const m = $("cpMagic"); m.classList.toggle("active", this.magic); m.setAttribute("aria-pressed", this.magic ? "true" : "false");
+      $("cpUndo").disabled = !this.undoSt.length;
+      const p = this.page(), f = this.cur();
+      $("cpProgress").textContent = p ? f.filter((x) => x).length + "/" + f.length : "";
+    },
+    pick(i) {
+      if (i === this.idx) return;
+      this.idx = i; this.undoSt = []; this.pops = []; this.disarm();
+      this.refreshUI(); this.save(); Sound.play("pop", { vol: 0.35, rate: 1.1 });
+      const p = this.page(); if (p) this.say(p.emoji + " " + p.name + "! Tap to pop in some color ✨");
+    },
+    say(msg) { drw.say(msg); },
+    pushUndo() { this.undoSt.push(this.cur().slice()); if (this.undoSt.length > CP_UNDO) this.undoSt.shift(); },
+    undo() {
+      if (!this.undoSt.length) return;
+      const p = this.page(); this.fills[p.id] = this.undoSt.pop(); this.pops = [];
+      Sound.play("pop", { vol: 0.3, rate: 0.8 }); this.refreshUI(); this.save();
+    },
+    disarm() { const b = $("cpClear"); if (this.armClear) { clearTimeout(this.armClear); this.armClear = 0; } if (b) { b.classList.remove("arm"); b.innerHTML = "🧽<span class=\"cp-lbl\"> Clear</span>"; } },
+    tapClear() {
+      const b = $("cpClear"), f = this.cur();
+      if (!f.some((x) => x)) { this.say("This page is already clean! ✨"); return; }
+      if (this.armClear) {
+        this.disarm(); this.pushUndo(); const p = this.page(); this.fills[p.id] = p.regs.map(() => null); this.pops = [];
+        Sound.play("pop", { vol: 0.4, rate: 0.7 }); this.say("Fresh page! Tap ↩ Undo to bring your colors back 💖"); this.refreshUI(); this.save(); return;
+      }
+      b.classList.add("arm"); b.textContent = "Tap again!"; Sound.play("pop", { vol: 0.2, rate: 0.9 });
+      this.armClear = setTimeout(() => this.disarm(), 2500);
+    },
+    toLocal(x, y) { return [(x - this.ox) / this.S, (y - this.oy) / this.S]; },
+    hit(lx, ly) {
+      const p = this.page(); if (!p) return -1;
+      if (!this.hc) { const c = document.createElement("canvas"); c.width = c.height = 4; this.hc = c.getContext("2d"); }
+      for (let i = p.regs.length - 1; i >= 1; i--) if (this.hc.isPointInPath(p.regs[i].p, lx, ly)) return i;
+      return 0;
+    },
+    down(id, x, y) {
+      if (this.pid !== null) return;
+      const [lx, ly] = this.toLocal(x, y);
+      if (lx < 0 || ly < 0 || lx > 300 || ly > 300) return;
+      this.pid = id;
+      const i = this.hit(lx, ly); if (i < 0) return;
+      const f = this.cur(), val = this.magic ? "m" + this.color : this.color;
+      if (f[i] === val) { this.pops.push({ x: lx, y: ly, t: 0, c: this.color, small: true }); return; }
+      this.pushUndo(); f[i] = val;
+      this.pops.push({ x: lx, y: ly, t: 0, c: this.color });
+      if (this.pops.length > 6) this.pops.shift();
+      Sound.play("pop", { vol: 0.45, rate: 1.05 + (i % 5) * 0.08 });
+      this.refreshUI(); this.save();
+    },
+    move() {},
+    up(id) { if (id === this.pid) this.pid = null; },
+    enter() { this.buildUI(); if (!this.loaded) { this.loaded = true; this.load(); this.renderSwatches(); } this.layout(); this.refreshUI(); },
+    leave() { this.pid = null; this.pops = []; this.disarm(); this.save(); },
+    layout() { const m = 8; this.A = Math.max(120, Math.min(W, H) - m * 2); this.S = this.A / 300; this.ox = (W - this.A) / 2; this.oy = (H - this.A) / 2; },
+    resize() { this.layout(); },
+    update(dt) { this.t += dt; for (const q of this.pops) q.t += dt; this.pops = this.pops.filter((q) => q.t < 0.6); },
+    shade(g, v, r) {
+      if (!v) return null;
+      const magic = v[0] === "m", c = magic ? v.slice(1) : v;
+      if (!magic) return c;
+      const gr = g.createLinearGradient(r[0], r[1], r[2], r[3]);
+      gr.addColorStop(0, cpLight(c, 0.45)); gr.addColorStop(0.5, c); gr.addColorStop(1, cpLight(c, -0.18));
+      return gr;
+    },
+    paintArt(g, withPops) {
+      const p = this.page(); if (!p) return;
+      const f = this.cur(), glow = this.glow;
+      const cpFill = (rg, i) => {
+        const v = f[i];
+        g.save();
+        if (v) {
+          if (glow) { g.shadowColor = v[0] === "m" ? v.slice(1) : v; g.shadowBlur = 9; }
+          g.fillStyle = this.shade(g, v, cpBox(rg)) || "#fff";
+        } else g.fillStyle = glow ? (rg.bg ? "#f1f1f4" : "#dcdce3") : "#ffffff";
+        g.fill(rg.p);
+        g.restore();
+      };
+      // painter's order: each shape is filled, outlined, then later shapes cover the outlines behind them (clean coloring-book lines)
+      g.save();
+      p.regs.forEach((rg, i) => {
+        cpFill(rg, i);
+        if (!rg.bg) { g.save(); g.shadowColor = "transparent"; g.shadowBlur = 0; g.strokeStyle = glow ? "#3a3550" : "#2b2340"; g.lineWidth = 2.6; g.lineJoin = "round"; g.lineCap = "round"; g.stroke(rg.p); g.restore(); }
+      });
+      g.restore();
+      g.save(); g.lineJoin = "round"; g.lineCap = "round";
+      for (const k of p.ink) { if (k.f && k.f !== "none") { g.fillStyle = k.f; g.fill(k.d); } if (k.s) { g.strokeStyle = k.s; g.lineWidth = k.w || 2; g.stroke(k.d); } }
+      g.restore();
+      if (withPops) for (const q of this.pops) this.paintPop(g, q);
+    },
+    // gentle single ripple: one soft ring that grows and fades (never flashes, well under 3 flashes/sec)
+    paintPop(g, q) {
+      const k = clamp(q.t / 0.6, 0, 1), e = 1 - Math.pow(1 - k, 2);
+      g.save();
+      g.globalAlpha = (1 - k) * 0.55; g.strokeStyle = q.c; g.lineWidth = 3.2 * (1 - k) + 0.8;
+      g.beginPath(); g.arc(q.x, q.y, 4 + e * (q.small ? 12 : 24), 0, TAU); g.stroke();
+      if (!q.small) { g.globalAlpha = (1 - k) * 0.35; g.fillStyle = "#ffffff"; g.beginPath(); g.arc(q.x, q.y, 3 + e * 9, 0, TAU); g.fill(); }
+      g.restore();
+    },
+    draw(c) {
+      if (!this.page()) return;
+      const r = 14, x = this.ox, y = this.oy, A = this.A;
+      c.save();
+      c.shadowColor = "rgba(160,100,160,0.28)"; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fillStyle = "#fff";
+      c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + A, y, x + A, y + A, r); c.arcTo(x + A, y + A, x, y + A, r); c.arcTo(x, y + A, x, y, r); c.arcTo(x, y, x + A, y, r); c.closePath(); c.fill();
+      c.shadowColor = "transparent"; c.clip();
+      c.translate(x, y); c.scale(this.S, this.S);
+      this.paintArt(c, true);
+      c.restore();
+    },
+    snapshotCanvas() {
+      const side = Math.max(2, Math.round(300 * this.S * DPR)), pad = Math.round(side * 0.06);
+      const out = document.createElement("canvas"); out.width = out.height = side + pad * 2;
+      const g = out.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, out.width, out.height);
+      g.save(); g.translate(pad, pad); g.scale(side / 300, side / 300); this.paintArt(g, false); g.restore();
+      out.__shareScale = out.width / (this.A + 2 * pad / (side / this.A));
+      return out;
+    },
+    debug() { const p = this.page(); return { page: p ? p.id : null, pages: this.pages.map((q) => q.id), idx: this.idx, pal: this.pal, color: this.color, glow: this.glow, magic: this.magic, fills: this.cur().slice(), undo: this.undoSt.length, S: this.S, ox: this.ox, oy: this.oy, regions: p ? p.regs.map((r) => r.n) : [] }; },
+    regionPoint(i) {
+      // find an interior point of region i (grid scan), in canvas CSS coordinates
+      const p = this.page(); if (!p || !p.regs[i]) return null;
+      if (!this.hc) { const c = document.createElement("canvas"); c.width = c.height = 4; this.hc = c.getContext("2d"); }
+      let best = null, bestD = -1;
+      for (let y = 3; y < 300; y += 3) for (let x = 3; x < 300; x += 3) {
+        if (this.hit(x, y) !== i) continue;
+        let d = 0; while (d < 30 && this.hit(x + d, y) === i && this.hit(x - d, y) === i && this.hit(x, y + d) === i && this.hit(x, y - d) === i) d += 2;
+        if (d > bestD) { bestD = d; best = [x, y]; }
+      }
+      return best ? { x: this.ox + best[0] * this.S, y: this.oy + best[1] * this.S, lx: best[0], ly: best[1] } : null;
+    },
+  };
+  function cpLight(hex, amt) {
+    const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    const t = amt > 0 ? 255 : 0, a = Math.abs(amt);
+    r = Math.round(r + (t - r) * a); g = Math.round(g + (t - g) * a); b = Math.round(b + (t - b) * a);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+  const cpBoxes = new WeakMap();
+  function cpBox(rg) {
+    if (cpBoxes.has(rg)) return cpBoxes.get(rg);
+    let box = [0, 0, 300, 300];
+    try { // sample bounds via hit context
+      const c = document.createElement("canvas").getContext("2d");
+      let x0 = 300, y0 = 300, x1 = 0, y1 = 0;
+      for (let y = 1; y < 300; y += 4) for (let x = 1; x < 300; x += 4) if (c.isPointInPath(rg.p, x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 > x0 && y1 > y0) box = [x0, y0, x1, y1];
+    } catch (e) {}
+    cpBoxes.set(rg, box); return box;
+  }
+
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand, colorpop: cpop };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -5533,6 +5805,7 @@
     draw: "Trace the dotted guide, step by step!",
     jelly: "Tap or drag the jelly cubes to make them jiggle!",
     sand: "Drag to rake calm grooves. Tap or nudge the pebbles!",
+    colorpop: "Tap a shape to pop in bright color! ✨",
   };
 
   function setMode(m) {
@@ -5562,6 +5835,7 @@
     $("drawTools").hidden = m !== "draw";
     $("jellyTools").hidden = m !== "jelly";
     $("sandTools").hidden = m !== "sand";
+    $("colorPopTools").hidden = m !== "colorpop";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -5662,7 +5936,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-23-saiges-world-w1p4";
+  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas1";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -5943,6 +6217,7 @@
   window.__drw = drw;
   window.__jelly = jelly;
   window.__sand = sand;
+  window.__cpop = cpop;
   window.__stwSfx = STW.sfx;
   window.__squishy = {
     get mode() { return mode; },
