@@ -138,6 +138,8 @@
         src = window.__clk.snapshotCanvas();
       } else if (mode === "draw" && window.__drw && window.__drw.snapshotCanvas) {
         src = window.__drw.snapshotCanvas(); // clean framed artwork only (no guide, no camera)
+      } else if (mode === "colorpop" && window.__cpop && window.__cpop.snapshotCanvas) {
+        src = window.__cpop.snapshotCanvas(); // Color Pop artwork only
       } else if (mode === "clothing" && window.__clo && window.__clo.snapshotCanvas) {
         src = window.__clo.snapshotCanvas();
       } else {
