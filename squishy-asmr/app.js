@@ -4132,7 +4132,7 @@
   // ================================================================ CLOTHING MAKER (canvas-drawn art only)
   const CLO_ITEMS = ["hoodie", "tee", "dress", "skirt", "jacket", "sneakers", "hat", "sketch"];
   const CLO_COLORS = ["#ff9ecb", "#ff5fa8", "#ff6b6b", "#ffbf9b", "#ffe27a", "#b6e86a", "#9be8c4", "#52c7c0", "#8fd0ff", "#5a8bff", "#c6a8ff", "#9a6bff", "#ffffff", "#7a5560"];
-  const CLO_PATS = [{ id: "solid", name: "Solid" }, { id: "stripes", name: "Stripes" }, { id: "dots", name: "Dots" }, { id: "hearts", name: "Hearts" }, { id: "stars", name: "Stars" }, { id: "tiedye", name: "Tie-Dye" }];
+  const CLO_PATS = [{ id: "solid", name: "Solid" }, { id: "stripes", name: "Stripes" }, { id: "dots", name: "Dots" }, { id: "hearts", name: "Hearts" }, { id: "stars", name: "Stars" }, { id: "tiedye", name: "Tie-Dye" }, { id: "plaid", name: "Plaid" }, { id: "colorblock", name: "Colorblock" }, { id: "checker", name: "Checker" }];
   const CLO_STICKERS = [{ id: "kitty", name: "Kitty" }, { id: "bunny", name: "Bunny" }, { id: "bear", name: "Bear" }, { id: "frog", name: "Frog" }, { id: "paw", name: "Paw" }, { id: "sparkle", name: "Sparkle" }, { id: "bow", name: "Bow" }, { id: "mochi", name: "Mochi" }, { id: "dumpling", name: "Dumpling" }, { id: "boba", name: "Boba" }, { id: "rainbow", name: "Rainbow" }];
   const CLO_ADJ = ["Cozy", "Sparkly", "Rainbow", "Sunny", "Dreamy", "Bubblegum", "Fluffy", "Starry", "Candy", "Cloudy", "Berry", "Minty"];
   const CLO_NAMES = { hoodie: "Hoodie", tee: "Tee", dress: "Dress", skirt: "Skirt", jacket: "Jacket", sneakers: "Sneakers", hat: "Beanie", sketch: "Sketch" };
@@ -4190,6 +4190,9 @@
       for (const p of pts) { const g = c.createRadialGradient(p[0], p[1], 2, p[0], p[1], p[3]); g.addColorStop(0, p[2]); g.addColorStop(0.55, p[2] + "99"); g.addColorStop(1, p[2] + "00"); c.fillStyle = g; c.fillRect(0, 0, 200, 200); }
       c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 3; for (let r = 14; r < 60; r += 14) { c.beginPath(); c.arc(100, 100, r, 0.4 * r / 14, 0.4 * r / 14 + 4.2); c.stroke(); }
     }
+    else if (pat === "plaid") { c.fillStyle = c2; c.globalAlpha = 0.45; for (let y = 10; y < 210; y += 34) c.fillRect(0, y, 200, 12); for (let x = 10; x < 210; x += 34) c.fillRect(x, 0, 12, 200); c.globalAlpha = 0.25; for (let y = 26; y < 210; y += 34) c.fillRect(0, y, 200, 4); for (let x = 26; x < 210; x += 34) c.fillRect(x, 0, 4, 200); }
+    else if (pat === "colorblock") { c.fillStyle = c2; c.fillRect(0, 108, 200, 100); c.fillStyle = "rgba(255,255,255,0.38)"; c.fillRect(0, 96, 200, 14); }
+    else if (pat === "checker") { c.fillStyle = c2; const s = 22; for (let y = 0; y < 210; y += s) for (let x = 0; x < 210; x += s) if (((x / s + y / s) | 0) % 2 === 0) c.fillRect(x, y, s, s); }
     c.restore();
   }
 
@@ -4465,7 +4468,7 @@
         const v = JSON.parse(localStorage.getItem(CLO_KEY) || "null");
         if (v && typeof v === "object") {
           this.cur = cloClean(v.cur);
-          if (Array.isArray(v.closet)) this.closet = v.closet.map(cloClean).filter(Boolean).slice(0, 24);
+          if (Array.isArray(v.closet)) this.closet = v.closet.map(cloClean).filter(Boolean).slice(0, 48);
         }
       } catch (e) {}
       if (!this.cur) this.cur = cloNewDesign();
@@ -4692,7 +4695,7 @@
       const ex = d.id ? this.closet.findIndex((x) => x.id === d.id) : -1;
       if (ex >= 0) { snap.id = d.id; this.closet[ex] = snap; }
       else {
-        if (this.closet.length >= 24) { this.say("Closet is full — remove one first 💭"); return; }
+        if (this.closet.length >= 48) { this.say("Closet is full — remove one first 💭"); return; }
         snap.id = "c" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); d.id = snap.id; this.closet.unshift(snap);
       }
       this.dirty = false; const okSave = this.save(); this.renderUI(); this.say(okSave ? "Saved to your closet! 👗" : "Closet is full — remove a design first 💭"); Sound.chime && Sound.ac && Sound.chime(Sound.ac.currentTime + 0.02);
@@ -4706,7 +4709,7 @@
   // Geometry lives in draw-lessons.js. Strokes are drawn to an offscreen white "paper" (the guide is a separate overlay, so the eraser never touches it).
   // 100% on-device: no camera, no photos, no network. Gallery = small canvas drawings in localStorage.
   const DRW_KEY = "saigesWorld.drawings.v1";
-  const DRW_MAX = 32, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
+  const DRW_MAX = 48, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
   const DRW_SIZES = [["S", 2.5, 7], ["M", 5, 11], ["L", 9, 17], ["XL", 15, 24]];
   const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"]];
   const DRW_TITLES = ["Sunny Masterpiece", "Star Sketch", "Cozy Creation", "Happy Doodle", "Rainbow Daydream", "Little Wonder", "Bright Idea", "Sweet Scribble"];
@@ -4714,6 +4717,22 @@
   const DRW_CLEAR_HTML = "🗑️<span class=\"drw-lbl\"> Clear</span>";
   const DRW_PROG_KEY = "saigesWorld.drawProgress.v1";
   const DRW_PACKS = (window.DrawLessons && window.DrawLessons.PACKS) || [];
+  // ---- Wave 1 Phase 2: deterministic badges & stickers (earned only by drawing; stored as IDs/numbers only)
+  const DRW_MILE_KEY = "saigesWorld.drawMilestones.v1";
+  const DRW_TIERS = { animals: "Starter", treats: "Level Up", magic: "Pro" };
+  const drwSvg = (inner) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">' + inner + "</svg>";
+  const DRW_BADGES = [
+    { id: "first-drawing", name: "First Drawing", how: "Finish any lesson or save any drawing", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#fff4d6" stroke="#f0b429" stroke-width="3"/><path d="M20 44l2-8 18-18 6 6-18 18z" fill="#5b6fd6"/><path d="M40 18l6 6" stroke="#1f2340" stroke-width="2"/><path d="M22 36l6 6" stroke="#fff" stroke-width="2"/>') },
+    { id: "free-draw-creator", name: "Free Draw Creator", how: "Save a Free Draw picture to your Art Book", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#e7f6ef" stroke="#3fae6a" stroke-width="3"/><rect x="16" y="16" width="32" height="32" rx="7" fill="#fff" stroke="#3fae6a" stroke-width="3"/><path d="M22 38c4-10 8 2 16-8" fill="none" stroke="#e5484d" stroke-width="3.5" stroke-linecap="round"/>') },
+    { id: "starter-complete", name: "Starter Pack Complete", how: "Finish all 8 Starter lessons", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#ffe9d6" stroke="#f28c28" stroke-width="3"/><path d="M14 27l3-12 9 8h12l9-8 3 12" fill="#ffb27a"/><ellipse cx="32" cy="36" rx="19" ry="15" fill="#ffb27a"/><circle cx="25" cy="35" r="2.4" fill="#3b3550"/><circle cx="39" cy="35" r="2.4" fill="#3b3550"/><path d="M28 41q4 4 8 0" fill="none" stroke="#3b3550" stroke-width="2" stroke-linecap="round"/>') },
+    { id: "levelup-complete", name: "Level Up Pack Complete", how: "Finish all 8 Level Up lessons", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#ffe6f1" stroke="#e27aa8" stroke-width="3"/><path d="M19 34h26l-4 17H23z" fill="#f2b46b"/><path d="M17 33q2-14 15-14t15 14q-4 5-8 1t-7 2-7-2-8 3z" fill="#ffb3d1"/><circle cx="32" cy="15" r="3.5" fill="#e5484d"/>') },
+    { id: "pro-complete", name: "Pro Pack Complete", how: "Finish all 8 Pro lessons", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#e8edff" stroke="#5b6fd6" stroke-width="3"/><path d="M32 12l5 11 12 1.5-9 8 2.5 12L32 38.5 21.5 44.5 24 32.5l-9-8L27 23z" fill="#f5c518" stroke="#d9a400" stroke-width="2" stroke-linejoin="round"/><path d="M14 50h36" stroke="#5b6fd6" stroke-width="3" stroke-linecap="round"/>') },
+    { id: "master-artist", name: "Master Artist", how: "Finish all 24 lessons", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#fff8dc" stroke="#d9a400" stroke-width="3"/><path d="M14 42l-2-20 11 8 9-14 9 14 11-8-2 20z" fill="#f5c518" stroke="#c9960a" stroke-width="2.5" stroke-linejoin="round"/><circle cx="32" cy="36" r="3" fill="#e5484d"/><circle cx="21" cy="37" r="2.2" fill="#3a86ff"/><circle cx="43" cy="37" r="2.2" fill="#4caf50"/>') },
+    { id: "memory-artist", name: "Memory Artist", how: "Finish 3 or more lessons in Memory Mode", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#fff3cf" stroke="#e0a800" stroke-width="3"/><path d="M32 13a14 14 0 0 0-8 25.5c1.6 1.3 2.3 2.8 2.5 4.5h11c.2-1.7.9-3.2 2.5-4.5A14 14 0 0 0 32 13z" fill="#ffe07a" stroke="#b98a00" stroke-width="2.5" stroke-linejoin="round"/><path d="M27 48h10M29 53h6" stroke="#b98a00" stroke-width="2.5" stroke-linecap="round"/>') },
+    { id: "gallery-collector", name: "Gallery Collector", how: "Save 5 or more drawings to your Art Book", svg: drwSvg('<circle cx="32" cy="32" r="29" fill="#eaf3ff" stroke="#3a86ff" stroke-width="3"/><rect x="14" y="20" width="22" height="26" rx="3" fill="#fff" stroke="#3a86ff" stroke-width="2.5" transform="rotate(-8 25 33)"/><rect x="28" y="18" width="22" height="26" rx="3" fill="#fff" stroke="#5b6fd6" stroke-width="2.5" transform="rotate(8 39 31)"/><path d="M34 32l4-4 5 5 3-3" fill="none" stroke="#4caf50" stroke-width="2.5" stroke-linecap="round"/>') }
+  ];
+  const DRW_BADGE_BY_ID = Object.fromEntries(DRW_BADGES.map((b) => [b.id, b]));
+
   function drwMk(cls, txt, label) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = txt; if (label) b.setAttribute("aria-label", label); return b; }
   const DRW_COLORS = [["Ink", "#1f2340"], ["Slate", "#6b7090"], ["White", "#ffffff"], ["Red", "#e5484d"], ["Orange", "#f28c28"], ["Yellow", "#f5c518"], ["Green", "#4caf50"], ["Teal", "#2e9e8f"],
     ["Blue", "#3a86ff"], ["Indigo", "#5b6fd6"], ["Purple", "#8e5bd6"], ["Pink", "#f2a7c3"], ["Brown", "#8d5a3b"], ["Peach", "#f6d7b0"], ["Sky Blue", "#9ad0f5"], ["Mint", "#b8e0a8"]];
@@ -4721,7 +4740,7 @@
     L: (window.DrawLessons && window.DrawLessons.list) || [], lesson: null, step: 0, done: false, guide: true,
     color: DRW_COLORS[0][1], size: 1, eraser: false, brush: "pencil", pack: "animals", memory: false, memBadges: {}, artSeq: 0, prog: { v: 1, lessons: {} }, cov: [], demo: null, sugStage: -1, starAnim: null, lastStars: 0, fb: 0,
     paper: null, pg: null, base: null, strokes: [], cur: null, pid: null, cleared: null, dirty: false,
-    A: 280, ox: 0, oy: 0, S: 1, t: 0, built: false, armClear: 0, armDel: null, gallery: [],
+    A: 280, ox: 0, oy: 0, S: 1, t: 0, built: false, armClear: 0, armDel: null, gallery: [], mile: { freeDraw: 0, ids: [] }, galFilter: "all", sticker: null, stickerImgs: {},
     // ---- setup
     initPaper() {
       if (this.paper) return;
@@ -4735,7 +4754,9 @@
       this.renderLessons();
       const packs = $("drwPacks");
       for (const [id, label] of DRW_PACKS.map((p) => [p.id, p.name])) {
-        const b = mkBtn("mini-pill drw-pack", label, label + " lessons"); b.dataset.pack = String(id); b.setAttribute("aria-pressed", "false");
+        const b = mkBtn("mini-pill drw-pack", "", label + " lessons"); b.dataset.pack = String(id); b.setAttribute("aria-pressed", "false");
+        const nm = document.createElement("span"); nm.className = "drw-pack-name"; nm.textContent = label;
+        const pg = document.createElement("span"); pg.className = "drw-pack-prog"; b.append(nm, pg);
         b.addEventListener("click", () => { unlock(); this.pack = id; this.renderLessons(); this.refreshSteps(); Sound.play("pop", { vol: 0.25, rate: 1.2 }); });
         packs.appendChild(b);
       }
@@ -4749,7 +4770,7 @@
       const br = $("drwBrushes");
       for (const [id, em, nm] of DRW_BRUSHES) {
         const b = mkBtn("mini-pill drw-brush", em + " " + nm, nm + " brush"); b.dataset.b = id; b.setAttribute("aria-pressed", "false");
-        b.addEventListener("click", () => { unlock(); this.brush = id; this.eraser = false; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 1.1 }); });
+        b.addEventListener("click", () => { unlock(); this.brush = id; this.eraser = false; this.sticker = null; this.refreshTools(); Sound.play("pop", { vol: 0.25, rate: 1.1 }); });
         br.appendChild(b);
       }
       br.appendChild($("drwEraser"));
@@ -4766,6 +4787,11 @@
       $("drwSave").addEventListener("click", () => { unlock(); this.saveToGallery(); });
       $("drwGalBtn").addEventListener("click", () => { unlock(); this.openGallery(!$("drwGallery").hidden ? false : true); });
       $("drwGalClose").addEventListener("click", () => this.openGallery(false));
+      $("drwBadgeBtn").addEventListener("click", () => { unlock(); this.openBadges(true); });
+      $("drwBadgesClose").addEventListener("click", () => this.openBadges(false));
+      $("drwStickerBtn").addEventListener("click", () => { unlock(); if (this.sticker) { this.sticker = null; this.refreshTools(); this.say("Sticker put away ✏️"); } else this.openStickerTray(true); });
+      $("drwStickerClose").addEventListener("click", () => this.openStickerTray(false));
+      for (const f of document.querySelectorAll(".drw-galfilter")) f.addEventListener("click", () => { this.galFilter = f.dataset.filter; this.renderGallery(); });
       $("drwBack").addEventListener("click", () => { unlock(); this.go(-1); });
       $("drwNext").addEventListener("click", () => { unlock(); this.go(1); });
       $("drwGuide").addEventListener("click", () => { unlock(); this.guide = !this.guide; this.refreshSteps(); Sound.play("pop", { vol: 0.25, rate: 1 }); });
@@ -4792,7 +4818,8 @@
       for (const b of document.querySelectorAll(".drw-pack")) { const on = b.dataset.pack === String(this.pack); b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       const done = this.L.filter((L) => this.prog.lessons[L.id]), stars = done.reduce((a, L) => a + this.prog.lessons[L.id].stars, 0), bd = $("drwBadge");
       if (bd) bd.textContent = "🏅 " + done.length + "/" + this.L.length + (stars ? " · ⭐ " + stars : "");
-      for (const p of DRW_PACKS) { const n = this.L.filter((L) => L.pack === p.id && this.prog.lessons[L.id]).length, t = this.L.filter((L) => L.pack === p.id).length, b = document.querySelector('.drw-pack[data-pack="' + p.id + '"]'); if (b) b.textContent = p.name + (n ? " " + n + "/" + t : ""); }
+      for (const b of document.querySelectorAll(".drw-pack")) { const pg = b.querySelector(".drw-pack-prog"); if (pg) { const n = this.packDone(b.dataset.pack), t = this.packSize(b.dataset.pack); pg.textContent = n + " / " + t; b.setAttribute("aria-label", b.querySelector(".drw-pack-name").textContent + ", " + n + " of " + t + " lessons completed"); } }
+      for (const p of DRW_PACKS) { const n = this.L.filter((L) => L.pack === p.id && this.prog.lessons[L.id]).length, t = this.L.filter((L) => L.pack === p.id).length, b = document.querySelector('.drw-pack[data-pack="' + p.id + '"]'); if (b) { const pg = b.querySelector(".drw-pack-prog"); if (pg) pg.textContent = n + " / " + t; else b.textContent = p.name + " " + n + "/" + t; } }
       const mb = $("drwMemBadge"); if (mb) mb.hidden = !(this.lesson && this.memBadges[this.lesson]);
     },
     loadProg() {
@@ -4819,10 +4846,10 @@
     pickLesson(id) {
       const had = this.dirty && this.strokes.length;
       if (id === (this.lesson || "free") && !this.done) return;
-      this.lesson = id === "free" ? null : id; this.step = 0; this.done = false; this.cov = []; this.sugStage = -1; this.starAnim = null;
+      this.lesson = id === "free" ? null : id; this.step = 0; this.sticker = null; this.done = false; this.cov = []; this.sugStage = -1; this.starAnim = null;
       if (!this.lesson) this.memory = false;
       if (had) { this.clearPaper(); this.say("Fresh paper! Tap ↩ Undo to get your drawing back 💖"); }
-      this.refreshSteps(); this.suggest(); this.startDemo(); Sound.play("pop", { vol: 0.35, rate: 1.1 });
+      this.refreshSteps(); this.suggest(); this.refreshTools(); this.startDemo(); Sound.play("pop", { vol: 0.35, rate: 1.1 });
     },
     go(d) {
       const L = this.cur_(); if (!L) return;
@@ -4868,6 +4895,7 @@
       this.updatePackUI();
     },
     refreshTools() {
+      const sb = $("drwStickerBtn"); if (sb) { sb.hidden = !!this.lesson; sb.classList.toggle("active", !!this.sticker); sb.textContent = this.sticker ? "🌟 Sticker On" : "🌟 Stickers"; }
       for (const b of document.querySelectorAll(".drw-sw")) { const on = !this.eraser && b.dataset.c === this.color; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       for (const b of document.querySelectorAll(".drw-size")) { const on = Number(b.dataset.i) === this.size; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
       for (const b of document.querySelectorAll(".drw-brush")) { const on = !this.eraser && b.dataset.b === this.brush; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
@@ -4882,6 +4910,12 @@
       for (const s of this.strokes) this.renderStroke(g, s);
     },
     renderStroke(g, s) {
+      if (s.sticker) {
+        const img = this.stickerImgs[s.sticker];
+        if (img && img.complete && img.naturalWidth) g.drawImage(img, s.x - s.size / 2, s.y - s.size / 2, s.size, s.size);
+        else this.stickerImg(s.sticker);
+        return;
+      }
       const p = s.p;
       if (s.e) {
         g.strokeStyle = g.fillStyle = "#ffffff"; g.lineWidth = s.w; g.lineCap = "round";
@@ -4918,6 +4952,7 @@
       const [lx, ly] = this.toLocal(x, y);
       if (lx < 0 || ly < 0 || lx > 300 || ly > 300) return;
       this.pid = id; this.demo = null;
+      if (!this.lesson && this.sticker && this.earnedIds().includes(this.sticker)) { this.stampSticker(lx, ly); this.pid = null; return; }
       const w = DRW_SIZES[this.size][1] * (this.eraser ? 2 : 1);
       this.cur = { c: this.color, w, e: this.eraser ? 1 : 0, b: this.brush, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: [[lx, ly]], raw: [[lx, ly]] };
       this.segPaint(0);
@@ -4981,6 +5016,7 @@
       this.saveProg();
       if (this.memory && !this.memBadges[L.id]) { this.memBadges[L.id] = 1; this.saveMem(); this.say("🏅 Memory Artist badge earned!"); }
       this.renderLessons(); this.starAnim = { t: 0, n: stars };
+      this.checkMilestones(true);
     },
     // ---- celebration
     celebrate(fresh) {
@@ -5016,18 +5052,26 @@
       if (!this.strokes.length && !this.dirty) { this.say("Draw something first! ✏️"); return; }
       const L = this.cur_();
       const title = DRW_TITLES[(this.gallery.length + (this.artSeq++)) % DRW_TITLES.length];
+      if (!L) { this.mile.freeDraw = 1; this.saveMile(); }
       this.gallery.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, lesson: L ? L.name : "Free Draw", emoji: L ? L.emoji : "✏️", ts: new Date().toISOString(), img: this.thumbURL() });
       while (this.gallery.length > DRW_MAX) this.gallery.shift();
       const ok = this.persistGallery(); this.dirty = false; this.refreshTools(); this.renderGallery();
       this.say(ok ? "Saved to your Art Book! 📖💖" : "Oops, no room to save 💭");
+      if (ok) this.checkMilestones(true);
       if (ok) { burst(W / 2, H * 0.4, 22, CONFETTI, { sp0: 100, sp1: 300, max: 1.2, size: 9, up: 160, g: 360 }); if (Sound.ac && Sound.enabled) Sound.chime(Sound.ac.currentTime + 0.02); }
     },
     openGallery(open) { $("drwGallery").hidden = !open; if (open) this.renderGallery(); },
+    isFreeItem(it) { return !it.lesson || it.lesson === "Free Draw"; },
     renderGallery() {
       const grid = $("drwGrid"); grid.textContent = ""; this.armDel = null;
       $("drwGalTitle").textContent = "📖 My Art Book (" + this.gallery.length + "/" + DRW_MAX + ")";
+      for (const f of document.querySelectorAll(".drw-galfilter")) { const on = f.dataset.filter === this.galFilter; f.classList.toggle("active", on); f.setAttribute("aria-pressed", on ? "true" : "false"); }
+      const nFree = this.gallery.filter((it) => this.isFreeItem(it)).length, nb = this.earnedIds().length;
+      $("drwGalSummary").textContent = (this.gallery.length - nFree) + " lesson · " + nFree + " Free Draw · 🏅 " + nb + "/" + DRW_BADGES.length + " badges";
+      const shown = this.gallery.filter((it) => this.galFilter === "all" || (this.galFilter === "free" ? this.isFreeItem(it) : !this.isFreeItem(it)));
       if (!this.gallery.length) { const p = document.createElement("p"); p.className = "drw-empty"; p.textContent = "No drawings yet. Tap 💾 Save to keep one in your Art Book! ✨"; grid.appendChild(p); return; }
-      for (const it of this.gallery.slice().reverse()) {
+      if (!shown.length) { const p = document.createElement("p"); p.className = "drw-empty"; p.textContent = this.galFilter === "free" ? "No Free Draw pictures here yet ✏️" : "No lesson drawings here yet ✏️"; grid.appendChild(p); return; }
+      for (const it of shown.slice().reverse()) {
         const w = document.createElement("div"); w.className = "drw-item";
         const b = document.createElement("button"); b.type = "button"; b.className = "drw-open"; b.setAttribute("aria-label", "Open " + it.lesson + " drawing");
         const im = document.createElement("img"); im.alt = it.lesson; im.src = it.img; im.width = 120; im.height = 120;
@@ -5052,7 +5096,7 @@
     },
     // ---- lifecycle
     enter() {
-      this.initPaper(); this.loadProg(); this.loadMem(); this.buildUI(); this.renderLessons(); this.loadGallery(); this.layout(); this.refreshSteps(); this.refreshTools();
+      this.initPaper(); this.loadProg(); this.loadMem(); this.loadMile(); this.buildUI(); this.renderLessons(); this.loadGallery(); this.layout(); this.refreshSteps(); this.refreshTools(); this.checkMilestones(false);
       if (!this.lesson && !this.entered) { this.entered = true; this.lesson = "cat"; this.refreshSteps(); this.suggest(); }
       this.startDemo();
     },
@@ -5083,6 +5127,79 @@
         if (i < a.n) { c.fillStyle = "#ffd23f"; c.strokeStyle = "#e0a000"; c.lineWidth = 3.5; c.fill(); c.stroke(); } else { c.fillStyle = "rgba(255,255,255,0.7)"; c.strokeStyle = "#d9c8e8"; c.lineWidth = 2.5; c.setLineDash([5, 4]); c.fill(); c.stroke(); c.setLineDash([]); }
       }
       c.restore();
+    },
+    // ---- Wave 1 Phase 2 badges & stickers
+    packSize(pid) { return this.L.filter((L) => L.pack === pid).length; },
+    packDone(pid) { return this.L.filter((L) => L.pack === pid && this.prog.lessons[L.id] && this.prog.lessons[L.id].done).length; },
+    loadMile() {
+      try { const v = JSON.parse(localStorage.getItem(DRW_MILE_KEY) || "null"); this.mile = { freeDraw: v && v.freeDraw ? 1 : 0, ids: v && Array.isArray(v.ids) ? v.ids.filter((x) => DRW_BADGE_BY_ID[x]) : [] }; } catch (e) { this.mile = { freeDraw: 0, ids: [] }; }
+    },
+    saveMile() { try { localStorage.setItem(DRW_MILE_KEY, JSON.stringify({ v: 1, freeDraw: this.mile.freeDraw ? 1 : 0, ids: this.mile.ids })); } catch (e) {} },
+    qualifies(id) {
+      const doneIds = this.L.filter((L) => this.prog.lessons[L.id] && this.prog.lessons[L.id].done);
+      const memN = this.L.filter((L) => this.memBadges[L.id]).length;
+      if (id === "first-drawing") return doneIds.length >= 1 || this.gallery.length >= 1;
+      if (id === "free-draw-creator") return !!this.mile.freeDraw || this.gallery.some((it) => this.isFreeItem(it));
+      if (id === "starter-complete") return this.packDone("animals") >= this.packSize("animals");
+      if (id === "levelup-complete") return this.packDone("treats") >= this.packSize("treats");
+      if (id === "pro-complete") return this.packDone("magic") >= this.packSize("magic");
+      if (id === "master-artist") return doneIds.length >= this.L.length;
+      if (id === "memory-artist") return memN >= 3;
+      if (id === "gallery-collector") return this.gallery.length >= 5;
+      return false;
+    },
+    earnedIds() {
+      let changed = false;
+      for (const b of DRW_BADGES) if (!this.mile.ids.includes(b.id) && this.qualifies(b.id)) { this.mile.ids.push(b.id); changed = true; }
+      if (changed) this.saveMile();
+      return this.mile.ids.slice();
+    },
+    checkMilestones(announce) {
+      const before = this.mile.ids.length, now = this.earnedIds();
+      const btn = $("drwBadgeBtn"); if (btn) btn.textContent = "🏅 Badges " + now.length + "/" + DRW_BADGES.length;
+      if (announce && now.length > before) { const b = DRW_BADGE_BY_ID[now[now.length - 1]]; setTimeout(() => { if (mode === "draw") this.say("🏅 New badge: " + b.name + "! Sticker unlocked 🌟"); }, 1200); }
+    },
+    openBadges(open) {
+      $("drwBadges").hidden = !open; if (!open) return;
+      const got = this.earnedIds(), grid = $("drwBadgeGrid"); grid.textContent = "";
+      $("drwBadgeSummary").textContent = "🏅 " + got.length + " of " + DRW_BADGES.length + " badges earned · 🌟 " + got.length + " of " + DRW_BADGES.length + " stickers unlocked";
+      for (const b of DRW_BADGES) {
+        const on = got.includes(b.id);
+        const c = document.createElement("div"); c.className = "drw-badgecard " + (on ? "earned" : "locked"); c.dataset.badge = b.id; c.dataset.earned = on ? "1" : "0";
+        const ic = document.createElement("div"); ic.className = "drw-badgeic"; ic.innerHTML = b.svg;
+        const nm = document.createElement("div"); nm.className = "drw-badgename"; nm.textContent = b.name;
+        const how = document.createElement("div"); how.className = "drw-badgehow"; how.textContent = b.how;
+        const st = document.createElement("div"); st.className = "drw-badgestate"; st.textContent = on ? "⭐ Earned" : "🔒 Locked";
+        c.append(ic, nm, how, st); grid.appendChild(c);
+      }
+    },
+    openStickerTray(open) {
+      $("drwStickerTray").hidden = !open; if (!open) return;
+      const got = this.earnedIds(), grid = $("drwStickerGrid"); grid.textContent = "";
+      $("drwStickerNote").textContent = got.length ? "Tap a sticker, then tap your picture to place it. ↩️ Undo removes the last sticker." : "Earn badges by drawing to unlock stickers! 🌟";
+      for (const b of DRW_BADGES) {
+        const on = got.includes(b.id);
+        const btn = drwMk("drw-stickerbtn" + (on ? "" : " locked"), "", on ? b.name + " sticker" : b.name + " (locked)"); btn.dataset.sticker = b.id; btn.disabled = !on;
+        const ic = document.createElement("span"); ic.className = "drw-badgeic"; ic.innerHTML = b.svg;
+        const nm = document.createElement("span"); nm.className = "drw-badgehow"; nm.textContent = on ? b.name : "🔒 Locked";
+        btn.append(ic, nm);
+        btn.addEventListener("click", () => { this.sticker = b.id; this.openStickerTray(false); this.refreshTools(); this.say("🌟 Tap your picture to place the " + b.name + " sticker!"); });
+        grid.appendChild(btn);
+      }
+    },
+    stickerImg(id) {
+      if (this.stickerImgs[id]) return this.stickerImgs[id];
+      const img = new Image(); this.stickerImgs[id] = img;
+      img.onload = () => { if (this.paper) this.repaint(); };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(DRW_BADGE_BY_ID[id].svg);
+      return img;
+    },
+    stampSticker(lx, ly) {
+      const id = this.sticker; if (!id) return;
+      this.strokes.push({ sticker: id, x: lx, y: ly, size: 75, p: [[lx, ly]], e: 0 });
+      if (this.strokes.length > 400) this.strokes.shift();
+      this.dirty = true; this.stickerImg(id); this.repaint(); this.refreshTools();
+      Sound.play("pop", { vol: 0.3, rate: 1.4 });
     },
     // clean artwork on a framed card for the 📸 Share picture (no guide, no camera)
     snapshotCanvas() {
@@ -5135,7 +5252,270 @@
     });
   })();
 
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw };
+
+  // ---------------------------------------------------------------- Squishy Touch toys: Jelly Cubes + Calm Sand & Pebbles (w1p4)
+  // New sensory toys for play-testing. All sounds route through Sound.master -> limiter -> destination.
+  const STW = (() => {
+    const calmMQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const motion = () => (calmMQ && calmMQ.matches ? 0.45 : 1);
+    const calm = () => !!(calmMQ && calmMQ.matches);
+    const hx = (h) => { h = h.replace("#", ""); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
+    const rgba = (h, a) => { const c = hx(h); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; };
+    const mix = (h1, h2, t) => { const a = hx(h1), b = hx(h2); let o = "#"; for (let i = 0; i < 3; i++) { const v = Math.round(a[i] + (b[i] - a[i]) * t).toString(16); o += v.length < 2 ? "0" + v : v; } return o; };
+    const rrect = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    const rng = (seed) => { let t = seed >>> 0; return () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
+
+    // synthesized ASMR, always connected into the existing master gain (which feeds the limiter)
+    let noiseBuf = null;
+    const lastAt = {};
+    function noise(ac) {
+      if (noiseBuf) return noiseBuf;
+      const len = Math.floor(ac.sampleRate);
+      noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return noiseBuf;
+    }
+    function tone(ac, t, f0, f1, dur, peak) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(Sound.master); o.start(t); o.stop(t + dur + 0.05);
+    }
+    function brush(ac, t, f0, f1, dur, peak) {
+      const s = ac.createBufferSource(); s.buffer = noise(ac);
+      const flt = ac.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.setValueAtTime(f0, t); flt.frequency.exponentialRampToValueAtTime(f1, t + dur); flt.Q.value = 0.8;
+      const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(flt); flt.connect(g); g.connect(Sound.master); s.start(t, Math.random() * 0.4); s.stop(t + dur + 0.02);
+    }
+    function sfx(kind, rate) {
+      if (!Sound.enabled) return;
+      Sound.init();
+      const ac = Sound.ac; if (!ac || !Sound.master) return;
+      const now = ac.currentTime, gap = kind === "sand" ? 0.16 : 0.07;
+      if (lastAt[kind] && now - lastAt[kind] < gap) return;
+      lastAt[kind] = now;
+      const t = now + 0.01, k = rate || 1;
+      if (kind === "jelly") { tone(ac, t, 620 * k, 520 * k, 0.42, 0.2); tone(ac, t, 1240 * k, 1180 * k, 0.3, 0.07); }
+      else if (kind === "chime") { tone(ac, t, 1046 * k, 0, 0.5, 0.16); tone(ac, t + 0.09, 1568 * k, 0, 0.5, 0.11); }
+      else if (kind === "sand") brush(ac, t, 1400 * k, 2600 * k, 0.22, 0.12);
+      else if (kind === "pebble") { tone(ac, t, 780 * k, 420 * k, 0.07, 0.26); }
+      sfx.plays = (sfx.plays || 0) + 1; sfx.last = kind;
+    }
+
+    // ---------------- Jelly Cubes
+    const THEMES = [
+      { id: "berry", name: "Berry", emoji: "🍓", cols: ["#f58fb8", "#e57aa8", "#f7a8c8"], bg0: "#fff5fa", bg1: "#fde6f1" },
+      { id: "citrus", name: "Citrus", emoji: "🍊", cols: ["#ffc861", "#ffa94d", "#ffe08a"], bg0: "#fffbef", bg1: "#fff1d6" },
+      { id: "mint", name: "Mint", emoji: "🌿", cols: ["#8fdcc0", "#6fc9ad", "#b4ecd8"], bg0: "#f4fdf9", bg1: "#e0f6ec" },
+      { id: "sunset", name: "Sunset", emoji: "🌅", cols: ["#ff9f8a", "#f58fb8", "#ffbf7a"], bg0: "#fff7f3", bg1: "#ffe6dc" },
+    ];
+    const jelly = {
+      theme: "berry", cubes: [], S: 80, ox: 0, oy: 0, gap: 10, ptr: null, jiggles: 0, built: false,
+      init() {
+        if (this.built) return; this.built = true;
+        for (let i = 0; i < 9; i++) this.cubes.push({ sx: 1, sy: 1, vx: 0, vy: 0, sk: 0, skv: 0, press: false });
+        try { const t = localStorage.getItem("saigeWorld.jellyTheme"); if (THEMES.some((x) => x.id === t)) this.theme = t; } catch (e) {}
+        this.renderUI();
+      },
+      renderUI() {
+        const row = $("jellyThemes"); if (!row) return; row.textContent = "";
+        for (const t of THEMES) {
+          const b = document.createElement("button"); b.type = "button"; b.className = "stw-chip"; b.dataset.theme = t.id;
+          b.textContent = t.emoji + " " + t.name;
+          b.addEventListener("click", () => { unlock(); this.theme = t.id; try { localStorage.setItem("saigeWorld.jellyTheme", t.id); } catch (e) {} sfx("chime"); this.refreshUI(); });
+          row.appendChild(b);
+        }
+        this.refreshUI();
+      },
+      refreshUI() { for (const b of document.querySelectorAll("#jellyThemes .stw-chip")) { const on = b.dataset.theme === this.theme; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); } },
+      enter() { this.init(); this.resize(); this.ptr = null; },
+      leave() { this.ptr = null; for (const q of this.cubes) q.press = false; },
+      resize() {
+        const side = Math.min(W - 24, H - 24, 600);
+        this.gap = side * 0.05; this.S = (side - this.gap * 2) / 3 * 0.8;
+        const total = this.S * 3 + this.gap * 2;
+        this.ox = (W - total) / 2; this.oy = (H - total) / 2 + side * 0.02;
+      },
+      center(i) { const col = i % 3, row = Math.floor(i / 3); return [this.ox + col * (this.S + this.gap) + this.S / 2, this.oy + row * (this.S + this.gap) + this.S / 2]; },
+      hit(x, y) { for (let i = 0; i < 9; i++) { const c = this.center(i); if (Math.abs(x - c[0]) <= this.S * 0.62 && Math.abs(y - c[1]) <= this.S * 0.62) return i; } return -1; },
+      jiggle(i, strength, dir) { const q = this.cubes[i], mo = motion(); q.vy -= 3.2 * strength * mo; q.vx += 2.2 * strength * mo; q.skv += dir * 3.5 * mo; this.jiggles++; },
+      down(pid, x, y) {
+        const i = this.hit(x, y); if (i < 0 || this.ptr) return;
+        this.ptr = { pid, i, lx: x, ly: y };
+        this.cubes[i].press = true; this.jiggle(i, 1, x < this.center(i)[0] ? -1 : 1);
+        sfx("jelly", 0.9 + (i % 3) * 0.1);
+      },
+      move(pid, x, y) {
+        const p = this.ptr; if (!p || p.pid !== pid) return;
+        const dx = x - p.lx;
+        if (Math.hypot(dx, y - p.ly) > 6) {
+          const i = this.hit(x, y);
+          if (i >= 0 && i !== p.i) { this.cubes[p.i].press = false; p.i = i; this.cubes[i].press = true; this.jiggle(i, 0.9, dx < 0 ? -1 : 1); sfx("jelly", 0.9 + (i % 3) * 0.1); }
+          else this.cubes[p.i].skv += dx * 0.08 * motion();
+          p.lx = x; p.ly = y;
+        }
+      },
+      up(pid) { const p = this.ptr; if (!p || p.pid !== pid) return; this.cubes[p.i].press = false; this.cubes[p.i].vy += 1.4 * motion(); this.ptr = null; },
+      update(dt) {
+        const damp = calm() ? 7 : 3.2;
+        for (const q of this.cubes) {
+          const ty = q.press ? 0.9 : 1, tx = q.press ? 1.08 : 1;
+          q.vy += ((ty - q.sy) * 170 - q.vy * damp) * dt; q.sy += q.vy * dt;
+          q.vx += ((tx - q.sx) * 170 - q.vx * damp) * dt; q.sx += q.vx * dt;
+          q.skv += (-q.sk * 120 - q.skv * damp) * dt; q.sk += q.skv * dt;
+          q.sx = clamp(q.sx, 0.75, 1.3); q.sy = clamp(q.sy, 0.7, 1.3); q.sk = clamp(q.sk, -0.35, 0.35);
+        }
+      },
+      cubePath(c, x, y, s, q) {
+        c.save(); c.translate(x, y + s * 0.5); c.transform(q.sx, 0, q.sk, q.sy, 0, 0); c.translate(0, -s * 0.5);
+        rrect(c, -s / 2, -s / 2, s, s, s * 0.22); c.restore();
+      },
+      drawCube(c, x, y, s, col, q) {
+        ell(c, x, y + s * 0.56, s * 0.5 * q.sx, s * 0.1, "rgba(80,50,100,0.13)");
+        this.cubePath(c, x, y, s, q);
+        const g = c.createLinearGradient(x - s / 2, y - s / 2, x + s / 2, y + s / 2);
+        g.addColorStop(0, rgba(mix(col, "#ffffff", 0.45), 0.92)); g.addColorStop(0.5, rgba(col, 0.82)); g.addColorStop(1, rgba(mix(col, "#6a3f78", 0.25), 0.9));
+        c.fillStyle = g; c.fill();
+        c.lineWidth = Math.max(1.5, s * 0.035); c.strokeStyle = rgba(mix(col, "#ffffff", 0.35), 0.9); c.stroke();
+        c.save(); this.cubePath(c, x, y, s, q); c.clip();
+        const ig = c.createRadialGradient(x, y + s * 0.1, s * 0.05, x, y, s * 0.6);
+        ig.addColorStop(0, "rgba(255,255,255,0.28)"); ig.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = ig; c.fillRect(x - s, y - s, s * 2, s * 2);
+        c.beginPath(); c.moveTo(x - s * 0.36, y - s * 0.3); c.quadraticCurveTo(x - s * 0.1, y - s * 0.42, x + s * 0.2, y - s * 0.32);
+        c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = Math.max(2, s * 0.07); c.lineCap = "round"; c.stroke();
+        ell(c, x + s * 0.28, y - s * 0.24, s * 0.05, s * 0.035, "rgba(255,255,255,0.8)");
+        const fy = y + s * 0.06;
+        ell(c, x - s * 0.14, fy, s * 0.035, s * 0.045, "rgba(74,51,88,0.75)");
+        ell(c, x + s * 0.14, fy, s * 0.035, s * 0.045, "rgba(74,51,88,0.75)");
+        c.beginPath(); c.arc(x, fy + s * 0.05, s * 0.06, 0.15 * Math.PI, 0.85 * Math.PI); c.strokeStyle = "rgba(74,51,88,0.7)"; c.lineWidth = Math.max(1.2, s * 0.025); c.stroke();
+        c.restore();
+      },
+      draw(c) {
+        const th = THEMES.find((t) => t.id === this.theme) || THEMES[0];
+        const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, th.bg0); bg.addColorStop(1, th.bg1);
+        c.fillStyle = bg; c.fillRect(0, 0, W, H);
+        const pad = this.gap * 1.4, total = this.S * 3 + this.gap * 2;
+        c.save(); c.shadowColor = "rgba(90,50,110,0.12)"; c.shadowBlur = 16; c.shadowOffsetY = 6;
+        rrect(c, this.ox - pad, this.oy - pad, total + pad * 2, total + pad * 2, this.S * 0.3); c.fillStyle = "rgba(255,255,255,0.7)"; c.fill(); c.restore();
+        for (let i = 0; i < 9; i++) { const ct = this.center(i); this.drawCube(c, ct[0], ct[1], this.S, th.cols[(i + Math.floor(i / 3)) % th.cols.length], this.cubes[i]); }
+      },
+      debug() {
+        return { theme: this.theme, S: this.S, centers: this.cubes.map((_, i) => this.center(i)), jiggles: this.jiggles,
+          motion: this.cubes.map((q) => Math.abs(q.sy - 1) + Math.abs(q.vy) * 0.05 + Math.abs(q.sk)) };
+      },
+    };
+
+    // ---------------- Calm Sand & Pebbles
+    const PEBBLE_COLS = [["#cfc6d8", "#9f94ad"], ["#d9cbb8", "#a8967f"], ["#c3d3d6", "#8aa4aa"], ["#e2cfc9", "#b3958c"], ["#cfd6bf", "#97a284"]];
+    const sand = {
+      tx: 0, ty: 0, tw: 0, th: 0, layer: null, lg: null, pebbles: [], ptr: null, carved: 0, built: false,
+      init() {
+        if (this.built) return; this.built = true;
+        const b = $("sandSmoothBtn"); if (b) b.addEventListener("click", () => { unlock(); this.smooth(); });
+      },
+      enter() { this.init(); this.resize(); this.ptr = null; },
+      leave() { this.ptr = null; },
+      resize() {
+        const pw = this.tw, ph = this.th;
+        this.tx = 12; this.ty = 12; this.tw = Math.max(50, W - 24); this.th = Math.max(50, H - 24);
+        const L = document.createElement("canvas");
+        L.width = Math.round(this.tw * DPR); L.height = Math.round(this.th * DPR);
+        const g = L.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+        if (this.layer && this.layer.width && this.layer.height) g.drawImage(this.layer, 0, 0, this.layer.width, this.layer.height, 0, 0, this.tw, this.th);
+        this.layer = L; this.lg = g;
+        this.placePebbles(false, pw, ph);
+      },
+      placePebbles(reset, pw, ph) {
+        const spots = [[0.2, 0.24], [0.76, 0.2], [0.5, 0.5], [0.24, 0.78], [0.78, 0.76]];
+        const base = Math.min(this.tw, this.th);
+        if (this.pebbles.length !== 5 || reset) {
+          this.pebbles = spots.map((s, i) => ({ x: this.tx + s[0] * this.tw, y: this.ty + s[1] * this.th, rx: base * (0.075 + (i % 3) * 0.012), ry: base * (0.055 + (i % 2) * 0.01), rot: i * 0.7 - 0.8, vx: 0, vy: 0, wob: 0, wv: 0 }));
+        } else {
+          const fx = pw > 0 ? this.tw / pw : 1, fy = ph > 0 ? this.th / ph : 1, fs = Math.min(fx, fy);
+          for (const p of this.pebbles) { p.x = this.tx + (p.x - this.tx) * fx; p.y = this.ty + (p.y - this.ty) * fy; p.rx *= fs; p.ry *= fs; p.x = clamp(p.x, this.tx + p.rx, this.tx + this.tw - p.rx); p.y = clamp(p.y, this.ty + p.ry, this.ty + this.th - p.ry); }
+        }
+      },
+      pebbleAt(x, y) { for (let i = 4; i >= 0; i--) { const p = this.pebbles[i]; const dx = (x - p.x) / (p.rx * 1.15), dy = (y - p.y) / (p.ry * 1.25); if (dx * dx + dy * dy <= 1) return i; } return -1; },
+      inTray(x, y) { return x >= this.tx && y >= this.ty && x <= this.tx + this.tw && y <= this.ty + this.th; },
+      groove(x0, y0, x1, y1) {
+        const g = this.lg; if (!g) return;
+        const w = Math.min(this.tw, this.th) * 0.07;
+        x0 -= this.tx; y0 -= this.ty; x1 -= this.tx; y1 -= this.ty;
+        g.lineCap = "round"; g.lineJoin = "round";
+        g.strokeStyle = "rgba(150,112,62,0.22)"; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        g.strokeStyle = "rgba(128,92,46,0.2)"; g.lineWidth = w * 0.55; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w * 0.62, ny = dx / l * w * 0.62;
+        g.strokeStyle = "rgba(255,248,230,0.45)"; g.lineWidth = w * 0.28;
+        g.beginPath(); g.moveTo(x0 + nx, y0 + ny); g.lineTo(x1 + nx, y1 + ny); g.stroke();
+        g.beginPath(); g.moveTo(x0 - nx, y0 - ny); g.lineTo(x1 - nx, y1 - ny); g.stroke();
+      },
+      down(pid, x, y) {
+        if (this.ptr || !this.inTray(x, y)) return;
+        const pi = this.pebbleAt(x, y);
+        if (pi >= 0) { this.ptr = { pid, kind: "pebble", i: pi, dx: this.pebbles[pi].x - x, dy: this.pebbles[pi].y - y, moved: 0 }; this.pebbles[pi].wv += 2.5 * motion(); sfx("pebble", 0.9 + pi * 0.06); }
+        else { this.ptr = { pid, kind: "sand", lx: x, ly: y, moved: 0 }; this.groove(x - 0.5, y, x + 0.5, y); }
+      },
+      move(pid, x, y) {
+        const p = this.ptr; if (!p || p.pid !== pid) return;
+        if (p.kind === "pebble") {
+          const pb = this.pebbles[p.i];
+          const nx = clamp(x + p.dx, this.tx + pb.rx, this.tx + this.tw - pb.rx), ny = clamp(y + p.dy, this.ty + pb.ry, this.ty + this.th - pb.ry);
+          p.moved += Math.hypot(nx - pb.x, ny - pb.y);
+          pb.vx = (nx - pb.x) * 8; pb.vy = (ny - pb.y) * 8; pb.x = nx; pb.y = ny;
+          if (p.moved > 4) { this.groove(nx - pb.vx * 0.01, ny + pb.ry * 0.2, nx, ny + pb.ry * 0.2); sfx("sand", 0.9); }
+        } else {
+          const cx = clamp(x, this.tx, this.tx + this.tw), cy = clamp(y, this.ty, this.ty + this.th);
+          const d = Math.hypot(cx - p.lx, cy - p.ly);
+          if (d > 1.5) { this.groove(p.lx, p.ly, cx, cy); p.moved += d; this.carved += d; p.lx = cx; p.ly = cy; sfx("sand"); }
+        }
+      },
+      up(pid) { const p = this.ptr; if (!p || p.pid !== pid) return; if (p.kind === "pebble" && p.moved > 3) sfx("pebble", 1.1); this.ptr = null; },
+      smooth() { if (this.lg) this.lg.clearRect(0, 0, this.tw, this.th); this.placePebbles(true); sfx("sand", 1.2); },
+      update(dt) {
+        this.pebbles.forEach((p, i) => {
+          const held = this.ptr && this.ptr.kind === "pebble" && this.ptr.i === i;
+          if (!held) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.02, dt); p.vy *= Math.pow(0.02, dt); }
+          p.x = clamp(p.x, this.tx + p.rx, this.tx + this.tw - p.rx); p.y = clamp(p.y, this.ty + p.ry, this.ty + this.th - p.ry);
+          p.wv += (-p.wob * 60 - p.wv * (calm() ? 10 : 5)) * dt; p.wob += p.wv * dt;
+        });
+      },
+      drawPebble(c, p, i) {
+        const cols = PEBBLE_COLS[i % PEBBLE_COLS.length];
+        c.save(); c.translate(p.x, p.y); c.rotate(p.rot + p.wob);
+        ell(c, p.rx * 0.12, p.ry * 0.35, p.rx * 1.05, p.ry * 1.02, "rgba(110,80,40,0.2)");
+        const g = c.createRadialGradient(-p.rx * 0.35, -p.ry * 0.45, p.rx * 0.1, 0, 0, p.rx * 1.1);
+        g.addColorStop(0, mix(cols[0], "#ffffff", 0.35)); g.addColorStop(0.6, cols[0]); g.addColorStop(1, cols[1]);
+        ell(c, 0, 0, p.rx, p.ry, g);
+        c.lineWidth = 1.5; c.strokeStyle = rgba(cols[1], 0.6); c.stroke();
+        ell(c, -p.rx * 0.32, -p.ry * 0.38, p.rx * 0.28, p.ry * 0.16, "rgba(255,255,255,0.55)");
+        c.restore();
+      },
+      draw(c) {
+        c.fillStyle = "#fbf5ea"; c.fillRect(0, 0, W, H);
+        const x = this.tx, y = this.ty, w = this.tw, h = this.th;
+        rrect(c, x - 8, y - 8, w + 16, h + 16, 26); c.fillStyle = "#c79a62"; c.fill();
+        rrect(c, x - 4, y - 4, w + 8, h + 8, 22); c.fillStyle = "#e2bd86"; c.fill();
+        c.save(); rrect(c, x, y, w, h, 18); c.clip();
+        const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, "#f6e6c6"); g.addColorStop(1, "#ecd5ab");
+        c.fillStyle = g; c.fillRect(x, y, w, h);
+        const r = rng(1234), n = Math.floor(w * h / 90);
+        for (let i = 0; i < n; i++) { const px = x + r() * w, py = y + r() * h, t = r(); c.fillStyle = t < 0.5 ? "rgba(190,150,90,0.22)" : "rgba(255,250,235,0.5)"; c.fillRect(px, py, 1.6, 1.6); }
+        if (this.layer) c.drawImage(this.layer, x, y, w, h);
+        this.pebbles.forEach((p, i) => this.drawPebble(c, p, i));
+        c.restore();
+      },
+      debug() {
+        let ink = 0;
+        if (this.layer) { const d = this.layer.getContext("2d").getImageData(0, 0, this.layer.width, this.layer.height).data; for (let i = 3; i < d.length; i += 16) if (d[i] > 8) ink++; }
+        return { tray: [this.tx, this.ty, this.tw, this.th], ink, carved: this.carved, pebbles: this.pebbles.map((p) => [p.x, p.y, p.rx, p.ry]) };
+      },
+    };
+    return { jelly, sand, sfx };
+  })();
+  const jelly = STW.jelly, sand = STW.sand;
+
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -5151,6 +5531,8 @@
     clickers: "Tap the animal faces — click, clack & pop!",
     clothing: "Design your outfit — pick, color & add patches!",
     draw: "Trace the dotted guide, step by step!",
+    jelly: "Tap or drag the jelly cubes to make them jiggle!",
+    sand: "Drag to rake calm grooves. Tap or nudge the pebbles!",
   };
 
   function setMode(m) {
@@ -5178,6 +5560,8 @@
     $("clickerTools").hidden = m !== "clickers";
     $("clothingTools").hidden = m !== "clothing";
     $("drawTools").hidden = m !== "draw";
+    $("jellyTools").hidden = m !== "jelly";
+    $("sandTools").hidden = m !== "sand";
     const ml = $("modeLabel");
     const labelMap = {
       slime: "🌌 Galaxy Slime",
@@ -5278,7 +5662,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-23-saiges-world-1";
+  const APP_BUILD_VERSION = "2026-12-23-saiges-world-w1p4";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -5557,6 +5941,9 @@
   // read-only audio safety debug hook (no playback needed)
   window.__audioSafety = () => { const L = Sound.limiter; return { limited: !!(L && L instanceof DynamicsCompressorNode), initialized: !!Sound.ac, thresholdDb: L ? L.threshold.value : null, knee: L ? L.knee.value : null, ratio: L ? L.ratio.value : null, attack: L ? L.attack.value : null, release: L ? L.release.value : null, masterGain: Sound.master ? Sound.master.gain.value : null, sampleRate: Sound.ac ? Sound.ac.sampleRate : null }; };
   window.__drw = drw;
+  window.__jelly = jelly;
+  window.__sand = sand;
+  window.__stwSfx = STW.sfx;
   window.__squishy = {
     get mode() { return mode; },
     get frames() { return frames; },
