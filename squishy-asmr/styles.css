@@ -631,3 +631,26 @@ body.tips-off .hint{display:none!important}
 .stw-note{font-size:12.5px;font-weight:800;color:var(--ink);opacity:.8}
 .stw-smooth{min-height:44px}
 @media (min-width:700px){.stw-chips{max-width:560px;margin:0 auto}.stw-chip{font-size:14px;min-height:52px}}
+
+/* Christmas 2026: Color Pop tap-to-fill studio + Line tool */
+.cp-tools{width:100%;display:flex;flex-direction:column;gap:5px}
+.cp-pages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 3px;-webkit-overflow-scrolling:touch}
+.cp-pages::-webkit-scrollbar{display:none}
+.cp-page{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:74px;min-height:50px;border:0;border-radius:14px;background:#ffffffd8;box-shadow:0 2.5px 0 #e3b8d8;font:inherit;font-weight:800;color:var(--ink);padding:3px 8px;cursor:pointer}
+.cp-page-emoji{font-size:20px;line-height:1.1}
+.cp-page-name{font-size:11px;white-space:nowrap}
+.cp-page.active{background:linear-gradient(135deg,#ffc6e3,#d9c8ff);box-shadow:0 2.5px 0 #d48fc4,0 0 0 2.5px #fff inset}
+.cp-row,.cp-palrow{display:flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap}
+.cp-pals{display:flex;gap:5px}
+.cp-pal,.cp-t{min-height:38px;padding:5px 9px;font-size:12.5px}
+.cp-pal.active,.cp-t.active{background:linear-gradient(135deg,#ffc6e3,#d9c8ff);box-shadow:0 2.5px 0 #d48fc4,0 0 0 2.5px #fff inset}
+.cp-progress{font-size:12px;font-weight:800;color:var(--ink);opacity:.8;min-width:34px}
+.cp-swatches{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;flex:1 1 auto;min-width:0}
+.cp-sw{width:36px;height:36px;border-radius:50%;border:2.5px solid #fff;background:var(--c);box-shadow:0 2px 0 #d9b8d4;padding:0;cursor:pointer;flex:0 0 auto}
+.cp-sw.active{box-shadow:0 0 0 3px #7a4bd6,0 2px 0 #d9b8d4;transform:scale(1.08)}
+.cp-t.arm{background:#ffe08a}
+#drwLine.active{background:linear-gradient(135deg,#c9f3ff,#d9c8ff);box-shadow:0 2.5px 0 #8fb8d4,0 0 0 2.5px #fff inset}
+@media (min-width:700px){.cp-page{min-width:96px;min-height:58px}.cp-page-emoji{font-size:24px}.cp-page-name{font-size:13px}.cp-pal,.cp-t{font-size:14px;min-height:42px}.cp-sw{width:42px;height:42px}}
+@media (max-width:420px){.cp-lbl{display:none}.cp-pal{font-size:11.5px;padding:5px 7px}}
+#drwLine .drw-lbl{display:inline}
+#drwLine{font-weight:800}
