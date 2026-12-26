@@ -4830,7 +4830,7 @@
   function stuSpan(st, w, l, r, ny, can) { const row = ny * w; let inS = false; for (let i = l; i <= r; i++) { if (can(row + i)) { if (!inS) { st.push(i, ny); inS = true; } } else inS = false; } }
   // Learn to Draw paint bucket: fills the tapped area of the paper up to the drawn lines (color tolerance), then grows 1px
   // under the soft anti-aliased edge of the lines so no white halo is left. Returns the number of pixels filled.
-  function stuFillPaper(g, lx, ly, hex, scale) {
+  function stuFillPaper(g, lx, ly, hex, scale, op) {
     const cv = g.canvas, w = cv.width, h = cv.height, sx = clamp(Math.round(lx * scale), 0, w - 1), sy = clamp(Math.round(ly * scale), 0, h - 1);
     const id = g.getImageData(0, 0, w, h), d = id.data, o0 = (sy * w + sx) * 4, r0 = d[o0], g0 = d[o0 + 1], b0 = d[o0 + 2], c = drwRGB(hex);
     if (Math.abs(r0 - c[0]) + Math.abs(g0 - c[1]) + Math.abs(b0 - c[2]) < 8) return 0;
@@ -4843,10 +4843,68 @@
       const i = y * w + x; if (m[i]) continue;
       if ((x > 0 && m[i - 1] === 1) || (x < w - 1 && m[i + 1] === 1) || (y > 0 && m[i - w] === 1) || (y < h - 1 && m[i + w] === 1)) m[i] = 2;
     }
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * w + x; if (!m[i]) continue; const o = i * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; }
+    const a = op > 0 && op < 1 ? op : 1, ia = 1 - a;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * w + x; if (!m[i]) continue; const o = i * 4; d[o] = d[o] * ia + c[0] * a; d[o + 1] = d[o + 1] * ia + c[1] * a; d[o + 2] = d[o + 2] * ia + c[2] * a; d[o + 3] = 255; }
     g.putImageData(id, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     return bx.n;
   }
+  // ---------------------------------------------------------------- xmas5: opacity + Stay-Inside-the-Lines compositing, region masks, Art Replay movie
+  const stuCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  let stuScratch = null;
+  function stuSame(a, b) { // sampled pixel compare (replay end state vs live art)
+    if (a.width !== b.width || a.height !== b.height) return false;
+    const da = a.getContext("2d").getImageData(0, 0, a.width, a.height).data, db = b.getContext("2d").getImageData(0, 0, b.width, b.height).data; let bad = 0, n = 0;
+    for (let i = 0; i < da.length; i += 4 * 7) { n++; if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 6) bad++; }
+    return bad / n < 0.002;
+  }
+  // Renders one stroke onto a transparent scratch, clips it to its region mask (Stay-Inside-the-Lines), then lays it down at the stroke opacity.
+  function stuComposite(g, s, render) {
+    const cv = g.canvas, k = cv.width / 300, M = s.mk;
+    let x0, y0, w, h;
+    if (M) { x0 = M.x0; y0 = M.y0; w = M.w; h = M.h; }
+    else {
+      let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of s.p) { if (q[0] < a) a = q[0]; if (q[0] > c) c = q[0]; if (q[1] < b) b = q[1]; if (q[1] > d) d = q[1]; }
+      const pad = (s.w || 4) * 3 + 8; x0 = clamp(Math.floor((a - pad) * k), 0, cv.width - 1); y0 = clamp(Math.floor((b - pad) * k), 0, cv.height - 1);
+      w = clamp(Math.ceil((c + pad) * k), 1, cv.width) - x0; h = clamp(Math.ceil((d + pad) * k), 1, cv.height) - y0; if (w < 1 || h < 1) return;
+    }
+    if (!stuScratch || stuScratch.width < w || stuScratch.height < h) stuScratch = stuCanvas(Math.max(w, stuScratch ? stuScratch.width : 0), Math.max(h, stuScratch ? stuScratch.height : 0));
+    const sg = stuScratch.getContext("2d");
+    sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalCompositeOperation = "source-over"; sg.globalAlpha = 1; sg.clearRect(0, 0, w, h);
+    sg.save(); sg.beginPath(); sg.rect(0, 0, w, h); sg.clip(); sg.setTransform(k, 0, 0, k, -x0, -y0); sg.lineCap = sg.lineJoin = "round";
+    render(sg); sg.restore();
+    if (M) { sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalCompositeOperation = "destination-in"; sg.drawImage(M.cv, 0, 0); sg.globalCompositeOperation = "source-over"; }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = s.op > 0 && s.op < 1 ? s.op : 1;
+    g.drawImage(stuScratch, 0, 0, w, h, x0, y0, w, h); g.restore();
+  }
+  // Turns a pixel mask (crop box) into an alpha canvas used to clip a locked stroke.
+  function stuMaskCanvas(m, bw, bh, x0, y0) {
+    const cv = stuCanvas(bw, bh), g = cv.getContext("2d"), id = g.createImageData(bw, bh), d = id.data;
+    for (let i = 0; i < bw * bh; i++) if (m[i]) { const o = i * 4; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = 255; }
+    g.putImageData(id, 0, 0); return { x0, y0, w: bw, h: bh, cv };
+  }
+  // Art Replay movie: every finished fill / stroke / undo saves a small "after" patch of the art layer (live art is never touched).
+  const STU_MV = {
+    LIM: 48e6, MAXN: 240,
+    reset(md, src) { md.mv = { base: null, steps: [], bytes: 0 }; if (src) { const c = stuCanvas(src.width, src.height); c.getContext("2d").drawImage(src, 0, 0); md.mv.base = c; } },
+    rec(md, cv, x, y, w, h, s) {
+      if (!cv) return; if (!md.mv) this.reset(md, null);
+      x = clamp(Math.floor(x), 0, cv.width - 1); y = clamp(Math.floor(y), 0, cv.height - 1); w = clamp(Math.ceil(w), 1, cv.width - x); h = clamp(Math.ceil(h), 1, cv.height - y);
+      const c = stuCanvas(w, h); c.getContext("2d").drawImage(cv, x, y, w, h, 0, 0, w, h);
+      const mv = md.mv; mv.steps.push({ x, y, w, h, c, pts: s && s.p && s.p.length > 1 && !s.fill ? s.p.map((q) => [q[0], q[1]]) : null, pw: s && s.w ? s.w : 4 }); mv.bytes += w * h * 4;
+      while (mv.steps.length > 1 && (mv.bytes > this.LIM || mv.steps.length > this.MAXN)) {
+        const st = mv.steps.shift();
+        if (!mv.base) { mv.base = stuCanvas(cv.width, cv.height); const g = mv.base.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, cv.width, cv.height); }
+        mv.base.getContext("2d").drawImage(st.c, st.x, st.y); mv.bytes -= st.w * st.h * 4;
+      }
+    },
+    recAll(md, cv) { if (cv) this.rec(md, cv, 0, 0, cv.width, cv.height, null); },
+    recStroke(md, cv, s) {
+      if (!cv || !s) return; const k = cv.width / 300;
+      if (s.fill || s.sticker) { this.recAll(md, cv); return; }
+      let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of s.p) { if (q[0] < a) a = q[0]; if (q[0] > c) c = q[0]; if (q[1] < b) b = q[1]; if (q[1] > d) d = q[1]; }
+      const pad = (s.w || 4) * 3 + 8; this.rec(md, cv, (a - pad) * k, (b - pad) * k, (c - a + pad * 2) * k, (d - b + pad * 2) * k, s);
+    },
+  };
 
   const DRW_KEY = "saigesWorld.drawings.v1";
   const DRW_MAX = 48, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
@@ -5052,8 +5110,9 @@
       const g = this.pg; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.base, 0, 0); g.restore();
       for (const s of this.strokes) this.renderStroke(g, s);
     },
-    renderStroke(g, s) {
-      if (s.fill) { stuFillPaper(g, s.x, s.y, s.c, g.canvas.width / 300); return; }
+    renderStroke(g, s, raw) {
+      if (s.fill) { stuFillPaper(g, s.x, s.y, s.c, g.canvas.width / 300, s.op); return; }
+      if (!raw && !s.e && !s.sticker && (s.mk || (s.op > 0 && s.op < 1))) { stuComposite(g, s, (sg) => this.renderStroke(sg, s, true)); return; }
       if (s.sticker) {
         const img = this.stickerImgs[s.sticker];
         if (img && img.complete && img.naturalWidth) g.drawImage(img, s.x - s.size / 2, s.y - s.size / 2, s.size, s.size);
@@ -5095,9 +5154,9 @@
     bw() { return this.cw > 0 ? this.cw : DRW_SIZES[this.size][1]; },
     flatten() { if (this.strokes.length > DRW_UNDO) { const old = this.strokes.shift(); const b = this.base.getContext("2d"); b.save(); b.setTransform(DRW_PX / 300, 0, 0, DRW_PX / 300, 0, 0); b.lineCap = b.lineJoin = "round"; this.renderStroke(b, old); b.restore(); } },
     doFill(lx, ly) {
-      const n = stuFillPaper(this.pg, lx, ly, this.color, DRW_PX / 300);
+      const op = STU.opv(), n = stuFillPaper(this.pg, lx, ly, this.color, DRW_PX / 300, op);
       if (!n) { this.say("That spot is already this color! 🎨"); return; }
-      this.strokes.push({ fill: 1, x: lx, y: ly, c: this.color, e: 0, st: this.lesson ? this.step : -1, p: [[lx, ly]] });
+      this.strokes.push({ fill: 1, x: lx, y: ly, c: this.color, op, e: 0, st: this.lesson ? this.step : -1, p: [[lx, ly]] });
       this.redoSt = []; this.dirty = true; this.cleared = null; this.fillT = performance.now(); this.flatten();
       Sound.play("pop", { vol: 0.42, rate: 1.1 }); sparkle(this.ox + lx * this.S, this.oy + ly * this.S, this.color);
       this.refreshTools();
@@ -5142,16 +5201,17 @@
       if (this.lineTool && !this.eraser) {
         this.pid = id; this.demo = null;
         const w = this.bw();
-        this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush };
+        this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush, mk: STU.lockOn ? this.maskAt(lx, ly) : null, op: STU.opv() };
         return;
       }
       const w = this.bw() * (this.eraser ? 2 : 1);
       this.cur = { c: this.color, w, e: this.eraser ? 1 : 0, b: this.brush, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: [[lx, ly]], raw: [[lx, ly]] };
+      if (!this.eraser) { this.cur.op = STU.opv(); if (STU.lockOn) { this.cur.mk = this.maskAt(lx, ly); this.say(this.cur.mk ? "🔒 Staying inside the lines!" : "🔓 Open space: drawing freely"); } }
       this.segPaint(0);
     },
     segPaint(from) {
       const s = this.cur, p = s.p, g = this.pg;
-      if (!s.e && DRW_FANCY[s.b]) { this.repaint(); this.renderStroke(g, s); return; }
+      if (!s.e && (DRW_FANCY[s.b] || s.mk || s.op < 1)) { this.repaint(); this.renderStroke(g, s); return; }
       for (let i = from; i < p.length; i++) {
         const x0 = i ? p[i - 1][0] : p[0][0], y0 = i ? p[i - 1][1] : p[0][1], x1 = p[i][0], y1 = p[i][1];
         if (s.e) { g.strokeStyle = g.fillStyle = "#ffffff"; g.lineWidth = s.w; g.lineCap = "round"; if (i === 0) { g.beginPath(); g.arc(x1, y1, s.w / 2, 0, TAU); g.fill(); } else { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } }
@@ -5190,7 +5250,7 @@
         const pts = [];
         if (len < 1.5) pts.push([lp.x0, lp.y0], [lp.x0 + 0.01, lp.y0]);
         else { const n = Math.max(2, Math.ceil(len / 1.1)); for (let k = 0; k <= n; k++) pts.push([lp.x0 + (lp.x1 - lp.x0) * k / n, lp.y0 + (lp.y1 - lp.y0) * k / n]); }
-        const s = { c: lp.c, w: lp.w, e: 0, b: lp.b, ln: 1, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: pts };
+        const s = { c: lp.c, w: lp.w, e: 0, b: lp.b, ln: 1, seed: 1 + ((Math.random() * 2147483000) | 0), st: this.lesson ? this.step : -1, p: pts, mk: lp.mk || null, op: lp.op };
         this.strokes.push(s); this.redoSt = []; this.dirty = true; this.cleared = null;
         if (this.strokes.length > DRW_UNDO) { const old = this.strokes.shift(); const b = this.base.getContext("2d"); b.save(); b.setTransform(DRW_PX / 300, 0, 0, DRW_PX / 300, 0, 0); b.lineCap = b.lineJoin = "round"; this.renderStroke(b, old); b.restore(); }
         this.repaint();
@@ -5309,7 +5369,7 @@
     loadItem(it) {
       const img = new Image();
       img.onload = () => {
-        this.clearPaper(); const b = this.base.getContext("2d"); b.drawImage(img, 0, 0, DRW_PX, DRW_PX); this.repaint(); this.cleared = null; this.dirty = false;
+        this.clearPaper(); const b = this.base.getContext("2d"); b.drawImage(img, 0, 0, DRW_PX, DRW_PX); this.repaint(); this.cleared = null; this.dirty = false; STU_MV.reset(this, this.paper);
         this.openGallery(false); this.refreshTools(); this.say("Loaded " + it.lesson + "! 🎨");
       };
       img.src = it.img;
@@ -5323,7 +5383,7 @@
     leave() { this.pid = null; this.cur = null; this.linePrev = null; this.demo = null; this.openGallery(false); },
     layout() { STU.fit(this); },
     resize() { this.layout(); },
-    update(dt) { this.t += dt; if (this.demo) { this.demo.t += dt; if (this.demo.t > this.demo.plan.total + 0.7) this.demo = null; } if (this.starAnim) { this.starAnim.t += dt; if (this.starAnim.t > 4) this.starAnim = null; } },
+    update(dt) { this.t += dt; STU.rtick(this, dt); if (this.demo) { this.demo.t += dt; if (this.demo.t > this.demo.plan.total + 0.7) this.demo = null; } if (this.starAnim) { this.starAnim.t += dt; if (this.starAnim.t > 4) this.starAnim = null; } },
     draw(c) {
       c.fillStyle = "#1a1d26"; c.fillRect(0, 0, W, H);
       if (!this.paper) return;
@@ -5332,7 +5392,7 @@
       c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fillStyle = "#fff";
       c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + A, y, x + A, y + A, r); c.arcTo(x + A, y + A, x, y + A, r); c.arcTo(x, y + A, x, y, r); c.arcTo(x, y, x + A, y, r); c.closePath(); c.fill();
       c.shadowColor = "transparent"; c.clip();
-      c.drawImage(this.paper, x, y, A, A);
+      c.drawImage(this.rpl || this.paper, x, y, A, A);
       if (this.linePrev) this.paintLinePreview(c);
       const L = this.cur_();
       if (L) { c.save(); c.translate(x, y); c.scale(this.S, this.S); if (this.guide && !this.memory) window.DrawLessons.paintGuide(c, L, this.done ? L.steps.length : this.step, this.t); if (this.demo && !this.done && !this.memory) window.DrawLessons.demoPaint(c, this.demo.plan, Math.max(0, this.demo.t)); c.restore(); }
@@ -5428,6 +5488,18 @@
       img.onload = () => { if (this.paper) this.repaint(); };
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(DRW_BADGE_BY_ID[id].svg);
       return img;
+    },
+    // xmas5 Stay-Inside-the-Lines: the closed shape under the finger (same detector as the paint bucket). Open/unbounded area -> null (draw freely).
+    maskAt(lx, ly) {
+      const w = DRW_PX, sx = clamp(Math.round(lx * w / 300), 0, w - 1), sy = clamp(Math.round(ly * w / 300), 0, w - 1);
+      const d = this.pg.getImageData(0, 0, w, w).data, o0 = (sy * w + sx) * 4, r0 = d[o0], g0 = d[o0 + 1], b0 = d[o0 + 2], m = new Uint8Array(w * w), TOL = 96;
+      const can = (i) => { if (m[i]) return false; const o = i * 4; return Math.abs(d[o] - r0) + Math.abs(d[o + 1] - g0) + Math.abs(d[o + 2] - b0) <= TOL; };
+      const bx = stuScanFill(w, w, sx, sy, can, (i) => { m[i] = 1; });
+      if (bx.n < 30 || bx.x0 <= 0 || bx.y0 <= 0 || bx.x1 >= w - 1 || bx.y1 >= w - 1) return null;
+      const x0 = Math.max(0, bx.x0 - 2), y0 = Math.max(0, bx.y0 - 2), x1 = Math.min(w - 1, bx.x1 + 2), y1 = Math.min(w - 1, bx.y1 + 2), bw = x1 - x0 + 1, bh = y1 - y0 + 1, mm = new Uint8Array(bw * bh);
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) if (m[(y + y0) * w + x + x0]) mm[y * bw + x] = 1;
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const k = y * bw + x; if (mm[k]) continue; if ((x > 0 && mm[k - 1] === 1) || (x < bw - 1 && mm[k + 1] === 1) || (y > 0 && mm[k - bw] === 1) || (y < bh - 1 && mm[k + bw] === 1)) mm[k] = 2; }
+      return stuMaskCanvas(mm, bw, bh, x0, y0);
     },
     stampSticker(lx, ly) {
       const id = this.sticker; if (!id) return;
@@ -5847,17 +5919,17 @@
       this.pageId = p.id; this.buildArt(p);
       const g = this.lg; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.fillStyle = "#ffffff"; g.fillRect(0, 0, CP_RES, CP_RES);
       g.setTransform(CP_K, 0, 0, CP_K, 0, 0); g.lineCap = g.lineJoin = "round";
-      this.undoSt = []; this.redoSt = []; this.progDirty = true; this.loadTok++; this.loading = false;
+      this.undoSt = []; this.redoSt = []; this.progDirty = true; this.loadTok++; this.loading = false; STU_MV.reset(this, null);
       let url = null; try { url = localStorage.getItem(CP_IMG + p.id); } catch (e) {}
       if (url && url.startsWith("data:image/")) {
         const tok = this.loadTok, img = new Image(); this.loading = true;
         img.onerror = () => { if (tok === this.loadTok) this.loading = false; };
-        img.onload = () => { if (tok !== this.loadTok || this.pageId !== p.id) return; this.loading = false; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(img, 0, 0, CP_RES, CP_RES); g.restore(); this.progDirty = true; this.refreshUI(); };
+        img.onload = () => { if (tok !== this.loadTok || this.pageId !== p.id) return; this.loading = false; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(img, 0, 0, CP_RES, CP_RES); g.restore(); STU_MV.reset(this, this.layer); this.progDirty = true; this.refreshUI(); };
         img.src = url;
       } else if (this.fills[p.id] && this.fills[p.id].some((x) => x)) { // migrate saved v1 region colors into the new color layer
         const f = this.fills[p.id];
         p.regs.forEach((rg, i) => { g.fillStyle = this.shade(g, f[i], cpBox(rg)) || "#ffffff"; g.fill(rg.p); });
-        delete this.fills[p.id]; this.dirtyImg = true; this.scheduleSave();
+        delete this.fills[p.id]; this.dirtyImg = true; this.scheduleSave(); STU_MV.reset(this, this.layer);
       }
       return true;
     },
@@ -5921,17 +5993,35 @@
       const id = this.lg.getImageData(x0, y0, bw, bh), d = id.data, c0 = drwRGB(this.color);
       this.pushUndo({ x: x0, y: y0, w: bw, h: bh, before: new ImageData(new Uint8ClampedArray(d), bw, bh), after: null });
       const magic = this.magic, lt = magic ? drwRGB(p2shade(this.color, 0.45)) : null, dk = magic ? drwRGB(p2shade(this.color, -0.18)) : null, span = Math.max(1, bw + bh);
+      const op = STU.opv(), ia = 1 - op;
       for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
         if (!m[y * bw + x]) continue;
         const o = (y * bw + x) * 4;
+        let r, gg, bb;
         if (magic) {
           const t = (x + y) / span, u = t < 0.5 ? t * 2 : (t - 0.5) * 2, a = t < 0.5 ? lt : c0, z = t < 0.5 ? c0 : dk;
-          d[o] = a[0] + (z[0] - a[0]) * u; d[o + 1] = a[1] + (z[1] - a[1]) * u; d[o + 2] = a[2] + (z[2] - a[2]) * u;
-        } else { d[o] = c0[0]; d[o + 1] = c0[1]; d[o + 2] = c0[2]; }
+          r = a[0] + (z[0] - a[0]) * u; gg = a[1] + (z[1] - a[1]) * u; bb = a[2] + (z[2] - a[2]) * u;
+        } else { r = c0[0]; gg = c0[1]; bb = c0[2]; }
+        d[o] = d[o] * ia + r * op; d[o + 1] = d[o + 1] * ia + gg * op; d[o + 2] = d[o + 2] * ia + bb * op;
         d[o + 3] = 255;
       }
       this.lg.putImageData(id, x0, y0);
       return L;
+    },
+    // xmas5 Stay-Inside-the-Lines: the exact line-art region mask (label L), grown 2px under the black lines only. Cached per page.
+    maskFor(L) {
+      if (!L || !this.labBox || !this.labBox[L]) return null;
+      if (!this.mkCache || this.mkCache.page !== this.pageId) this.mkCache = { page: this.pageId, m: new Map() };
+      if (this.mkCache.m.has(L)) return this.mkCache.m.get(L);
+      const R = CP_RES, b = this.labBox[L], x0 = Math.max(0, b.x0 - 3), y0 = Math.max(0, b.y0 - 3), x1 = Math.min(R - 1, b.x1 + 3), y1 = Math.min(R - 1, b.y1 + 3), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      const m = new Uint8Array(bw * bh), lab = this.lab, wall = this.wall;
+      for (let y = 0; y < bh; y++) { const row = (y + y0) * R + x0; for (let x = 0; x < bw; x++) if (lab[row + x] === L) m[y * bw + x] = 1; }
+      for (let it = 2; it <= 3; it++) for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+        const k = y * bw + x; if (m[k] || !wall[(y + y0) * R + x + x0]) continue; const q = it - 1;
+        if ((x > 0 && m[k - 1] === q) || (x < bw - 1 && m[k + 1] === q) || (y > 0 && m[k - bw] === q) || (y < bh - 1 && m[k + bw] === q)) m[k] = it;
+      }
+      const mk = stuMaskCanvas(m, bw, bh, x0, y0); mk.label = L; this.mkCache.m.set(L, mk); if (this.mkCache.m.size > 40) this.mkCache.m.delete(this.mkCache.m.keys().next().value);
+      return mk;
     },
     // ---- undo / redo (pixel patches of only the changed box)
     bytes() { let n = 0; for (const e of this.undoSt) n += e.w * e.h * 4 * (e.after ? 2 : 1); for (const e of this.redoSt) n += e.w * e.h * 8; return n; },
@@ -6000,16 +6090,17 @@
       this.pid = id;
       this.snap = this.lg.getImageData(0, 0, CP_RES, CP_RES);
       const er = this.tool === "eraser", w = this.cw * (er ? 1.6 : 1);
-      if (this.tool === "line") { this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush }; return; }
-      this.cur = { c: this.color, w, e: er ? 1 : 0, b: er ? "marker" : this.tool, seed: 1 + ((Math.random() * 2147483000) | 0), p: [[lx, ly]], raw: [[lx, ly]] };
+      const mk = !er && STU.lockOn ? this.maskFor(this.labelAt(lx, ly)) : null, op = er ? 1 : STU.opv();
+      if (this.tool === "line") { this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush, mk, op }; return; }
+      this.cur = { c: this.color, w, e: er ? 1 : 0, b: er ? "marker" : this.tool, seed: 1 + ((Math.random() * 2147483000) | 0), p: [[lx, ly]], raw: [[lx, ly]], mk, op };
       this.segPaint(0);
     },
     segPaint(from) {
       const s = this.cur, p = s.p, g = this.lg;
-      if (!s.e && DRW_FANCY[s.b]) {
+      if (!s.e && (DRW_FANCY[s.b] || s.mk || s.op < 1)) {
         let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of p) { if (q[0] < a) a = q[0]; if (q[0] > c) c = q[0]; if (q[1] < b) b = q[1]; if (q[1] > d) d = q[1]; }
         const pad = s.w * 3 + 6, X0 = clamp(Math.floor((a - pad) * CP_K), 0, CP_RES), Y0 = clamp(Math.floor((b - pad) * CP_K), 0, CP_RES), X1 = clamp(Math.ceil((c + pad) * CP_K), 0, CP_RES), Y1 = clamp(Math.ceil((d + pad) * CP_K), 0, CP_RES);
-        g.putImageData(this.snap, 0, 0, X0, Y0, Math.max(1, X1 - X0), Math.max(1, Y1 - Y0)); drwFancy(g, s); return;
+        g.putImageData(this.snap, 0, 0, X0, Y0, Math.max(1, X1 - X0), Math.max(1, Y1 - Y0)); if (s.mk || s.op < 1) drw.renderStroke(g, s); else drwFancy(g, s); return;
       }
       for (let i = from; i < p.length; i++) {
         const x0 = i ? p[i - 1][0] : p[0][0], y0 = i ? p[i - 1][1] : p[0][1], x1 = p[i][0], y1 = p[i][1];
@@ -6041,7 +6132,7 @@
         const len = Math.hypot(lp.x1 - lp.x0, lp.y1 - lp.y0), pts = [];
         if (len < 1.5) pts.push([lp.x0, lp.y0], [lp.x0 + 0.01, lp.y0]);
         else { const n = Math.max(2, Math.ceil(len / 1.1)); for (let k = 0; k <= n; k++) pts.push([lp.x0 + (lp.x1 - lp.x0) * k / n, lp.y0 + (lp.y1 - lp.y0) * k / n]); }
-        s = { c: lp.c, w: lp.w, e: 0, b: lp.b, ln: 1, seed: 1 + ((Math.random() * 2147483000) | 0), p: pts };
+        s = { c: lp.c, w: lp.w, e: 0, b: lp.b, ln: 1, seed: 1 + ((Math.random() * 2147483000) | 0), p: pts, mk: lp.mk || null, op: lp.op };
         drw.renderStroke(this.lg, s);
       } else if (this.cur) {
         s = this.cur; this.cur = null; const q = s.raw; delete s.raw;
@@ -6081,7 +6172,7 @@
     leave() { this.abortStroke(); this.pops = []; this.disarm(); this.flushSave(); },
     layout() { STU.fit(this); },
     resize() { this.layout(); },
-    update(dt) { this.t += dt; for (const q of this.pops) q.t += dt; this.pops = this.pops.filter((q) => q.t < 0.6); },
+    update(dt) { this.t += dt; STU.rtick(this, dt); for (const q of this.pops) q.t += dt; this.pops = this.pops.filter((q) => q.t < 0.6); },
     shade(g, v, r) {
       if (!v) return null;
       const magic = v[0] === "m", c = magic ? v.slice(1) : v;
@@ -6108,8 +6199,8 @@
       c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + A, y, x + A, y + A, r); c.arcTo(x + A, y + A, x, y + A, r); c.arcTo(x, y + A, x, y, r); c.arcTo(x, y, x + A, y, r); c.closePath(); c.fill();
       c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0; c.clip();
       c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
-      c.drawImage(this.layer, x, y, A, A);
-      if (this.glow) { c.globalCompositeOperation = "soft-light"; c.globalAlpha = 0.6; c.drawImage(this.layer, x, y, A, A); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; }
+      c.drawImage(this.rpl || this.layer, x, y, A, A);
+      if (this.glow) { c.globalCompositeOperation = "soft-light"; c.globalAlpha = 0.6; c.drawImage(this.rpl || this.layer, x, y, A, A); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; }
       c.drawImage(this.glow ? this.glowLayer() : this.art, x, y, A, A);
       if (this.linePrev) drw.paintLinePreview.call(this, c);
       c.translate(x, y); c.scale(this.S, this.S);
@@ -6188,7 +6279,7 @@
   function stuShadeHex(hex, a) { return a ? p2shade(hex, a < 0 ? a * 0.85 : a * 0.88) : hex; }
   const STU = {
     built: false, on: false, m: null, full: false, base: "#ff2fa0", shade: 0, dpal: "draw", swKey: "",
-    pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null,
+    pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null, lockOn: false, op: 1, replay: null, lastReplay: null,
     MAIN: [["fill", "🪣", "Fill"], ["brush", "🖌️", "Brush"], ["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["eraser", "🧽", "Eraser"]],
     MORE: [["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["line", "📏", "Line"]],
     PALS: { draw: ["draw", "neon", "pastel", "rainbow", "classic"], colorpop: ["neon", "pastel", "rainbow", "classic"] },
@@ -6196,7 +6287,7 @@
     md() { return this.m === "draw" ? drw : this.m === "colorpop" ? cpop : null; },
     build() {
       if (this.built) return; this.built = true;
-      try { const v = JSON.parse(localStorage.getItem(STU_KEY) || "null"); if (v && this.PALS.draw.includes(v.dpal)) this.dpal = v.dpal; } catch (e) {}
+      try { const v = JSON.parse(localStorage.getItem(STU_KEY) || "null"); if (v && this.PALS.draw.includes(v.dpal)) this.dpal = v.dpal; if (v) { this.lockOn = !!v.lock; if (isFinite(v.op)) this.op = clamp(Number(v.op), 0.1, 1); } } catch (e) {}
       const mkTool = (t) => {
         const [id, em, nm] = t, b = drwMk("stu-btn stu-tool", "", nm); b.dataset.t = id; b.title = nm; b.setAttribute("aria-pressed", "false");
         const i = document.createElement("span"); i.className = "stu-ti"; i.textContent = em; i.setAttribute("aria-hidden", "true");
@@ -6236,6 +6327,13 @@
       $("stuUndo").addEventListener("click", () => { unlock(); const md = this.md(); if (md) { md.undo(); this.refresh(); } });
       $("stuShare").addEventListener("click", () => { unlock(); $("shareBtn").click(); });
       $("stuMore").addEventListener("click", () => { unlock(); this.openMore(false); Sound.play("pop", { vol: 0.3, rate: 1.2 }); });
+      // xmas5: Art Replay movie, Stay-Inside-the-Lines lock, opacity slider
+      $("stuReplay").addEventListener("click", () => { unlock(); this.startReplay(); });
+      $("stuReplayBadge").addEventListener("click", () => { unlock(); this.stopReplay(false); });
+      $("stuLock").addEventListener("click", () => { unlock(); this.toggleLock(); });
+      $("stuOpacity").addEventListener("input", (e) => { this.setOp(Number(e.target.value) / 100); });
+      for (const id of ["stuRail", "stuBottom"]) $(id).addEventListener("pointerdown", () => this.stopReplay(false), true);
+      for (const id of ["stuUndo", "stuPicker", "stuMore", "stuFull"]) $(id).addEventListener("pointerdown", () => this.stopReplay(false), true);
       // bottom color bar
       $("stuShade").addEventListener("input", (e) => { this.setShade(Number(e.target.value) / 100); });
       $("stuSwL").addEventListener("click", () => { unlock(); this.scrollSw(-1); });
@@ -6291,8 +6389,76 @@
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.on) { this.closeMore(); this.closeWheel(); this.closeTray(); } });
       document.addEventListener("visibilitychange", () => { if (document.hidden) cpop.flushSave(); });
     },
-    savePrefs() { try { localStorage.setItem(STU_KEY, JSON.stringify({ v: 1, dpal: this.dpal })); } catch (e) {} },
+    savePrefs() { try { localStorage.setItem(STU_KEY, JSON.stringify({ v: 1, dpal: this.dpal, lock: this.lockOn ? 1 : 0, op: this.op })); } catch (e) {} },
+    opv() { return this.op >= 0.1 && this.op <= 1 ? this.op : 1; },
+    setOp(v) { this.op = clamp(Math.round(v * 20) / 20, 0.1, 1); this.savePrefs(); this.refresh(); },
+    toggleLock() {
+      this.lockOn = !this.lockOn; this.savePrefs(); this.refresh(); Sound.play("pop", { vol: 0.3, rate: this.lockOn ? 1.35 : 0.9 });
+      const md = this.md(); if (md) md.say(this.lockOn ? "🔒 Stay-Inside-the-Lines is ON! Brushes stay in the space you start in" : "🔓 Lines lock off: brushes go anywhere");
+    },
+    syncX5(md) {
+      const lk = $("stuLock"); lk.classList.toggle("active", this.lockOn); lk.setAttribute("aria-pressed", this.lockOn ? "true" : "false");
+      lk.querySelector(".stu-ti").textContent = this.lockOn ? "🔒" : "🔓";
+      const pct = Math.round(this.opv() * 100), op = $("stuOpacity"); if (Number(op.value) !== pct) op.value = String(pct);
+      $("stuOpVal").textContent = pct + "%"; op.setAttribute("aria-valuetext", pct + "% solid");
+      const er = md && md.stuTool() === "eraser"; $("stuSizeDot").style.opacity = er ? "1" : String(Math.max(0.15, this.opv()));
+    },
+    // ---- xmas5 Art Replay movie: plays the saved steps fast on a separate canvas, then hands the exact live art back
+    startReplay() {
+      const md = this.md(); if (!md) return; this.closeTray(); this.closeWheel();
+      if (this.replay) { this.stopReplay(false); return; }
+      const live = md === cpop ? (cpop.ensurePage() ? cpop.layer : null) : drw.paper, mv = md.mv;
+      if (!live || !mv || !mv.steps.length) { md.say("Color something first, then tap ▶ to watch your art movie! 🎬"); Sound.play("pop", { vol: 0.25, rate: 0.9 }); return; }
+      const w = live.width, h = live.height, C = stuCanvas(w, h), F = stuCanvas(w, h), cg = C.getContext("2d");
+      cg.fillStyle = "#ffffff"; cg.fillRect(0, 0, w, h);
+      const n = mv.steps.length;
+      this.replay = { md, live, C, F, steps: mv.steps.slice(), base: mv.base, i: mv.base ? -1 : 0, t: 0, per: clamp(7 / n, 0.06, 0.6), k: w / 300, frames: 0, tmp: null, exact: null };
+      md.rpl = F; this.rframe();
+      $("stuReplayBadge").hidden = false; const b = $("stuReplay"); b.classList.add("active"); b.setAttribute("aria-pressed", "true");
+      md.say("🎬 Your art movie! Tap the picture to stop"); Sound.play("pop", { vol: 0.35, rate: 1.3 });
+    },
+    rdur(r) { return r.i < 0 ? 0.45 : r.i >= r.steps.length ? 0.8 : r.per; },
+    rtick(md, dt) {
+      const r = this.replay; if (!r || r.md !== md) return;
+      r.t += dt;
+      if (r.t >= this.rdur(r)) {
+        const cg = r.C.getContext("2d");
+        if (r.i < 0) cg.drawImage(r.base, 0, 0);
+        else if (r.i < r.steps.length) { const st = r.steps[r.i]; cg.drawImage(st.c, st.x, st.y); }
+        else { this.stopReplay(true); return; }
+        r.i++; r.t = 0;
+        if (r.i === r.steps.length) { r.exact = stuSame(r.C, r.live); cg.drawImage(r.live, 0, 0); }
+      }
+      this.rframe();
+    },
+    rframe() {
+      const r = this.replay; if (!r) return; r.frames++;
+      const fg = r.F.getContext("2d"); fg.globalAlpha = 1; fg.globalCompositeOperation = "source-over"; fg.drawImage(r.C, 0, 0);
+      const u = clamp(r.t / this.rdur(r), 0, 1), e = u * u * (3 - 2 * u);
+      if (r.i < 0) { fg.globalAlpha = e; fg.drawImage(r.base, 0, 0); fg.globalAlpha = 1; }
+      else if (r.i < r.steps.length) {
+        const st = r.steps[r.i];
+        if (st.pts) {
+          if (!r.tmp || r.tmp.width < st.w || r.tmp.height < st.h) r.tmp = stuCanvas(Math.max(st.w, r.tmp ? r.tmp.width : 0), Math.max(st.h, r.tmp ? r.tmp.height : 0));
+          const tg = r.tmp.getContext("2d"), k = r.k, n = Math.max(1, Math.ceil(st.pts.length * e));
+          tg.setTransform(1, 0, 0, 1, 0, 0); tg.globalCompositeOperation = "source-over"; tg.clearRect(0, 0, st.w, st.h);
+          tg.strokeStyle = "#000"; tg.lineCap = tg.lineJoin = "round"; tg.lineWidth = (st.pw * 3 + 8) * k * 2;
+          tg.beginPath(); tg.moveTo(st.pts[0][0] * k - st.x, st.pts[0][1] * k - st.y); for (let i = 1; i < n; i++) tg.lineTo(st.pts[i][0] * k - st.x, st.pts[i][1] * k - st.y); if (n === 1) tg.lineTo(st.pts[0][0] * k - st.x + 0.5, st.pts[0][1] * k - st.y); tg.stroke();
+          tg.globalCompositeOperation = "source-in"; tg.drawImage(st.c, 0, 0); tg.globalCompositeOperation = "source-over";
+          fg.drawImage(r.tmp, 0, 0, st.w, st.h, st.x, st.y, st.w, st.h);
+          const hp = st.pts[n - 1]; fg.fillStyle = "rgba(255,255,255,0.92)"; fg.beginPath(); fg.arc(hp[0] * k, hp[1] * k, Math.max(7, st.pw * k * 0.7), 0, TAU); fg.fill(); fg.strokeStyle = "rgba(255,95,168,0.85)"; fg.lineWidth = 3; fg.stroke();
+        } else { fg.globalAlpha = e; fg.drawImage(st.c, st.x, st.y); fg.globalAlpha = 1; }
+      }
+      const pr = $("stuReplayProg"); if (pr) pr.textContent = clamp(r.i + 1, 0, r.steps.length) + "/" + r.steps.length;
+    },
+    stopReplay(done) {
+      const r = this.replay; if (!r) return; this.replay = null; r.md.rpl = null;
+      this.lastReplay = { steps: r.steps.length, frames: r.frames, exact: r.exact === true, done: !!done };
+      if (this.built) { $("stuReplayBadge").hidden = true; const b = $("stuReplay"); b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); }
+      if (done) { r.md.say("🎬 The end! Your masterpiece ✨"); Sound.play("pop", { vol: 0.3, rate: 1.5 }); }
+    },
     setMode(m) {
+      this.stopReplay(false);
       const on = m === "draw" || m === "colorpop";
       if (on) this.build();
       this.pts.clear(); this.drawId = null; this.pinch = null; this.ignore = false;
@@ -6392,6 +6558,7 @@
     // ---- gestures: 1 finger = fill/draw, 2 fingers = pinch-zoom + pan (a stroke that just started is cancelled)
     pdown(id, x, y) {
       const md = this.md(); if (!md) return;
+      if (this.replay) { this.stopReplay(false); return; }
       this.pts.set(id, [x, y]); this.closeTray(); this.closeWheel();
       if (this.pts.size === 1) { this.ignore = false; this.drawId = id; this.t0 = performance.now(); md.down(id, x, y); this.refresh(); return; }
       if (this.pts.size === 2) {
@@ -6442,13 +6609,31 @@
       sz.setAttribute("aria-valuenow", String(w)); sz.setAttribute("aria-valuetext", "Size " + w);
       const dot = $("stuSizeDot"), dd = clamp(w * 1.15, 4, 32); dot.style.width = dot.style.height = dd + "px"; dot.style.background = tool === "eraser" ? "#ffffff" : col;
       $("stuPal").title = "Palette: " + (this.PAL_LABEL[this.palId()] || "");
-      this.syncZoom();
+      this.syncZoom(); this.syncX5(md);
       const showSteps = this.m === "draw" && !!drw.lesson, st = $("stuSteps");
       if (st.hidden === showSteps) { st.hidden = !showSteps; this.fit(md); }
     },
   };
 
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand, colorpop: cpop };
+  // ---------------------------------------------------------------- xmas5: Wax & Crunch Studio + Sticker Book (xmas5.js), Art Replay movie hooks
+  const X5 = window.SaigeX5({ Sound, $, clamp, TAU, unlock: () => unlock(), dims: () => ({ W, H }), relayout: () => resize() });
+  const waxcrack = X5.waxcrack, stickers = X5.stickers;
+  (function () {
+    const wrap = (o, fn, pre, post) => { const f = o[fn]; o[fn] = function () { const st = pre ? pre.call(this) : null; const r = f.apply(this, arguments); if (post) post.call(this, st); return r; }; };
+    const drwSig = function () { return [this.strokes.length, this.strokes[this.strokes.length - 1], this.cleared]; };
+    const drwChanged = function (a) { const b = drwSig.call(this); if (a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2]) STU_MV.recAll(this, this.paper); };
+    wrap(drw, "up", function () { return this.strokes[this.strokes.length - 1] || null; }, function (prev) { const s = this.strokes[this.strokes.length - 1]; if (s && s !== prev) STU_MV.recStroke(this, this.paper, s); });
+    for (const fn of ["undo", "redo", "doFill", "stampSticker", "stuCancel"]) wrap(drw, fn, drwSig, drwChanged);
+    wrap(drw, "clearPaper", null, function () { STU_MV.reset(this, null); });
+    wrap(cpop, "pushUndo", null, function () { this._mvBox = this.undoSt[this.undoSt.length - 1] || null; });
+    wrap(cpop, "undo", function () { this._mvBox = this.undoSt[this.undoSt.length - 1] || null; this._mvS = null; });
+    wrap(cpop, "redo", function () { this._mvBox = this.redoSt[this.redoSt.length - 1] || null; this._mvS = null; });
+    wrap(cpop, "stuCancel", function () { this._mvBox = this.undoSt[this.undoSt.length - 1] || null; this._mvS = null; });
+    wrap(cpop, "up", function () { const lp = this.linePrev; this._mvS = this.cur || (lp ? { w: lp.w, p: Array.from({ length: 16 }, (_, i) => [lp.x0 + (lp.x1 - lp.x0) * i / 15, lp.y0 + (lp.y1 - lp.y0) * i / 15]) } : null); });
+    wrap(cpop, "changed", function () { const e = this._mvBox; this._mvBox = null; if (e && this.layer) STU_MV.rec(this, this.layer, e.x, e.y, e.w, e.h, this._mvS || null); this._mvS = null; });
+  })();
+
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand, colorpop: cpop, waxcrack, stickers };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -6467,6 +6652,8 @@
     jelly: "Tap or drag the jelly cubes to make them jiggle!",
     sand: "Drag to rake calm grooves. Tap or nudge the pebbles!",
     colorpop: "Tap a space to fill it! Pinch to zoom 🔍✨",
+    waxcrack: "Dip in wax, then tap, rub or pinch to crunch! 🕯️",
+    stickers: "Drag each sticker onto its matching spot! 🌟",
   };
 
   function setMode(m) {
@@ -6497,6 +6684,8 @@
     $("jellyTools").hidden = m !== "jelly";
     $("sandTools").hidden = m !== "sand";
     $("colorPopTools").hidden = m !== "colorpop";
+    $("waxTools").hidden = m !== "waxcrack";
+    $("stkTools").hidden = m !== "stickers";
     STU.setMode(m);
     const ml = $("modeLabel");
     const labelMap = {
@@ -6577,22 +6766,73 @@
   }
   for (const c of document.querySelectorAll(".hubcard")) c.addEventListener("click", () => {
     const go = c.dataset.go;
-    if (go === "unbox") enterGame("dumplings", { unbox: true }); else enterGame(go);
+    goTo(go);
     Sound.play("pop", { vol: 0.45, rate: 1.1 });
   });
   $("menuBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
 
   // ---------------------------------------------------------------- xmas3: grouped Menu categories, category quick-switch, What's New
   const NAV_CATS = {
-    draw: ["draw", "colorpop", "color"],
+    draw: ["draw", "colorpop", "color", "stickers"],
     create: ["clothing", "avatar", "maker", "slime"],
-    squish: ["mochi", "popit", "plush", "dumplings", "noodles", "tower", "clickers", "jelly", "sand"],
+    squish: ["waxcrack", "mochi", "popit", "plush", "dumplings", "noodles", "tower", "clickers", "jelly", "sand"],
   };
   const MODE_PILL = {
-    mochi: "🍡 Mochi", popit: "🌈 Pop-It", slime: "🌌 Slime", plush: "🐱 Kitty", dumplings: "🥟 Dumplings",
-    noodles: "🍜 Noodles", tower: "🗼 Tower", avatar: "🎀 3D Me", maker: "🎨 Make", color: "🖍️ Color by Number",
-    clickers: "🐾 Clicky", draw: "✏️ Draw", clothing: "👗 Clothes", jelly: "🍮 Jelly", colorpop: "✨ Color Pop", sand: "🏖️ Sand",
+    mochi: "🍡 Mochi Blob", popit: "🌈 Bubble Pop-It", slime: "🌌 Slime Studio", plush: "🐱 3D Slow-Rise Kitty", dumplings: "🥟 Squishy Dumplings",
+    noodles: "🍜 Squishy Noodles", tower: "🗼 Squishy Tower", avatar: "🎀 Dress-Up Avatar", maker: "🎨 Make Your Own Squishy", color: "🖍️ Color by Number",
+    clickers: "🐾 Animal Clickers", draw: "✏️ Learn to Draw", clothing: "👗 Clothing Maker", jelly: "🍮 Jelly Cubes", colorpop: "🌈 Color Pop", sand: "🏖️ Calm Sand & Pebbles",
+    waxcrack: "🕯️ Wax & Crunch Studio", stickers: "🌟 Sticker Book",
   };
+  // xmas5 one-header navigation: tap the current-game pill to open the grouped Quick Switch sheet (every game by its full name)
+  const QS_GROUPS = [
+    ["🎨 Draw & Color", [["freedraw", "🖌️", "Free Draw"], ["draw", "✏️", "Learn to Draw"], ["colorpop", "🌈", "Color Pop"], ["color", "🖍️", "Color by Number"], ["stickers", "🌟", "Sticker Book"]]],
+    ["✨ Create & Dress Up", [["clothing", "👗", "Clothing Maker"], ["avatar", "🎀", "Dress-Up Avatar"], ["maker", "🎨", "Make Your Own Squishy"], ["slime", "🌌", "Slime Studio"]]],
+    ["🍡 Squishy & Fidgets", [["waxcrack", "🕯️", "Wax & Crunch Studio"], ["jelly", "🍮", "Jelly Cubes"], ["sand", "🏖️", "Calm Sand & Pebbles"], ["mochi", "🍡", "Mochi Blob"], ["popit", "🌈", "Bubble Pop-It"], ["plush", "🐱", "3D Slow-Rise Kitty"], ["dumplings", "🥟", "Squishy Dumplings"], ["unbox", "🎁", "Unbox Dumplings"], ["noodles", "🍜", "Squishy Noodles"], ["tower", "🗼", "Squishy Tower"], ["clickers", "🐾", "Animal Clickers"]]],
+    ["💡 More", [["ideas", "💡", "Ideas Box"], ["whatsnew", "✨", "What's New"]]],
+  ];
+  function curGo() { return mode === "draw" && !drw.lesson ? "freedraw" : mode; }
+  function enterFreeDraw() {
+    enterGame("draw");
+    if (window.Tutorials) window.Tutorials.stop();
+    const free = document.querySelector('#drwLessons [data-id="free"]');
+    if (drw.lesson) { if (free) free.click(); else drw.pickLesson("free"); }
+    STU.resetView(drw); syncNav("draw");
+    drw.say("🖌️ Free Draw! A blank page just for you ✨");
+  }
+  function goTo(go) {
+    if (go === "freedraw") enterFreeDraw();
+    else if (go === "ideas") $("ideasBtn").click();
+    else if (go === "whatsnew") $("wnOpenMenu").click();
+    else if (go === "unbox") enterGame("dumplings", { unbox: true });
+    else if (go === "draw") { enterGame("draw"); if (!drw.lesson && drw.L[0]) drw.pickLesson(drw.L[0].id); syncNav("draw"); }
+    else if (modes[go]) enterGame(go);
+  }
+  const qsSheet = $("qsSheet"), qsBackdrop = $("qsBackdrop");
+  (function buildQS() {
+    const box = $("qsGroups");
+    for (const [title, items] of QS_GROUPS) {
+      const h = document.createElement("h3"); h.className = "qs-h"; h.textContent = title; box.appendChild(h);
+      const grid = document.createElement("div"); grid.className = "qs-grid"; box.appendChild(grid);
+      for (const [go, em, nm] of items) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "qs-go" + (go === "freedraw" || go === "waxcrack" || go === "stickers" ? " is-new" : ""); b.dataset.go = go;
+        b.innerHTML = '<span class="qs-em" aria-hidden="true"></span><span class="qs-nm"></span>'; b.firstChild.textContent = em; b.lastChild.textContent = nm;
+        if (b.classList.contains("is-new")) { const n = document.createElement("span"); n.className = "qs-new"; n.textContent = "NEW"; n.setAttribute("aria-hidden", "true"); b.appendChild(n); }
+        b.addEventListener("click", () => { unlock(); closeQS(); if (go !== curGo()) goTo(go); Sound.play("pop", { vol: 0.4, rate: 1.1 }); });
+        grid.appendChild(b);
+      }
+    }
+  })();
+  function openQS() {
+    for (const b of document.querySelectorAll(".qs-go")) { const on = b.dataset.go === curGo(); b.classList.toggle("active", on); b.setAttribute("aria-current", on ? "true" : "false"); }
+    STU.closeMore(); qsBackdrop.hidden = false; qsSheet.hidden = false; qsSheet.scrollTop = 0;
+    try { $("qsClose").focus({ preventScroll: true }); } catch (e) {}
+  }
+  function closeQS() { qsSheet.hidden = true; qsBackdrop.hidden = true; }
+  $("modePill").addEventListener("click", () => { unlock(); openQS(); Sound.play("pop", { vol: 0.35, rate: 1.2 }); });
+  $("qsClose").addEventListener("click", () => closeQS());
+  qsBackdrop.addEventListener("click", () => closeQS());
+  $("qsMenu").addEventListener("click", () => { closeQS(); STU.setFull(false); showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !qsSheet.hidden) closeQS(); });
   function navCatOf(m) { for (const k in NAV_CATS) if (NAV_CATS[k].indexOf(m) >= 0) return k; return "squish"; }
   function syncNav(m) {
     const cat = navCatOf(m);
@@ -6601,7 +6841,8 @@
       const on = c.dataset.cat === cat;
       c.classList.toggle("active", on); c.setAttribute("aria-pressed", on ? "true" : "false");
     }
-    const mp = $("modePill"); if (mp) mp.textContent = MODE_PILL[m] || m;
+    const mp = $("modePill");
+    if (mp) { const nm = m === "draw" && !drw.lesson ? "🖌️ Free Draw" : (MODE_PILL[m] || m); const sp = nm.indexOf(" "), t = mp.querySelector(".mp-txt"); t.textContent = ""; const em = document.createElement("span"); em.className = "mp-em"; em.setAttribute("aria-hidden", "true"); em.textContent = nm.slice(0, sp + 1); t.append(em, nm.slice(sp + 1)); mp.setAttribute("aria-label", nm + ": tap to switch games"); }
     const row = $("toyRow"); if (row) row.dataset.cat = cat;
   }
   for (const c of document.querySelectorAll(".catpill[data-cat]")) c.addEventListener("click", () => {
@@ -6611,7 +6852,31 @@
     Sound.play("pop", { vol: 0.35, rate: 1.15 });
   });
   $("allGamesBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+  { const pl = drw.pickLesson; drw.pickLesson = function (id) { const r = pl.call(this, id); if (mode === "draw") syncNav("draw"); return r; }; }
   $("ideasMenuBtn").addEventListener("click", () => { $("ideasBtn").click(); });
+  // xmas5: Menu filter pills + live search (full-name cards, matched by title, subtitle and keywords)
+  const HUB_TAGS = { freedraw: "draw", draw: "draw", colorpop: "draw", color: "draw", stickers: "draw", mochi: "squish", plush: "squish", dumplings: "squish", unbox: "squish", noodles: "squish", tower: "squish fidget", slime: "squish", maker: "squish", waxcrack: "squish fidget", jelly: "squish fidget", popit: "fidget", clickers: "fidget", sand: "fidget", clothing: "dress", avatar: "dress", ideas: "more", whatsnew: "more" };
+  const HUB_KW = { freedraw: "blank paper doodle paint sketch brush", draw: "lessons step by step how to draw", colorpop: "coloring fill paint replay movie stay in lines lock opacity pumpkin", color: "number paint coloring", stickers: "sticker book scenes bakery fairy garden reef bedroom", mochi: "squishy blob squeeze", plush: "kitty cat slow rise squishy 3d", dumplings: "squishy food unbox surprise", unbox: "surprise box squishy", noodles: "ramen food squishy", tower: "stack squishy", slime: "slime studio goo", maker: "make your own squishy create design", waxcrack: "wax dip crack crunch nano tape balloon iceberg slime asmr", jelly: "jelly cubes asmr", popit: "bubble pop it fidget", clickers: "animal clickers fidget", sand: "calm sand pebbles zen", clothing: "clothes fashion design dress", avatar: "dress up 3d me doll", ideas: "ideas suggest wish", whatsnew: "new update features" };
+  let hubF = "all";
+  function filterHub() {
+    const q = ($("hubSearch").value || "").trim().toLowerCase(); let shown = 0;
+    $("hubSearchClear").hidden = !q;
+    for (const card of document.querySelectorAll("#hub .hubcard")) {
+      const go = card.dataset.go, tags = HUB_TAGS[go] || "more", hay = (card.textContent + " " + (HUB_KW[go] || "")).toLowerCase();
+      const ok = (hubF === "all" || tags.split(" ").includes(hubF)) && (!q || q.split(/\s+/).every((w) => hay.includes(w)));
+      card.hidden = !ok; if (ok) shown++;
+    }
+    for (const sec of document.querySelectorAll("#hub .hubcat")) sec.hidden = !sec.querySelector(".hubcard:not([hidden])");
+    $("hubEmpty").hidden = shown > 0;
+  }
+  for (const b of document.querySelectorAll("#hubFilters .hubf")) b.addEventListener("click", () => {
+    hubF = b.dataset.f;
+    for (const o of document.querySelectorAll("#hubFilters .hubf")) { o.classList.toggle("active", o === b); o.setAttribute("aria-pressed", o === b ? "true" : "false"); }
+    filterHub(); Sound.play("pop", { vol: 0.3, rate: 1.2 });
+  });
+  $("hubSearch").addEventListener("input", filterHub);
+  $("hubSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("hubSearch").blur(); } });
+  $("hubSearchClear").addEventListener("click", () => { $("hubSearch").value = ""; filterHub(); $("hubSearch").focus(); });
 
   const WN_SEEN_KEY = "saiges_world_seen_whats_new_v";
   const wnSheet = $("wnSheet"), wnBackdrop = $("wnBackdrop");
@@ -6650,6 +6915,8 @@
     if (go === "draw") { enterGame("draw"); wnTryDrawBrushes(); }
     else if (go === "cp-pumpkin" || go === "cp-scenes") { enterGame("colorpop"); cpop.pickId("pumpkin"); STU.resetView(cpop); if (go === "cp-pumpkin") { cpop.stuSetTool("fill"); STU.refresh(); } }
     else if (go === "jelly") { enterGame("jelly"); }
+    else if (go === "cp-replay") { enterGame("colorpop"); cpop.pickId("pumpkin"); STU.resetView(cpop); cpop.stuSetTool("marker"); STU.lockOn = true; STU.savePrefs(); STU.refresh(); cpop.say("🔒 Lines lock is on! Color, then tap ▶ for your art movie 🎬"); }
+    else if (go === "freedraw" || go === "waxcrack" || go === "stickers") goTo(go);
     else if (go) enterGame(go);
     Sound.play("pop", { vol: 0.45, rate: 1.1 });
   });
@@ -6671,7 +6938,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas4";
+  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas5";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -6685,6 +6952,7 @@
     pendingVersion = hasUpdate ? ver : null;
     btn.classList.toggle("has-update", hasUpdate); btn.dataset.update = hasUpdate ? "1" : "0";
     btn.title = hasUpdate ? "New update ready — tap to refresh!" : "Refresh to get the newest version";
+    const ub = $("updBanner"); if (ub) { ub.hidden = !hasUpdate; ub.dataset.version = hasUpdate ? ver : ""; }
   }
   async function clearStaleCaches() {
     // Only Cache Storage + service workers. localStorage (custom squishies, avatar, ideas, sound) is never touched.
@@ -6767,6 +7035,8 @@
     const q = new URLSearchParams(); q.set("v", remote); q.set("_v", String(Date.now()));
     location.replace(location.pathname + "?" + q.toString());
   });
+  // xmas5: the cheerful "✨ Update Ready! Tap to Refresh" banner does the same clean cache-busted reload (localStorage untouched)
+  $("updBanner").addEventListener("click", () => { unlock(); $("refreshBtn").click(); });
   // Cold start
   resumeCheck(true);
   // iOS Home Screen reopen / bfcache restore
@@ -6776,7 +7046,7 @@
   });
   window.addEventListener("focus", () => { resumeCheck(false); });
   // Mid-session: show the green down-arrow only
-  setInterval(() => checkForUpdate(null, { autoReload: false }), 30 * 1000);
+  setInterval(() => checkForUpdate(null, { autoReload: false }), 150 * 1000);
 
   // ---------------------------------------------------------------- ideas box (untouched MantleDB)
   const IDEAS_KEY = "squishyAsmr.ideas.v1";
@@ -6955,13 +7225,17 @@
   window.__sand = sand;
   window.__cpop = cpop;
   window.__stu = STU;
+  window.__x5 = X5;
+  window.__wax = waxcrack;
+  window.__stk = stickers;
+  window.__mv = STU_MV;
   window.__stwSfx = STW.sfx;
   window.__squishy = {
     get mode() { return mode; },
     get frames() { return frames; },
     buildVersion: APP_BUILD_VERSION,
     checkUpdate: checkForUpdate,
-    setMode, showHub, enterGame,
+    setMode, showHub, enterGame, goTo, openQS, closeQS,
     sound: Sound,
     popit, mochi, slime, slimeStudio: { open: openSlimeStudio, load: loadCustomSlimes }, plush: plush3dMode, dumplings, noodles, tower, maker,
     ideasBase: IDEAS_BASE
