@@ -13,14 +13,14 @@
 <title>Saige's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-25-saiges-world-xmas4">
+<link rel="stylesheet" href="styles.css?v=2026-12-25-saiges-world-xmas5">
 </head>
 <body class="on-hub">
 <div id="app">
   <header class="topbar">
     <h1 class="title"><span aria-hidden="true">🫧</span><span class="ttxt"> Saige's World</span></h1>
     <button id="menuBtn" class="pill menu" type="button" aria-label="Back to the Main Menu">🏠 <span class="menu-lbl">Menu</span></button>
-    <span id="modePill" class="modepill" aria-live="polite">🍡 Mochi</span>
+    <button id="modePill" class="modepill" type="button" aria-haspopup="dialog" aria-label="Switch games"><span class="mp-txt">🍡 Mochi Blob</span><span class="mp-caret" aria-hidden="true">▾</span></button>
     <div class="topbtns">
       <button id="wnBtn" class="pill wnbtn" type="button" aria-haspopup="dialog" aria-label="What's New">✨ <span class="wn-lbl">New</span></button>
       <button id="shareBtn" class="pill share" type="button" data-stamp="Saige's World ✨" data-file="saiges-world" aria-label="Share a picture of my creation">📸 <span class="share-lbl">Share</span></button>
@@ -38,22 +38,24 @@
       <button class="catpill allgames" type="button" id="allGamesBtn" aria-label="All games on the Main Menu">🌈<span class="cat-lbl"> All</span></button>
     </div>
     <div class="toyrow" id="toyRow">
-    <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi</span></button>
-    <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Pop-It</span></button>
-    <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime</span></button>
-    <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>Kitty</span></button>
-    <button class="toy" type="button" data-mode="dumplings" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🥟</span><span>Dumplings</span></button>
-    <button class="toy" type="button" data-mode="noodles" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍜</span><span>Noodles</span></button>
-    <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Tower</span></button>
-    <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>3D Me</span></button>
-    <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make</span></button>
-    <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color</span></button>
-    <button class="toy" type="button" data-mode="clickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐾</span><span>Clicky</span></button>
-    <button class="toy is-new" type="button" data-mode="draw" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✏️</span><span>Draw</span><span class="toy-new" aria-hidden="true">NEW</span></button>
-    <button class="toy is-new" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothes</span><span class="toy-new" aria-hidden="true">NEW</span></button>
-    <button class="toy is-new" type="button" data-mode="jelly" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍮</span><span>Jelly</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi Blob</span></button>
+    <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Bubble Pop-It</span></button>
+    <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime Studio</span></button>
+    <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>3D Slow-Rise Kitty</span></button>
+    <button class="toy" type="button" data-mode="dumplings" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🥟</span><span>Squishy Dumplings</span></button>
+    <button class="toy" type="button" data-mode="noodles" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍜</span><span>Squishy Noodles</span></button>
+    <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Squishy Tower</span></button>
+    <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>Dress-Up Avatar</span></button>
+    <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make Your Own Squishy</span></button>
+    <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color by Number</span></button>
+    <button class="toy" type="button" data-mode="clickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐾</span><span>Animal Clickers</span></button>
+    <button class="toy is-new" type="button" data-mode="draw" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✏️</span><span>Learn to Draw</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothing Maker</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="jelly" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍮</span><span>Jelly Cubes</span><span class="toy-new" aria-hidden="true">NEW</span></button>
     <button class="toy is-new" type="button" data-mode="colorpop" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✨</span><span>Color Pop</span><span class="toy-new" aria-hidden="true">NEW</span></button>
-    <button class="toy is-new" type="button" data-mode="sand" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🏖️</span><span>Sand</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="sand" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🏖️</span><span>Calm Sand &amp; Pebbles</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="stickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌟</span><span>Sticker Book</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="waxcrack" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🕯️</span><span>Wax &amp; Crunch Studio</span><span class="toy-new" aria-hidden="true">NEW</span></button>
     </div>
   </nav>
 
@@ -62,18 +64,32 @@
     <div class="hubtop">
       <div class="wn-banner" id="wnBanner">
         <span class="wn-banner-emoji" aria-hidden="true">✨</span>
-        <span class="wn-banner-txt"><strong>What's New!</strong><span class="wn-banner-sub">New Draw brushes, Color Pop &amp; easy Menu</span></span>
+        <span class="wn-banner-txt"><strong>What's New!</strong><span class="wn-banner-sub">Art Replay, Stay-in-Lines, Wax Crunch &amp; Sticker Book!</span></span>
         <button id="wnOpenMenu" class="pill wn-open" type="button" aria-haspopup="dialog">See ✨</button>
       </div>
       <button id="ideasMenuBtn" class="pill ideas hub-ideas" type="button" aria-haspopup="dialog">💡 Ideas</button>
+    </div>
+    <div class="hubfind">
+      <div class="hubsearch"><span class="hs-ico" aria-hidden="true">🔍</span><input id="hubSearch" type="search" placeholder="Search games &amp; features…" aria-label="Search games and features" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="hubSearchClear" class="hs-clear" type="button" aria-label="Clear search" hidden>✕</button></div>
+      <div id="hubFilters" class="hubfilters" role="group" aria-label="Show games by type">
+        <button class="hubf active" type="button" data-f="all" aria-pressed="true">All</button>
+        <button class="hubf" type="button" data-f="draw" aria-pressed="false">🎨 Draw &amp; Color</button>
+        <button class="hubf" type="button" data-f="squish" aria-pressed="false">🍡 Squishy &amp; Slime</button>
+        <button class="hubf" type="button" data-f="fidget" aria-pressed="false">🫧 Fidgets</button>
+        <button class="hubf" type="button" data-f="dress" aria-pressed="false">👗 Dress Up</button>
+        <button class="hubf" type="button" data-f="more" aria-pressed="false">💡 More</button>
+      </div>
+      <p id="hubEmpty" class="hub-empty" hidden>No games match that yet. Try another word! 💭</p>
     </div>
 
     <section class="hubcat" data-cat="draw" aria-labelledby="catDraw">
       <h3 class="hubcat-title" id="catDraw">🎨 Draw &amp; Color</h3>
       <div class="hubgrid">
-      <button class="hubcard new" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">New studio: Fill, zoom &amp; color wheel!</span><span class="hub-new">✨ NEW</span></button>
-      <button class="hubcard new" type="button" data-go="colorpop"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Color Pop</span><span class="hub-sub">Tap-to-fill + 3 detailed scenes!</span><span class="hub-new">✨ NEW</span></button>
+      <button class="hubcard new" type="button" data-go="freedraw"><span class="hub-emoji" aria-hidden="true">🖌️</span><span class="hub-name">Free Draw</span><span class="hub-sub">A blank page, draw anything!</span><span class="hub-new">✨ NEW</span></button>
+      <button class="hubcard" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">Step-by-step lessons</span></button>
+      <button class="hubcard new" type="button" data-go="colorpop"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Color Pop</span><span class="hub-sub">▶ Art Replay + 🔒 Stay-in-Lines!</span><span class="hub-new">✨ NEW</span></button>
       <button class="hubcard" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint inside the lines!</span></button>
+      <button class="hubcard new" type="button" data-go="stickers"><span class="hub-emoji" aria-hidden="true">🌟</span><span class="hub-name">Sticker Book</span><span class="hub-sub">4 cozy scenes to decorate</span><span class="hub-new">✨ NEW</span></button>
       </div>
     </section>
 
@@ -90,6 +106,7 @@
     <section class="hubcat" data-cat="squish" aria-labelledby="catSquish">
       <h3 class="hubcat-title" id="catSquish">🍡 Squishy &amp; Fidgets</h3>
       <div class="hubgrid">
+      <button class="hubcard new" type="button" data-go="waxcrack"><span class="hub-emoji" aria-hidden="true">🕯️</span><span class="hub-name">Wax &amp; Crunch Studio</span><span class="hub-sub">Wax dip, nano-tape &amp; iceberg slime</span><span class="hub-new">✨ NEW</span></button>
       <button class="hubcard new" type="button" data-go="jelly"><span class="hub-emoji" aria-hidden="true">🍮</span><span class="hub-name">Jelly Cubes</span><span class="hub-sub">Wobbly &amp; jiggly</span><span class="hub-new">✨ NEW</span></button>
       <button class="hubcard new" type="button" data-go="sand"><span class="hub-emoji" aria-hidden="true">🏖️</span><span class="hub-name">Calm Sand &amp; Pebbles</span><span class="hub-sub">Rake &amp; nudge</span><span class="hub-new">✨ NEW</span></button>
       <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
@@ -102,6 +119,14 @@
       <button class="hubcard" type="button" data-go="clickers"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Animal Clickers</span><span class="hub-sub">Click, clack &amp; pop!</span></button>
       </div>
     </section>
+
+    <section class="hubcat" data-cat="more" aria-labelledby="catMore">
+      <h3 class="hubcat-title" id="catMore">💡 More</h3>
+      <div class="hubgrid">
+      <button class="hubcard" type="button" data-go="ideas"><span class="hub-emoji" aria-hidden="true">💡</span><span class="hub-name">Ideas Box</span><span class="hub-sub">Tell us your next game idea!</span></button>
+      <button class="hubcard" type="button" data-go="whatsnew"><span class="hub-emoji" aria-hidden="true">✨</span><span class="hub-name">What's New</span><span class="hub-sub">See the newest features</span></button>
+      </div>
+    </section>
   </section>
 
   <main class="stage">
@@ -111,15 +136,18 @@
       <button id="stuPicker" class="stu-pick" type="button" aria-haspopup="dialog" aria-label="Pick a page or lesson"><span id="stuPickTxt">Pick</span><span class="stu-caret" aria-hidden="true">▾</span></button>
       <button id="stuFull" class="stu-btn" type="button" aria-pressed="false" aria-label="Full screen canvas">⛶</button>
       <button id="stuUndo" class="stu-btn" type="button" aria-label="Undo">↩</button>
+      <button id="stuReplay" class="stu-btn stu-replay" type="button" aria-pressed="false" aria-label="Play my Art Replay movie">▶</button>
       <button id="stuShare" class="stu-btn" type="button" aria-label="Share a picture of my art">📸</button>
       <button id="stuMore" class="stu-btn" type="button" aria-haspopup="dialog" aria-label="More options">⋯</button>
     </div>
+    <div id="stuReplayBadge" class="stu-rbadge" role="status" hidden>▶ Replaying… <span id="stuReplayProg">0/0</span> · tap to stop</div>
     <div id="stuSteps" class="stu-steps" hidden><div id="stuStepRow" class="stu-steprow"></div><div id="stuTipRow" class="stu-tiprow"></div></div>
     <div id="stuRail" class="stu-rail" role="toolbar" aria-orientation="vertical" aria-label="Studio tools" hidden>
       <div id="stuSize" class="stu-size" role="slider" tabindex="0" aria-label="Brush size" aria-orientation="vertical" aria-valuemin="1.5" aria-valuemax="30" aria-valuenow="5"><span class="stu-size-track" aria-hidden="true"></span><span id="stuSizeThumb" class="stu-size-thumb" aria-hidden="true"></span></div>
       <span class="stu-size-dotbox" aria-hidden="true"><span id="stuSizeDot" class="stu-size-dot"></span></span>
       <div id="stuTools" class="stu-tools"></div>
       <div class="stu-util">
+        <button id="stuLock" class="stu-btn stu-tool stu-lock" type="button" aria-pressed="false" aria-label="Stay inside the lines lock"><span class="stu-ti" aria-hidden="true">🔓</span><span class="stu-tl" aria-hidden="true">Lines</span></button>
         <button id="stuPal" class="stu-btn sm" type="button" aria-label="Change the color palette">🎨</button>
         <button id="stuRedo" class="stu-btn sm" type="button" aria-label="Redo">↪</button>
         <button id="stuReset" class="stu-btn sm stu-reset" type="button" aria-label="Reset zoom to 1 to 1">1:1</button>
@@ -129,6 +157,7 @@
     <div id="stuBottom" class="stu-bottom" hidden>
       <div class="stu-row1">
         <input id="stuShade" class="stu-shade" type="range" min="-100" max="100" step="1" value="0" aria-label="Shade: darker or lighter">
+        <div class="stu-opgrp"><span class="stu-opico" aria-hidden="true">💧</span><input id="stuOpacity" class="stu-op" type="range" min="10" max="100" step="5" value="100" aria-label="Opacity: see-through to solid"><span id="stuOpVal" class="stu-opval">100%</span></div>
         <div class="stu-zoomgrp" role="group" aria-label="Zoom">
           <button id="stuZOut" class="stu-btn xs" type="button" aria-label="Zoom out">−</button>
           <button id="stuZPct" class="stu-btn xs pct" type="button" aria-label="Reset zoom">100%</button>
@@ -293,6 +322,23 @@
         <button id="drwStickerBtn" class="mini-pill drw-t" type="button" aria-label="Stickers for Free Draw" hidden>🌟 Stickers</button>
       </div>
     </div>
+    <div id="waxTools" class="wx-tools" hidden>
+      <div class="wx-row1">
+        <div id="waxSubs" class="wx-subs" role="group" aria-label="Wax and crunch toys"></div>
+        <button id="waxFeelBtn" class="wx-feelbtn" type="button" aria-expanded="false" aria-controls="waxFeel">🎚️<span class="wx-feellbl"> Feel &amp; Sound</span></button>
+      </div>
+      <div id="waxFeel" class="wx-feel" hidden>
+        <label class="wx-f"><span class="wx-fl">💪 Firmness</span><input id="wxF_firm" type="range" min="0" max="100" step="1" value="50" aria-label="Firmness: soft to firm"><span id="wxV_firm" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🐢 Slow-Rise Rebound</span><input id="wxF_rebound" type="range" min="0" max="100" step="1" value="50" aria-label="Slow-rise rebound: slow to fast"><span id="wxV_rebound" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🫠 Stretchiness</span><input id="wxF_stretch" type="range" min="0" max="100" step="1" value="50" aria-label="Stretchiness"><span id="wxV_stretch" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🔊 Crunch Volume</span><input id="wxF_vol" type="range" min="0" max="100" step="1" value="80" aria-label="ASMR crunch volume"><span id="wxV_vol" class="wx-fv">80%</span></label>
+      </div>
+      <div id="waxOpts" class="wx-opts" role="group" aria-label="Toy options"></div>
+    </div>
+    <div id="stkTools" class="stk-tools" hidden>
+      <div id="stkScenes" class="stk-scenes" role="group" aria-label="Sticker scenes"></div>
+      <div class="stk-row"><span id="stkProgress" class="stk-progress" aria-live="polite">0 / 9</span><button id="stkReset" class="mini-pill reset stk-reset" type="button">🔄 Reset</button></div>
+    </div>
     <div id="slimeTools" class="studio-panel slimetools" hidden></div>
     <div id="modeLabel" class="modelabel" hidden></div>
   </footer>
@@ -306,14 +352,21 @@
   </div>
   <p class="wn-intro">Look what we added to Saige's World! 💖</p>
   <ul class="wn-list">
-    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🪣</span><span class="wn-txt"><strong>Instant Tap-to-Fill &amp; Pinch-to-Zoom Studio</strong><span>Tap any space to fill it in a flash. Pinch to zoom in on tiny details!</span></span><button class="pill wn-try" type="button" data-try="cp-pumpkin">Try it!</button></li>
-    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🎃</span><span class="wn-txt"><strong>3 Detailed Coloring Scenes</strong><span>Autumn Pumpkin House, Fairy Mushroom Cottage &amp; Underwater Coral Castle!</span></span><button class="pill wn-try" type="button" data-try="cp-scenes">Try it!</button></li>
-    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🎨</span><span class="wn-txt"><strong>Full-Canvas Draw Studio + 5 New Brushes &amp; Line</strong><span>Left tool rail, rainbow color wheel, shade slider, zoom &amp; pan!</span></span><button class="pill wn-try" type="button" data-try="draw">Try it!</button></li>
-    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">✨</span><span class="wn-txt"><strong>Grouped Easy Menu &amp; More</strong><span>Find every game fast, plus the Fashion Studio, Jelly &amp; Sand!</span></span><button class="pill wn-try" type="button" data-try="clothing">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">▶</span><span class="wn-txt"><strong>▶ Art Replay Movie + 🔒 Stay-in-Lines</strong><span>Watch your art paint itself, and keep brushes inside the lines!</span></span><button class="pill wn-try" type="button" data-try="cp-replay">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🕯️</span><span class="wn-txt"><strong>🕯️ Wax-Dip &amp; Crack, Nano-Tape &amp; Iceberg Slime</strong><span>Dip, crunch, squish and poke with Feel &amp; Sound sliders!</span></span><button class="pill wn-try" type="button" data-try="waxcrack">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🌟</span><span class="wn-txt"><strong>🌟 Sticker Book Scenes</strong><span>Bakery, Fairy Garden, Underwater Reef &amp; Cozy Bedroom!</span></span><button class="pill wn-try" type="button" data-try="stickers">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🎃</span><span class="wn-txt"><strong>🎃 Coloring Studio &amp; 3 Detailed Scenes</strong><span>Tap-to-fill, pinch-zoom, new 💧 Opacity slider &amp; the Pumpkin House!</span></span><button class="pill wn-try" type="button" data-try="cp-pumpkin">Try it!</button></li>
   </ul>
   <button id="wnPlay" class="pill wn-play" type="button">Let's Play! 🎉</button>
 </section>
 
+<button id="updBanner" class="upd-banner" type="button" hidden aria-live="polite">✨ Update Ready! Tap to Refresh</button>
+<div id="qsBackdrop" class="backdrop" hidden></div>
+<section id="qsSheet" class="drawer qs-sheet" role="dialog" aria-modal="true" aria-labelledby="qsTitle" hidden>
+  <div class="drawerhead"><h2 id="qsTitle">🎮 Switch Games</h2><button id="qsClose" class="close" type="button" aria-label="Close Switch Games">✕</button></div>
+  <button id="qsMenu" class="pill qs-menu" type="button">🏠 Back to the Main Menu</button>
+  <div id="qsGroups" class="qs-groups"></div>
+</section>
 <div id="stuBackdrop" class="backdrop" hidden></div>
 <section id="stuMoreSheet" class="drawer stu-more" role="dialog" aria-modal="true" aria-labelledby="stuMoreTitle" hidden>
   <div class="drawerhead"><h2 id="stuMoreTitle">⋯ More</h2><button id="stuMoreClose" class="close" type="button" aria-label="Close More">✕</button></div>
@@ -355,13 +408,14 @@
   <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
 </section>
 
-<script src="cbn-data.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script src="colorpop-pages.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script src="draw-lessons.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script src="tutorials.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script src="app.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script type="module" src="plush3d.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script type="module" src="avatar3d.js?v=2026-12-25-saiges-world-xmas4"></script>
-<script src="share.js?v=2026-12-25-saiges-world-xmas4"></script>
+<script src="cbn-data.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="colorpop-pages.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="draw-lessons.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="tutorials.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="xmas5.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="app.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script type="module" src="plush3d.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script type="module" src="avatar3d.js?v=2026-12-25-saiges-world-xmas5"></script>
+<script src="share.js?v=2026-12-25-saiges-world-xmas5"></script>
 </body>
 </html>
