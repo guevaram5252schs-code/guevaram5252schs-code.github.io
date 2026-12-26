@@ -1,5 +1,5 @@
-/* Squishy World - Fashion Doll Dress-Up Studio (layered SVG art, same-origin, no external assets)
-   Reference style: polished illustrated fashion dolls + visual icon picker.
+/* Melody's World - Fashion Doll Dress-Up Studio (layered SVG art, same-origin, no external assets)
+   The design reference: polished illustrated fashion dolls + visual icon picker.
    Kid-safe HARD RULE: the doll ALWAYS wears a modest pastel tee + leggings base under every outfit. */
 (function () {
   "use strict";
@@ -754,7 +754,7 @@
     const b = st.buddy;
     if (b === "none") return;
     const bg = E("g", { class: "fd-buddy", transform: "translate(300 0)" }, g);
-    EL(bg, 0, 540, 34, 6, "rgb(0,0,0)", { op: 0.08 });
+    EL(bg, 0, 540, 34, 6, "#111111", { op: 0.08 });
     let body = "#ffb5d8";
     if (b === "mochi") {
       EL(bg, 0, 512, 32, 27, body, { stroke: LINE, sw: 2 });

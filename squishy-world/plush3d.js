@@ -1,4 +1,4 @@
-/* Squishy World - 3D Deformable Slow-Rise Plush Kitty (Three.js, same-origin) */
+/* Melody's World - 3D Deformable Slow-Rise Plush Kitty (Three.js, same-origin) */
 import * as THREE from "../vendor/three/three.module.min.js";
 
 const host = document.getElementById("plush3dHost");
