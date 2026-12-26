@@ -474,7 +474,7 @@
     }
   };
 
-  // ---------------------------------------------------------------- BUBBLE POP-IT
+  // ---------------------------------------------------------------- BUBBLE POPPER
   const RAINBOW = ["#ff8a9b", "#ffb36b", "#ffe066", "#8fe388", "#7cc8ff", "#c39bff"];
   const popit = {
     n: 6, bubbles: [], size: 40, ox: 0, oy: 0, gap: 6, count: 0, flipped: false,
@@ -4716,7 +4716,7 @@
 
 
   // ---- xmas2: 5 extra kid brushes for Learn to Draw (Free Draw + guided lessons). Whole-stroke renderers, deterministic from the stroke seed.
-  const DRW_FANCY = { paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1 };
+  const DRW_FANCY = { paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1, pen: 1, watercolor: 1, calligraphy: 1, oil: 1, charcoal: 1 };
   function drwRGB(hex) { let h = String(hex || "#ff5fa8").replace("#", ""); if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; const n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function drwRGBA(hex, a) { const c = drwRGB(hex); return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; }
   function drwTint(hex, t) { const c = drwRGB(hex); return "rgb(" + Math.round(c[0] + (255 - c[0]) * t) + "," + Math.round(c[1] + (255 - c[1]) * t) + "," + Math.round(c[2] + (255 - c[2]) * t) + ")"; }
@@ -4800,6 +4800,59 @@
         acc += d;
       }
     }
+    else if (s.b === "pen") { // Fine Pen: thin crisp ink line
+      g.strokeStyle = g.fillStyle = col; g.lineWidth = Math.max(1.2, w * 0.3);
+      if (p.length === 1) { g.beginPath(); g.arc(p[0][0], p[0][1], g.lineWidth / 2, 0, TAU); g.fill(); }
+      else { drwTrace(g, p); g.stroke(); }
+    } else if (s.b === "watercolor") { // Watercolor Wash: soft translucent overlapping dabs
+      const rad = w * 1.6, step = Math.max(1.2, w * 0.35);
+      const dab = (x, y) => {
+        const grd = g.createRadialGradient(x, y, rad * 0.2, x, y, rad);
+        grd.addColorStop(0, drwRGBA(col, 0.10)); grd.addColorStop(0.75, drwRGBA(col, 0.06)); grd.addColorStop(1, drwRGBA(col, 0));
+        g.fillStyle = grd; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
+      };
+      dab(p[0][0], p[0][1]);
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / step));
+        for (let k = 1; k <= n; k++) dab(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+      }
+      g.globalAlpha = 0.05; g.strokeStyle = drwTint(col, -0.2); g.lineWidth = w * 2.6; drwTrace(g, p); g.stroke();
+    } else if (s.b === "calligraphy") { // Calligraphy Nib: flat nib at a fixed angle, thick/thin contrast
+      const ang = -Math.PI / 4, nx = Math.cos(ang) * w * 0.75, ny = Math.sin(ang) * w * 0.75;
+      g.fillStyle = col;
+      if (p.length === 1) { g.beginPath(); g.moveTo(p[0][0] - nx, p[0][1] - ny); g.lineTo(p[0][0] + nx, p[0][1] + ny); g.lineWidth = Math.max(1, w * 0.2); g.strokeStyle = col; g.stroke(); }
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i];
+        g.beginPath(); g.moveTo(a[0] - nx, a[1] - ny); g.lineTo(a[0] + nx, a[1] + ny); g.lineTo(b[0] + nx, b[1] + ny); g.lineTo(b[0] - nx, b[1] - ny); g.closePath(); g.fill();
+      }
+    } else if (s.b === "oil") { // Oil Paint: thick opaque body with lighter and darker bristle ridges
+      g.strokeStyle = col; g.lineWidth = w * 1.35;
+      if (p.length === 1) { g.fillStyle = col; g.beginPath(); g.arc(p[0][0], p[0][1], w * 0.68, 0, TAU); g.fill(); }
+      else {
+        drwTrace(g, p); g.stroke();
+        for (const [o, sh] of [[-0.32, 0.28], [0.05, -0.12], [0.34, -0.3]]) {
+          g.strokeStyle = sh > 0 ? drwTint(col, sh) : drwTint(col, sh); g.lineWidth = Math.max(0.6, w * 0.2); g.globalAlpha = 0.55;
+          g.beginPath();
+          for (let i = 0; i < p.length; i++) {
+            const q = p[i], q2 = p[Math.min(p.length - 1, i + 1)], q1 = p[Math.max(0, i - 1)];
+            const L = Math.hypot(q2[0] - q1[0], q2[1] - q1[1]) || 1, ox = -(q2[1] - q1[1]) / L * w * 1.35 * o, oy = (q2[0] - q1[0]) / L * w * 1.35 * o;
+            if (i) g.lineTo(q[0] + ox, q[1] + oy); else g.moveTo(q[0] + ox, q[1] + oy);
+          }
+          g.stroke();
+        }
+      }
+    } else if (s.b === "charcoal") { // Charcoal Sketch: grainy, rough, slightly uneven dark strokes
+      g.fillStyle = col;
+      const grain = (x, y) => {
+        g.globalAlpha = 0.16; g.beginPath(); g.arc(x, y, w * 0.55, 0, TAU); g.fill();
+        for (let j = 0; j < 6; j++) { const an = rng() * TAU, r = Math.sqrt(rng()) * w * 0.8; g.globalAlpha = 0.25 + rng() * 0.45; g.fillRect(x + Math.cos(an) * r, y + Math.sin(an) * r, 0.5 + rng() * 0.9, 0.4 + rng() * 0.7); }
+      };
+      grain(p[0][0], p[0][1]);
+      for (let i = 1; i < p.length; i++) {
+        const a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / 0.6));
+        for (let k = 1; k <= n; k++) grain(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n);
+      }
+    }
     g.restore();
   }
 
@@ -4807,7 +4860,7 @@
   // Geometry lives in draw-lessons.js. Strokes are drawn to an offscreen white "paper" (the guide is a separate overlay, so the eraser never touches it).
   // 100% on-device: no camera, no photos, no network. Gallery = small canvas drawings in localStorage.
   // ---------------------------------------------------------------- xmas4 Coloring Studio: scanline flood fill (pure on-device pixel math)
-  const STU_BRUSH_IDS = { brush: 1, pencil: 1, marker: 1, pastel: 1, glitter: 1, paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1 };
+  const STU_BRUSH_IDS = { brush: 1, pencil: 1, marker: 1, pastel: 1, glitter: 1, paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1, pen: 1, watercolor: 1, calligraphy: 1, oil: 1, charcoal: 1 };
   // can(i): pixel i is fillable and not visited yet; set(i): mark it. Returns the filled box + pixel count.
   function stuScanFill(w, h, sx, sy, can, set) {
     if (!can(sy * w + sx)) return { x0: sx, y0: sy, x1: sx, y1: sy, n: 0 };
@@ -4909,7 +4962,7 @@
   const DRW_KEY = "saigesWorld.drawings.v1";
   const DRW_MAX = 48, DRW_UNDO = 12, DRW_PX = 900, DRW_THUMB = 520;
   const DRW_SIZES = [["S", 2.5, 7], ["M", 5, 11], ["L", 9, 17], ["XL", 15, 24]];
-  const DRW_BRUSHES = [["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"]];
+  const DRW_BRUSHES = [["brush", "🖌️", "Brush"], ["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["pen", "✒️", "Fine Pen"], ["watercolor", "💧", "Watercolor"], ["calligraphy", "🪶", "Calligraphy"], ["oil", "🖌️", "Oil Paint"], ["charcoal", "🪨", "Charcoal"]];
   const DRW_TITLES = ["Sunny Masterpiece", "Star Sketch", "Cozy Creation", "Happy Doodle", "Rainbow Daydream", "Little Wonder", "Bright Idea", "Sweet Scribble"];
   const DRW_MEM_KEY = "saigesWorld.drawMemory.v1";
   const DRW_CLEAR_HTML = "🗑️<span class=\"drw-lbl\"> Clear</span>";
@@ -5832,6 +5885,21 @@
   };
   CP_PALS.classic = [["Red", "#e53935"], ["Orange", "#fb8c00"], ["Yellow", "#fdd835"], ["Green", "#43a047"], ["Blue", "#1e88e5"], ["Purple", "#8e24aa"], ["Pink", "#f06292"], ["Brown", "#795548"], ["Black", "#212121"], ["White", "#ffffff"]];
   const CP_PAL_NAMES = [["neon", "🌈 Neon Pop"], ["pastel", "🍡 Pastel Pop"], ["rainbow", "🎨 Rainbow"], ["classic", "🖍️ Classic"]];
+
+  // Kid-friendly coloring packs from the shared core (Cozy Kawaii, Cats & Animals, Fantasy & Dragons)
+  (function addKidPacks() {
+    if (!window.StudioPacks || !window.ColorPopPages) return;
+    const ids = ["cozy-kawaii", "cats-animals", "fantasy-dragons"];
+    for (const pack of window.StudioPacks.list(ids)) {
+      for (const pg of pack.pages) {
+        window.ColorPopPages.pages.push({
+          id: "pack-" + pack.id + "-" + pg.id, name: pg.title, emoji: pack.emoji || "🎨", packId: pack.id, packTitle: pack.title,
+          regs: [{ p: (() => { const q = new Path2D(); q.rect(0, 0, 300, 300); return q; })(), n: "background", bg: true }], ink: [],
+          paintLines(g) { window.StudioCore.Ink.drawPage(g, pg, CP_RES); }
+        });
+      }
+    }
+  })();
   const CP_KEY = "saigesWorld.colorPop.v1";
   // xmas4: Color Pop is now a pixel studio. A high-res color layer sits UNDER a crisp black line-art layer.
   // Tap-to-fill = scanline flood fill over the line-art boundary mask (labels precomputed per page), grown 2px under
@@ -5941,6 +6009,7 @@
       const lw = p.lw || 2.6, ln = p.line || "#2b2340";
       for (const rg of p.regs) { g.fillStyle = "#ffffff"; g.fill(rg.p); g.strokeStyle = ln; g.lineWidth = lw; g.stroke(rg.p); }
       for (const k of p.ink) { if (k.f && k.f !== "none") { g.fillStyle = k.f; g.fill(k.d); } if (k.s) { g.strokeStyle = k.s; g.lineWidth = k.w || 2; g.stroke(k.d); } }
+      if (typeof p.paintLines === "function") { g.save(); p.paintLines(g); g.restore(); g.setTransform(CP_K, 0, 0, CP_K, 0, 0); }
       g.setTransform(1, 0, 0, 1, 0, 0);
       const id = g.getImageData(0, 0, CP_RES, CP_RES), d = id.data, wall = new Uint8Array(N);
       for (let i = 0, o = 0; i < N; i++, o += 4) { // color-to-alpha from white: crisp line art with transparent holes
@@ -6281,7 +6350,7 @@
     built: false, on: false, m: null, full: false, base: "#ff2fa0", shade: 0, dpal: "draw", swKey: "",
     pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null, lockOn: false, op: 1, replay: null, lastReplay: null,
     MAIN: [["fill", "🪣", "Fill"], ["brush", "🖌️", "Brush"], ["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["eraser", "🧽", "Eraser"]],
-    MORE: [["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["line", "📏", "Line"]],
+    MORE: [["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["pen", "✒️", "Fine Pen"], ["watercolor", "💧", "Watercolor"], ["calligraphy", "🪶", "Calligraphy"], ["oil", "🖌️", "Oil Paint"], ["charcoal", "🪨", "Charcoal"], ["line", "📏", "Line"]],
     PALS: { draw: ["draw", "neon", "pastel", "rainbow", "classic"], colorpop: ["neon", "pastel", "rainbow", "classic"] },
     PAL_LABEL: { draw: "✏️ Draw", neon: "🌈 Neon Pop", pastel: "🍡 Pastel Pop", rainbow: "🎨 Rainbow", classic: "🖍️ Classic" },
     md() { return this.m === "draw" ? drw : this.m === "colorpop" ? cpop : null; },
@@ -6812,7 +6881,7 @@
     squish: ["waxcrack", "mochi", "popit", "plush", "dumplings", "noodles", "tower", "clickers", "jelly", "sand"],
   };
   const MODE_PILL = {
-    mochi: "🍡 Mochi Blob", popit: "🌈 Bubble Pop-It", slime: "🌌 Slime Studio", plush: "🐱 3D Slow-Rise Kitty", dumplings: "🥟 Squishy Dumplings",
+    mochi: "🍡 Mochi Blob", popit: "🌈 Bubble Popper", slime: "🌌 Slime Studio", plush: "🐱 3D Slow-Rise Kitty", dumplings: "🥟 Squishy Dumplings",
     noodles: "🍜 Squishy Noodles", tower: "🗼 Squishy Tower", avatar: "🎀 Dress-Up Avatar", maker: "🎨 Make Your Own Squishy", color: "🖍️ Color by Number",
     clickers: "🐾 Animal Clickers", draw: "✏️ Learn to Draw", clothing: "👗 Clothing Maker", jelly: "🍮 Jelly Cubes", colorpop: "🌈 Color Pop", sand: "🏖️ Calm Sand & Pebbles",
     waxcrack: "🕯️ Wax & Crunch Studio", stickers: "🌟 Sticker Book",
@@ -6822,7 +6891,7 @@
   const QS_GROUPS = [
     ["🎨 Art Studio", [["freedraw", "🖌️", "Free Draw"], ["colorpop", "🌈", "Color Pop"], ["color", "🖍️", "Color by Number"], ["draw", "✏️", "Learn to Draw"], ["stickers", "🌟", "Sticker Book"]]],
     ["🍡 Squishy & Slime", [["maker", "🎨", "Make Your Own Squishy"], ["slime", "🌌", "Slime Studio"], ["waxcrack", "🕯️", "Wax & Crunch Studio"], ["shop", "🛍️", "Slime & Squishy Shop"], ["mochi", "🍡", "Mochi Blob"], ["plush", "🐱", "3D Slow-Rise Kitty"], ["jelly", "🍮", "Jelly Cubes"], ["dumplings", "🥟", "Squishy Dumplings"], ["unbox", "🎁", "Unbox Dumplings"], ["noodles", "🍜", "Squishy Noodles"], ["tower", "🗼", "Squishy Tower"], ["drawsquish", "🖍️", "My Drawn Squishies"]]],
-    ["🫧 Fidgets & Clickies", [["clicky", "🐾", "Make Your Own Clicky"], ["popit", "🌈", "Bubble Pop-It"], ["clickers", "🐾", "Animal Clickers"], ["sand", "🏖️", "Calm Sand & Pebbles"]]],
+    ["🫧 Fidgets & Clickies", [["clicky", "🐾", "Make Your Own Clicky"], ["popit", "🌈", "Bubble Popper"], ["clickers", "🐾", "Animal Clickers"], ["sand", "🏖️", "Calm Sand & Pebbles"]]],
     ["👗 Style & Room", [["dreamroom", "🏡", "Dream Room Designer"], ["clothing", "👗", "Clothing Maker"], ["avatar", "🎀", "Dress-Up Avatar"]]],
     ["✨ My Stuff & Ideas", [["mystery", "🎁", "Mystery Box & Collection Book"], ["ideas", "💡", "Ideas Box"], ["whatsnew", "✨", "What's New"]]],
   ];
@@ -6897,7 +6966,7 @@
   $("ideasMenuBtn").addEventListener("click", () => { $("ideasBtn").click(); });
   // xmas5: Menu filter pills + live search (full-name cards, matched by title, subtitle and keywords)
   const HUB_TAGS = { freedraw: "draw", draw: "draw", colorpop: "draw", color: "draw", stickers: "draw", mochi: "squish", plush: "squish", dumplings: "squish", unbox: "squish", noodles: "squish", tower: "squish fidget", slime: "squish", maker: "squish", waxcrack: "squish fidget", jelly: "squish fidget", popit: "fidget", clickers: "fidget", sand: "fidget", clothing: "dress", avatar: "dress", ideas: "more", whatsnew: "more" };
-  const HUB_KW = { freedraw: "blank paper doodle paint sketch brush", draw: "lessons step by step how to draw", colorpop: "coloring fill paint replay movie stay in lines lock opacity pumpkin", color: "number paint coloring", stickers: "sticker book scenes bakery fairy garden reef bedroom", mochi: "squishy blob squeeze", plush: "kitty cat slow rise squishy 3d", dumplings: "squishy food unbox surprise", unbox: "surprise box squishy", noodles: "ramen food squishy", tower: "stack squishy", slime: "slime studio goo", maker: "make your own squishy create design", waxcrack: "wax dip crack crunch nano tape balloon iceberg slime asmr", jelly: "jelly cubes asmr", popit: "bubble pop it fidget", clickers: "animal clickers fidget", sand: "calm sand pebbles zen", clothing: "clothes fashion design dress", avatar: "dress up 3d me doll", ideas: "ideas suggest wish", whatsnew: "new update features" };
+  const HUB_KW = { freedraw: "blank paper doodle paint sketch brush", draw: "lessons step by step how to draw", colorpop: "coloring fill paint replay movie stay in lines lock opacity pumpkin", color: "number paint coloring", stickers: "sticker book scenes bakery fairy garden reef bedroom", mochi: "squishy blob squeeze", plush: "kitty cat slow rise squishy 3d", dumplings: "squishy food unbox surprise", unbox: "surprise box squishy", noodles: "ramen food squishy", tower: "stack squishy", slime: "slime studio goo", maker: "make your own squishy create design", waxcrack: "wax dip crack crunch nano tape balloon iceberg slime asmr", jelly: "jelly cubes asmr", popit: "bubble popper fidget", clickers: "animal clickers fidget", sand: "calm sand pebbles zen", clothing: "clothes fashion design dress", avatar: "dress up 3d me doll", ideas: "ideas suggest wish", whatsnew: "new update features" };
   let hubF = "all";
   // xmas6 5-World Hub: Level 1 shows only the 5 World cards; Level 2 world pages; 🔍 search jumps across every world
   function syncWorld() {
@@ -7000,7 +7069,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas6";
+  const APP_BUILD_VERSION = "2026-12-26-saiges-world-xmas7";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -7019,14 +7088,18 @@
   async function clearStaleCaches() {
     // Only Cache Storage + service workers. localStorage (custom squishies, avatar, ideas, sound) is never touched.
     try {
+      // Only this world's caches (names starting with squishy-asmr / saigesWorld / saigeWorld / saige). Other apps on this site keep theirs.
+      const OWN_CACHE_PREFIXES = ["squishy-asmr", "saigesWorld", "saigeWorld", "saige"];
+      const purgedCaches = [];
       if (window.caches && caches.keys) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+        for (const k of keys) { if (OWN_CACHE_PREFIXES.some((p) => String(k).indexOf(p) === 0)) { await caches.delete(k); purgedCaches.push(k); } }
       }
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
+        await Promise.all(regs.filter((r) => { try { return new URL(r.scope).pathname.indexOf("/squishy-asmr/") === 0; } catch (e) { return false; } }).map((r) => r.unregister()));
       }
+      window.__saigePurgedCaches = purgedCaches;
     } catch (_) {}
   }
   function guardGet() { try { return sessionStorage.getItem(RELOAD_GUARD_KEY); } catch (_) { return null; } }
@@ -7152,6 +7225,32 @@
     if (fb) return { status: fb.status, note: cleanNote(fb.note) };
     return { status: "Pending", note: "" };
   }
+  let editingIdeaId = null;
+  function startIdeaEdit(li, it) {
+    editingIdeaId = it.id;
+    li.textContent = "";
+    const ta = document.createElement("textarea"); ta.className = "idea-edit"; ta.maxLength = 280; ta.rows = 2; ta.value = it.text; ta.setAttribute("aria-label", "Edit your idea");
+    const row = document.createElement("div"); row.className = "idea-editrow";
+    const sv = document.createElement("button"); sv.type = "button"; sv.className = "pill send idea-save"; sv.textContent = "Save Edit ✨";
+    const cn = document.createElement("button"); cn.type = "button"; cn.className = "mini-pill idea-cancel"; cn.textContent = "Cancel";
+    sv.addEventListener("click", async () => {
+      const text = ta.value.replace(/\s+/g, " ").trim().slice(0, 280);
+      if (!text) { $("ideaStatus").textContent = "Write something first! 💭"; return; }
+      sv.disabled = true;
+      const list = loadIdeas(); let rec = list.find((x) => x.id === it.id);
+      if (!rec) { rec = { id: it.id, text, ts: it.ts || new Date().toISOString(), sent: false }; list.push(rec); }
+      rec.text = text; rec.editedTs = new Date().toISOString(); rec.sent = false; saveIdeas(list);
+      if (remoteIdeas && remoteIdeas.items[it.id]) remoteIdeas.items[it.id].text = text;
+      editingIdeaId = null;
+      const ok = await postIdea(rec);
+      if (ok) { const l2 = loadIdeas(); const f = l2.find((x) => x.id === it.id); if (f) f.sent = true; saveIdeas(l2); }
+      $("ideaStatus").textContent = ok ? "Edit saved! 💖" : "Edit saved on this iPad 💖 We'll send it when you're online!";
+      renderIdeas();
+    });
+    cn.addEventListener("click", () => { editingIdeaId = null; renderIdeas(); });
+    row.append(sv, cn); li.append(ta, row);
+    try { ta.focus({ preventScroll: true }); } catch (e) {}
+  }
   function renderIdeas() {
     const ul = $("ideaList"); ul.textContent = "";
     const byId = new Map();
@@ -7169,6 +7268,9 @@
       const b = document.createElement("span"); b.className = "stbadge " + st.status.toLowerCase(); b.textContent = st.status;
       s.appendChild(h); s.appendChild(b);
       li.appendChild(t); li.appendChild(s);
+      const eb = document.createElement("button"); eb.type = "button"; eb.className = "mini-pill idea-editbtn"; eb.textContent = "✏️ Edit"; eb.setAttribute("aria-label", "Edit idea: " + it.text);
+      eb.addEventListener("click", () => startIdeaEdit(li, it));
+      li.appendChild(eb);
       if (st.note) { const n = document.createElement("span"); n.className = "idea-note " + st.status.toLowerCase(); n.textContent = "📝 " + st.note; li.appendChild(n); }
       ul.appendChild(li);
     }
