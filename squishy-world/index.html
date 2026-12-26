@@ -3,70 +3,242 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://mantledb.sh; manifest-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#ffd6ec">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Squishy World">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="Squishy World: squishy ASMR toys, dumplings, noodles, squishy tower, 3D dress-up, and make-your-own squishy!">
-<title>Squishy World ✨</title>
+<meta name="apple-mobile-web-app-title" content="Melody's World">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Melody's World: 5 cozy worlds of art, squishies, slime, fidgets, clickies, dress-up and a Dream Room!">
+<title>Melody's World ✨</title>
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='24' fill='%23ffb3d1'/%3E%3Ccircle cx='24' cy='32' r='3' fill='%234a2c4a'/%3E%3Ccircle cx='40' cy='32' r='3' fill='%234a2c4a'/%3E%3Cpath d='M26 40q6 6 12 0' stroke='%234a2c4a' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=2026-12-20-squishy-world-6">
+<link rel="stylesheet" href="styles.css?v=2026-12-25-squishy-world-7">
 </head>
 <body class="on-hub">
 <div id="app">
   <header class="topbar">
-    <h1 class="title"><span aria-hidden="true">🫧</span><span class="ttxt"> Squishy World</span></h1>
+    <h1 class="title"><span aria-hidden="true">🫧</span><span class="ttxt"> Melody's World</span></h1>
+    <button id="menuBtn" class="pill menu" type="button" aria-label="Back to the world"><span class="menu-ico" aria-hidden="true">←</span> <span class="menu-wem" aria-hidden="true">🏠</span><span class="menu-lbl">Menu</span></button>
+    <button id="modePill" class="modepill" type="button" aria-haspopup="dialog" aria-label="Switch games"><span class="mp-txt">🍡 Mochi Blob</span><span class="mp-caret" aria-hidden="true">▾</span></button>
     <div class="topbtns">
-      <button id="updateBtn" class="pill update" type="button" hidden aria-label="New update available — tap to reload"><span class="upd-arrow" aria-hidden="true">⬇</span><span class="upd-lbl">Update</span></button>
-      <button id="menuBtn" class="pill menu" type="button" aria-label="Back to the Main Menu">🏠 <span class="menu-lbl">Menu</span></button>
-      <button id="shareBtn" class="pill share" type="button" data-stamp="Squishy World ✨" data-file="squishy-world" aria-label="Share a picture of my creation">📸 Share</button>
+      <button id="wnBtn" class="pill wnbtn" type="button" aria-haspopup="dialog" aria-label="What's New">✨ <span class="wn-lbl">New</span></button>
+      <button id="shareBtn" class="pill share" type="button" data-stamp="Melody's World ✨" data-file="squishy-world" aria-label="Share a picture of my creation">📸 <span class="share-lbl">Share</span></button>
       <button id="soundBtn" class="pill" type="button" aria-pressed="true" aria-label="Sound on or off">🔊 <span class="snd-lbl">Sound On</span></button>
+      <button id="ideasBtn" class="pill ideas" type="button" aria-haspopup="dialog" aria-label="Ideas">💡 <span class="ideas-lbl">Ideas</span></button>
+      <button id="refreshBtn" class="pill refresh" type="button" aria-label="Refresh app" title="Refresh to get the newest version"><span class="rf-ico" aria-hidden="true">↻</span></button>
     </div>
   </header>
 
   <nav class="toys" aria-label="Choose a toy or studio">
-    <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi</span></button>
-    <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Pop-It</span></button>
-    <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime</span></button>
-    <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>Kitty</span></button>
-    <button class="toy" type="button" data-mode="dumplings" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🥟</span><span>Dumplings</span></button>
-    <button class="toy" type="button" data-mode="noodles" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍜</span><span>Noodles</span></button>
-    <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Tower</span></button>
-    <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>3D Me</span></button>
-    <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make</span></button>
-    <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color</span></button>
-    <button class="toy" type="button" data-mode="clickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐾</span><span>Clicky</span></button>
-    <button class="toy" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothes</span></button>
+    <div class="catbar" role="group" aria-label="Game categories">
+      <button class="catpill" type="button" data-cat="draw" aria-pressed="false">🎨<span class="cat-lbl"> Draw</span></button>
+      <button class="catpill" type="button" data-cat="create" aria-pressed="false">✨<span class="cat-lbl"> Create</span></button>
+      <button class="catpill" type="button" data-cat="squish" aria-pressed="true">🍡<span class="cat-lbl"> Squishy</span></button>
+      <button class="catpill allgames" type="button" id="allGamesBtn" aria-label="All games on the Main Menu">🌈<span class="cat-lbl"> All</span></button>
+    </div>
+    <div class="toyrow" id="toyRow">
+    <button class="toy active" type="button" data-mode="mochi" aria-pressed="true"><span class="toyemoji" aria-hidden="true">🍡</span><span>Mochi Blob</span></button>
+    <button class="toy" type="button" data-mode="popit" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌈</span><span>Bubble Popper</span></button>
+    <button class="toy" type="button" data-mode="slime" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌌</span><span>Slime Studio</span></button>
+    <button class="toy" type="button" data-mode="plush" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐱</span><span>3D Slow-Rise Kitty</span></button>
+    <button class="toy" type="button" data-mode="dumplings" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🥟</span><span>Squishy Dumplings</span></button>
+    <button class="toy" type="button" data-mode="noodles" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍜</span><span>Squishy Noodles</span></button>
+    <button class="toy" type="button" data-mode="tower" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🗼</span><span>Squishy Tower</span></button>
+    <button class="toy" type="button" data-mode="avatar" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎀</span><span>Dress-Up Avatar</span></button>
+    <button class="toy" type="button" data-mode="maker" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🎨</span><span>Make Your Own Squishy</span></button>
+    <button class="toy" type="button" data-mode="color" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🖍️</span><span>Color by Number</span></button>
+    <button class="toy" type="button" data-mode="clickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🐾</span><span>Animal Clickers</span></button>
+    <button class="toy is-new" type="button" data-mode="draw" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✏️</span><span>Learn to Draw</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="clothing" aria-pressed="false"><span class="toyemoji" aria-hidden="true">👗</span><span>Clothing Maker</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="jelly" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🍮</span><span>Jelly Cubes</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="colorpop" aria-pressed="false"><span class="toyemoji" aria-hidden="true">✨</span><span>Color Pop</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="sand" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🏖️</span><span>Calm Sand &amp; Pebbles</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="stickers" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🌟</span><span>Sticker Book</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    <button class="toy is-new" type="button" data-mode="waxcrack" aria-pressed="false"><span class="toyemoji" aria-hidden="true">🕯️</span><span>Wax &amp; Crunch Studio</span><span class="toy-new" aria-hidden="true">NEW</span></button>
+    </div>
   </nav>
 
-  <section id="hub" class="hub" aria-label="Main menu">
-    <h2 class="hubtitle">What shall we play? ✨</h2>
-    <div class="hubgrid">
-    <button class="hubcard wide new" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint cute pictures!</span><span class="hub-new">NEW! ✨</span></button>
-    <button class="hubcard new" type="button" data-go="clickers"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Animal Clickers</span><span class="hub-sub">Click, clack &amp; pop!</span><span class="hub-new">NEW! ✨</span></button>
-    <button class="hubcard new" type="button" data-go="clothing"><span class="hub-emoji" aria-hidden="true">👗</span><span class="hub-name">Clothing Maker</span><span class="hub-sub">Design your outfits</span><span class="hub-new">NEW! ✨</span></button>
-    <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
-    <button class="hubcard" type="button" data-go="popit"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Bubble Pop-It</span><span class="hub-sub">Pop every bubble</span></button>
-    <button class="hubcard" type="button" data-go="slime"><span class="hub-emoji" aria-hidden="true">🌌</span><span class="hub-name">Slime Studio</span><span class="hub-sub">Galaxy + Mix Your Own</span></button>
-    <button class="hubcard" type="button" data-go="plush"><span class="hub-emoji" aria-hidden="true">🐱</span><span class="hub-name">3D Slow-Rise Kitty</span><span class="hub-sub">Watch it rise</span></button>
-    <button class="hubcard" type="button" data-go="dumplings"><span class="hub-emoji" aria-hidden="true">🥟</span><span class="hub-name">Squishy Dumplings</span><span class="hub-sub">Steamy &amp; soft</span></button>
-    <button class="hubcard" type="button" data-go="unbox"><span class="hub-emoji" aria-hidden="true">🎁</span><span class="hub-name">Unbox Dumplings</span><span class="hub-sub">Open a surprise box</span></button>
-    <button class="hubcard" type="button" data-go="noodles"><span class="hub-emoji" aria-hidden="true">🍜</span><span class="hub-name">Squishy Noodles</span><span class="hub-sub">Bouncy ramen</span></button>
-    <button class="hubcard" type="button" data-go="tower"><span class="hub-emoji" aria-hidden="true">🗼</span><span class="hub-name">Squishy Tower</span><span class="hub-sub">Stack &amp; wobble</span></button>
-    <button class="hubcard" type="button" data-go="avatar"><span class="hub-emoji" aria-hidden="true">🎀</span><span class="hub-name">Dress-Up Avatar</span><span class="hub-sub">Fashion-doll studio</span></button>
-    <button class="hubcard" type="button" data-go="maker"><span class="hub-emoji" aria-hidden="true">🎨</span><span class="hub-name">Make Your Own Squishy</span><span class="hub-sub">Design &amp; squish</span></button>
+  <section id="hub" class="hub hub6" aria-label="Main menu" data-world="">
+    <div id="hubHead" class="hub6-head">
+      <h2 class="hubtitle">What shall we play? ✨</h2>
+      <button id="hubSearchToggle" class="hub6-search" type="button" aria-expanded="false" aria-controls="hubFind" aria-label="Search every game">🔍</button>
     </div>
+    <div id="hubTop" class="hubtop">
+      <div class="wn-banner" id="wnBanner">
+        <span class="wn-banner-emoji" aria-hidden="true">✨</span>
+        <span class="wn-banner-txt"><strong>What's New!</strong><span class="wn-banner-sub">5 Worlds, Dream Room, Slime Shop, Mystery Box &amp; Make Your Own Clicky!</span></span>
+        <button id="wnOpenMenu" class="pill wn-open" type="button" aria-haspopup="dialog">See ✨</button>
+      </div>
+      <button id="ideasMenuBtn" class="pill ideas hub-ideas" type="button" aria-haspopup="dialog">💡 Ideas</button>
+    </div>
+    <div id="hubFind" class="hubfind" hidden>
+      <div class="hubsearch"><span class="hs-ico" aria-hidden="true">🔍</span><input id="hubSearch" type="search" placeholder="Search games &amp; features…" aria-label="Search games and features" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><button id="hubSearchClear" class="hs-clear" type="button" aria-label="Clear search" hidden>✕</button></div>
+      <div id="hubFilters" class="hubfilters" role="group" aria-label="Show games by type" hidden>
+        <button class="hubf active" type="button" data-f="all" aria-pressed="true">All</button>
+        <button class="hubf" type="button" data-f="draw" aria-pressed="false">🎨 Draw &amp; Color</button>
+        <button class="hubf" type="button" data-f="squish" aria-pressed="false">🍡 Squishy &amp; Slime</button>
+        <button class="hubf" type="button" data-f="fidget" aria-pressed="false">🫧 Fidgets</button>
+        <button class="hubf" type="button" data-f="dress" aria-pressed="false">👗 Dress Up</button>
+        <button class="hubf" type="button" data-f="more" aria-pressed="false">💡 More</button>
+      </div>
+      <p id="hubEmpty" class="hub-empty" hidden>No games match that yet. Try another word! 💭</p>
+    </div>
+    <div id="hubWorlds" class="worlds" role="group" aria-label="Choose a world">
+      <button class="worldcard" type="button" data-world="art" aria-label="Art Studio world: Free Draw, Color Pop, Color by Number, Learn to Draw and Sticker Book"><span class="wc-emoji" aria-hidden="true">🎨</span><span class="wc-txt"><span class="wc-name">Art Studio</span><span class="wc-sub">Free Draw, Color Pop, Color by Number, Learn to Draw &amp; Sticker Book</span></span><span class="wc-count">5 games</span><span class="wc-go" aria-hidden="true">›</span></button>
+      <button class="worldcard" type="button" data-world="squish" aria-label="Squishy and Slime world: Make Your Own Squishy, Slime Studio, Wax and Crunch, the Shop and classic squishies"><span class="wc-emoji" aria-hidden="true">🍡</span><span class="wc-txt"><span class="wc-name">Squishy &amp; Slime</span><span class="wc-sub">Make Your Own Squishy, Slime Studio, Wax &amp; Crunch, the Shop &amp; classic squishies</span></span><span class="wc-count">11 games</span><span class="wc-go" aria-hidden="true">›</span></button>
+      <button class="worldcard" type="button" data-world="fidget" aria-label="Fidgets and Clickies world: Make Your Own Clicky, Bubble Popper, Animal Clickers and Calm Sand"><span class="wc-emoji" aria-hidden="true">🫧</span><span class="wc-txt"><span class="wc-name">Fidgets &amp; Clickies</span><span class="wc-sub">Make Your Own Clicky, Bubble Popper, Animal Clickers &amp; Calm Sand</span></span><span class="wc-count">4 games</span><span class="wc-go" aria-hidden="true">›</span></button>
+      <button class="worldcard" type="button" data-world="style" aria-label="Style and Room world: Dream Room Designer, Clothing Maker and Dress-Up Avatar"><span class="wc-emoji" aria-hidden="true">👗</span><span class="wc-txt"><span class="wc-name">Style &amp; Room</span><span class="wc-sub">Dream Room Designer, Clothing Maker &amp; Dress-Up Avatar</span></span><span class="wc-count">3 games</span><span class="wc-go" aria-hidden="true">›</span></button>
+      <button class="worldcard" type="button" data-world="mine" aria-label="My Stuff and Ideas world: Mystery Box and Collection Book, Ideas Box and What's New"><span class="wc-emoji" aria-hidden="true">✨</span><span class="wc-txt"><span class="wc-name">My Stuff &amp; Ideas</span><span class="wc-sub">Mystery Box &amp; Collection Book, Ideas Box &amp; What's New</span></span><span class="wc-count">3 games</span><span class="wc-go" aria-hidden="true">›</span></button>
+    </div>
+    <section class="worldpage" data-world="art" id="worldArt" aria-labelledby="wpArt" hidden>
+      <div class="wp-head"><button class="pill wp-back" type="button" aria-label="Back to Worlds">← Back to Worlds</button><h2 class="wp-title" id="wpArt">🎨 Art Studio</h2></div>
+      <section class="hubcat" data-cat="draw" aria-labelledby="catDraw">
+        <h3 class="hubcat-title" id="catDraw">🖌️ Draw &amp; Color</h3>
+      <div class="hubgrid">
+      <button class="hubcard" type="button" data-go="freedraw"><span class="hub-emoji" aria-hidden="true">🖌️</span><span class="hub-name">Free Draw</span><span class="hub-sub">Draw anything, then ✨ Turn Into a toy!</span></button>
+      <button class="hubcard" type="button" data-go="colorpop"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Color Pop</span><span class="hub-sub">▶ Art Replay + 🔒 Stay-in-Lines!</span></button>
+      <button class="hubcard" type="button" data-go="color"><span class="hub-emoji" aria-hidden="true">🖍️</span><span class="hub-name">Color by Number</span><span class="hub-sub">Paint inside the lines!</span></button>
+      <button class="hubcard" type="button" data-go="draw"><span class="hub-emoji" aria-hidden="true">✏️</span><span class="hub-name">Learn to Draw</span><span class="hub-sub">Step-by-step lessons</span></button>
+      <button class="hubcard" type="button" data-go="stickers"><span class="hub-emoji" aria-hidden="true">🌟</span><span class="hub-name">Sticker Book</span><span class="hub-sub">4 cozy scenes to decorate</span></button>
+      </div>
+      </section>
+    </section>
+    <section class="worldpage" data-world="squish" id="worldSquish" aria-labelledby="wpSquish" hidden>
+      <div class="wp-head"><button class="pill wp-back" type="button" aria-label="Back to Worlds">← Back to Worlds</button><h2 class="wp-title" id="wpSquish">🍡 Squishy &amp; Slime</h2></div>
+      <section class="hubcat" data-cat="squish" aria-labelledby="catSquish">
+        <h3 class="hubcat-title" id="catSquish">✨ Make &amp; Play</h3>
+      <div class="hubgrid">
+      <button class="hubcard" type="button" data-go="maker"><span class="hub-emoji" aria-hidden="true">🎨</span><span class="hub-name">Make Your Own Squishy</span><span class="hub-sub">Design &amp; squish</span></button>
+      <button class="hubcard" type="button" data-go="slime"><span class="hub-emoji" aria-hidden="true">🌌</span><span class="hub-name">Slime Studio</span><span class="hub-sub">Galaxy + Mix Your Own</span></button>
+      <button class="hubcard" type="button" data-go="waxcrack"><span class="hub-emoji" aria-hidden="true">🕯️</span><span class="hub-name">Wax &amp; Crunch Studio</span><span class="hub-sub">Wax dip, nano-tape &amp; iceberg slime</span></button>
+      <button class="hubcard new" type="button" data-go="shop"><span class="hub-emoji" aria-hidden="true">🛍️</span><span class="hub-name">Slime &amp; Squishy Shop</span><span class="hub-sub">Serve cute animal customers!</span><span class="hub-new">✨ NEW</span></button>
+      </div>
+      </section>
+      <section class="hubcat" data-cat="squish" aria-labelledby="catSquishClassic">
+        <h3 class="hubcat-title" id="catSquishClassic">🍡 Classic Squishies</h3>
+      <div class="hubgrid">
+      <button class="hubcard" type="button" data-go="mochi"><span class="hub-emoji" aria-hidden="true">🍡</span><span class="hub-name">Mochi Blob</span><span class="hub-sub">Poke &amp; squish</span></button>
+      <button class="hubcard" type="button" data-go="plush"><span class="hub-emoji" aria-hidden="true">🐱</span><span class="hub-name">3D Slow-Rise Kitty</span><span class="hub-sub">Watch it rise</span></button>
+      <button class="hubcard" type="button" data-go="jelly"><span class="hub-emoji" aria-hidden="true">🍮</span><span class="hub-name">Jelly Cubes</span><span class="hub-sub">Wobbly &amp; jiggly</span></button>
+      <button class="hubcard" type="button" data-go="dumplings"><span class="hub-emoji" aria-hidden="true">🥟</span><span class="hub-name">Squishy Dumplings</span><span class="hub-sub">Steamy &amp; soft</span></button>
+      <button class="hubcard" type="button" data-go="unbox"><span class="hub-emoji" aria-hidden="true">🎁</span><span class="hub-name">Unbox Dumplings</span><span class="hub-sub">Open a surprise box</span></button>
+      <button class="hubcard" type="button" data-go="noodles"><span class="hub-emoji" aria-hidden="true">🍜</span><span class="hub-name">Squishy Noodles</span><span class="hub-sub">Bouncy ramen</span></button>
+      <button class="hubcard" type="button" data-go="tower"><span class="hub-emoji" aria-hidden="true">🗼</span><span class="hub-name">Squishy Tower</span><span class="hub-sub">Stack &amp; wobble</span></button>
+      </div>
+      </section>
+    </section>
+    <section class="worldpage" data-world="fidget" id="worldFidget" aria-labelledby="wpFidget" hidden>
+      <div class="wp-head"><button class="pill wp-back" type="button" aria-label="Back to Worlds">← Back to Worlds</button><h2 class="wp-title" id="wpFidget">🫧 Fidgets &amp; Clickies</h2></div>
+      <section class="hubcat" data-cat="fidget" aria-labelledby="catFidget">
+        <h3 class="hubcat-title" id="catFidget">🐾 Click, Pop &amp; Calm</h3>
+      <div class="hubgrid">
+      <button class="hubcard new" type="button" data-go="clicky"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Make Your Own Clicky</span><span class="hub-sub">Design &amp; click your own!</span><span class="hub-new">✨ NEW</span></button>
+      <button class="hubcard" type="button" data-go="popit"><span class="hub-emoji" aria-hidden="true">🌈</span><span class="hub-name">Bubble Popper</span><span class="hub-sub">Pop every bubble</span></button>
+      <button class="hubcard" type="button" data-go="clickers"><span class="hub-emoji" aria-hidden="true">🐾</span><span class="hub-name">Animal Clickers</span><span class="hub-sub">Click, clack &amp; pop!</span></button>
+      <button class="hubcard" type="button" data-go="sand"><span class="hub-emoji" aria-hidden="true">🏖️</span><span class="hub-name">Calm Sand &amp; Pebbles</span><span class="hub-sub">Rake &amp; nudge</span></button>
+      </div>
+      </section>
+    </section>
+    <section class="worldpage" data-world="style" id="worldStyle" aria-labelledby="wpStyle" hidden>
+      <div class="wp-head"><button class="pill wp-back" type="button" aria-label="Back to Worlds">← Back to Worlds</button><h2 class="wp-title" id="wpStyle">👗 Style &amp; Room</h2></div>
+      <section class="hubcat" data-cat="create" aria-labelledby="catCreate">
+        <h3 class="hubcat-title" id="catCreate">🏡 Design &amp; Dress Up</h3>
+      <div class="hubgrid">
+      <button class="hubcard new" type="button" data-go="dreamroom"><span class="hub-emoji" aria-hidden="true">🏡</span><span class="hub-name">Dream Room Designer</span><span class="hub-sub">Decorate 3 cozy rooms</span><span class="hub-new">✨ NEW</span></button>
+      <button class="hubcard" type="button" data-go="clothing"><span class="hub-emoji" aria-hidden="true">👗</span><span class="hub-name">Clothing Maker</span><span class="hub-sub">Design your outfits</span></button>
+      <button class="hubcard" type="button" data-go="avatar"><span class="hub-emoji" aria-hidden="true">🎀</span><span class="hub-name">Dress-Up Avatar</span><span class="hub-sub">Fashion-doll studio</span></button>
+      </div>
+      </section>
+    </section>
+    <section class="worldpage" data-world="mine" id="worldMine" aria-labelledby="wpMine" hidden>
+      <div class="wp-head"><button class="pill wp-back" type="button" aria-label="Back to Worlds">← Back to Worlds</button><h2 class="wp-title" id="wpMine">✨ My Stuff &amp; Ideas</h2></div>
+      <section class="hubcat" data-cat="more" aria-labelledby="catMore">
+        <h3 class="hubcat-title" id="catMore">💖 Collect &amp; Share Ideas</h3>
+      <div class="hubgrid">
+      <button class="hubcard new" type="button" data-go="mystery"><span class="hub-emoji" aria-hidden="true">🎁</span><span class="hub-name">Mystery Box &amp; Collection Book</span><span class="hub-sub">Collect rare squishies</span><span class="hub-new">✨ NEW</span></button>
+      <button class="hubcard" type="button" data-go="ideas"><span class="hub-emoji" aria-hidden="true">💡</span><span class="hub-name">Ideas Box</span><span class="hub-sub">Tell us your next game idea!</span></button>
+      <button class="hubcard" type="button" data-go="whatsnew"><span class="hub-emoji" aria-hidden="true">✨</span><span class="hub-name">What's New</span><span class="hub-sub">See the newest features</span></button>
+      </div>
+      </section>
+    </section>
   </section>
 
   <main class="stage">
     <canvas id="game" aria-label="Squishy toy play area"></canvas>
+    <div id="stuTop" class="stu-top" role="toolbar" aria-label="Studio top bar" hidden>
+      <button id="stuClose" class="stu-btn" type="button" aria-label="Close the studio and go to the Menu">🏠</button>
+      <button id="stuPicker" class="stu-pick" type="button" aria-haspopup="dialog" aria-label="Pick a page or lesson"><span id="stuPickTxt">Pick</span><span class="stu-caret" aria-hidden="true">▾</span></button>
+      <button id="stuTurn" class="stu-btn stu-turn" type="button" aria-haspopup="dialog" aria-label="Turn your drawing into a squishy, clicky, slime charms or character" hidden>✨<span class="stu-turnlbl"> Turn Into…</span></button>
+      <button id="stuFull" class="stu-btn" type="button" aria-pressed="false" aria-label="Full screen canvas">⛶</button>
+      <button id="stuUndo" class="stu-btn" type="button" aria-label="Undo">↩</button>
+      <button id="stuReplay" class="stu-btn stu-replay" type="button" aria-pressed="false" aria-label="Play my Art Replay movie">▶</button>
+      <button id="stuShare" class="stu-btn" type="button" aria-label="Share a picture of my art">📸</button>
+      <button id="stuMore" class="stu-btn" type="button" aria-haspopup="dialog" aria-label="More options">⋯</button>
+    </div>
+    <div id="stuReplayBadge" class="stu-rbadge" role="status" hidden>▶ Replaying… <span id="stuReplayProg">0/0</span> · tap to stop</div>
+    <div id="stuSteps" class="stu-steps" hidden><div id="stuStepRow" class="stu-steprow"></div><div id="stuTipRow" class="stu-tiprow"></div></div>
+    <div id="stuRail" class="stu-rail" role="toolbar" aria-orientation="vertical" aria-label="Studio tools" hidden>
+      <div id="stuSize" class="stu-size" role="slider" tabindex="0" aria-label="Brush size" aria-orientation="vertical" aria-valuemin="1.5" aria-valuemax="30" aria-valuenow="5"><span class="stu-size-track" aria-hidden="true"></span><span id="stuSizeThumb" class="stu-size-thumb" aria-hidden="true"></span></div>
+      <span class="stu-size-dotbox" aria-hidden="true"><span id="stuSizeDot" class="stu-size-dot"></span></span>
+      <div id="stuTools" class="stu-tools"></div>
+      <div class="stu-util">
+        <button id="stuLock" class="stu-btn stu-tool stu-lock" type="button" aria-pressed="false" aria-label="Stay inside the lines lock"><span class="stu-ti" aria-hidden="true">🔓</span><span class="stu-tl" aria-hidden="true">Lines</span></button>
+        <button id="stuPal" class="stu-btn sm" type="button" aria-label="Change the color palette">🎨</button>
+        <button id="stuRedo" class="stu-btn sm" type="button" aria-label="Redo">↪</button>
+        <button id="stuReset" class="stu-btn sm stu-reset" type="button" aria-label="Reset zoom to 1 to 1">1:1</button>
+      </div>
+    </div>
+    <div id="stuTray" class="stu-tray" role="group" aria-label="More brushes" hidden></div>
+    <div id="stuBottom" class="stu-bottom" hidden>
+      <div class="stu-row1">
+        <input id="stuShade" class="stu-shade" type="range" min="-100" max="100" step="1" value="0" aria-label="Shade: darker or lighter">
+        <div class="stu-opgrp"><span class="stu-opico" aria-hidden="true">💧</span><input id="stuOpacity" class="stu-op" type="range" min="10" max="100" step="5" value="100" aria-label="Opacity: see-through to solid"><span id="stuOpVal" class="stu-opval">100%</span></div>
+        <div class="stu-zoomgrp" role="group" aria-label="Zoom">
+          <button id="stuZOut" class="stu-btn xs" type="button" aria-label="Zoom out">−</button>
+          <button id="stuZPct" class="stu-btn xs pct" type="button" aria-label="Reset zoom">100%</button>
+          <button id="stuZIn" class="stu-btn xs" type="button" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+      <div class="stu-row2">
+        <button id="stuSwL" class="stu-arrow" type="button" aria-label="Scroll colors left">&lt;</button>
+        <div id="stuSwatches" class="stu-swatches" role="group" aria-label="Colors"></div>
+        <button id="stuSwR" class="stu-arrow" type="button" aria-label="Scroll colors right">&gt;</button>
+        <button id="stuWheelBtn" class="stu-wheelbtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Open the 16.7 million color studio"></button>
+      </div>
+    </div>
+    <div id="stuWheelPop" class="stu-wheelpop" role="dialog" aria-label="Pick any rainbow color" hidden>
+      <div id="stuWheel" class="stu-wheel"><span id="stuWheelDot" class="stu-wheeldot"></span></div>
+      <div class="stu-wheelside"><span class="stu-wheelprev" aria-hidden="true"></span><button id="stuWheelClose" class="stu-btn sm" type="button" aria-label="Done picking a color">✓</button></div>
+    </div>
     <div id="plush3dHost" class="webgl-host" hidden aria-label="3D slow-rise kitty plush"></div>
     <div id="avatar3dHost" class="webgl-host" hidden aria-label="3D character dress-up stage"></div>
     <div id="cbnBadge" class="cbn-badge" role="status" hidden><span class="cbn-badge-star" aria-hidden="true">🌟</span> Masterpiece! ✨</div>
-    <div id="hint" class="hint" aria-hidden="true">Poke, squish &amp; stretch me!</div>
+    <section id="drwGallery" class="drw-gal" aria-label="My Art Book" hidden>
+      <div class="drw-galhead"><h2 id="drwGalTitle">📖 My Art Book</h2><button id="drwGalClose" class="close" type="button" aria-label="Close Art Book">✕</button></div>
+      
+      <div class="drw-galfilters" id="drwGalFilters" role="group" aria-label="Filter saved art">
+        <button type="button" class="mini-pill drw-galfilter active" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="mini-pill drw-galfilter" data-filter="lessons" aria-pressed="false">Lessons</button>
+        <button type="button" class="mini-pill drw-galfilter" data-filter="free" aria-pressed="false">Free Draw</button>
+      </div>
+      <p id="drwGalSummary" class="drw-galsummary"></p>
+      <div id="drwGrid" class="drw-grid"></div>
+    </section>
+
+  <section id="drwBadges" class="drw-gal drw-badges" role="dialog" aria-modal="true" aria-label="Badges and Stickers" hidden>
+    <div class="drw-galhead"><h2 id="drwBadgesTitle">🏅 Badges &amp; Stickers</h2><button id="drwBadgesClose" class="close" type="button" aria-label="Close Badges and Stickers">✕</button></div>
+    <p class="drw-galsummary">Every badge is earned by drawing. Each badge unlocks a sticker to stamp in Free Draw.</p>
+    <p id="drwBadgeSummary" class="drw-badgesummary"></p>
+    <div id="drwBadgeGrid" class="drw-badgegrid"></div>
+  </section>
+  <section id="drwStickerTray" class="drw-gal drw-badges" role="dialog" aria-modal="true" aria-label="Stickers" hidden>
+    <div class="drw-galhead"><h2>🌟 Stickers</h2><button id="drwStickerClose" class="close" type="button" aria-label="Close Stickers">✕</button></div>
+    <p id="drwStickerNote" class="drw-galsummary">Tap a sticker, then tap your picture to place it. ↩️ Undo removes the last sticker.</p>
+    <div id="drwStickerGrid" class="drw-stickergrid"></div>
+  </section>
+    <div id="hint" class="hint" aria-hidden="true">Poke, squish & stretch me!</div>
   </main>
 
   <footer class="bottombar">
@@ -80,7 +252,7 @@
 
     <div id="popitTools" class="poptools" hidden>
       <div class="counter" id="popCount" aria-live="polite">Popped: 0 / 36</div>
-      <button id="flipBtn" class="pill flip" type="button">🔄 Flip &amp; Reset</button>
+      <button id="flipBtn" class="pill flip" type="button">🔄 Flip & Reset</button>
     </div>
 
     <div id="towerTools" class="towertools" hidden>
@@ -116,25 +288,207 @@
 
     <div id="colorTools" class="cbn-tools" hidden>
       <div id="cbnPicker" class="cbn-picker" role="group" aria-label="Pick a picture"></div>
+      <div class="cbn-bar">
+        <div class="cbn-seg" role="group" aria-label="Coloring style">
+          <button id="cbnModeNum" class="cbn-segb" type="button" aria-pressed="false" aria-label="Color by number">🔢<span class="cbn-seglbl"> Numbers</span></button>
+          <button id="cbnModePaint" class="cbn-segb on" type="button" aria-pressed="true" aria-label="Free paint">🖌️<span class="cbn-seglbl"> Paint</span></button>
+        </div>
+        <button id="cbnLines" class="mini-pill cbn-lines on" type="button" aria-pressed="true" aria-label="Stay inside the lines">🔒 In Lines</button>
+        <span class="tut-ctl" data-tut="color"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span>
+      </div>
+      <div id="cbnBrushes" class="cbn-brushes" role="group" aria-label="Brushes and sizes"></div>
       <div class="cbn-palrow">
         <div id="cbnPalette" class="cbn-palette" role="group" aria-label="Color palette"></div>
-        <button id="cbnReset" class="mini-pill reset" type="button" aria-label="Start this picture over">🔄 Reset</button>
+        <div id="cbnFree" class="cbn-free" role="group" aria-label="Paint colors"></div>
+        <div class="cbn-side">
+          <button id="cbnUndo" class="mini-pill cbn-ic" type="button" aria-label="Undo">↩️</button>
+          <button id="cbnClear" class="mini-pill cbn-ic reset" type="button" aria-label="Clear my painting">🗑️</button>
+          <button id="cbnReset" class="mini-pill reset" type="button" aria-label="Start this picture over">🔄 Reset</button>
+        </div>
       </div>
     </div>
+    <div id="colorPopTools" class="cp-tools" hidden>
+      <div id="cpPages" class="cp-pages" role="group" aria-label="Pick a Color Pop page"></div>
+      <div class="cp-row">
+        <div id="cpPals" class="cp-pals" role="group" aria-label="Color palette"></div>
+        <button id="cpGlow" class="mini-pill cp-t" type="button" aria-pressed="false">✨ Glow Pop</button>
+        <button id="cpMagic" class="mini-pill cp-t" type="button" aria-pressed="false">🪄 Magic Shimmer</button>
+        <span id="cpProgress" class="cp-progress" aria-live="polite"></span>
+      </div>
+      <div class="cp-palrow">
+        <div id="cpSwatches" class="cp-swatches" role="group" aria-label="Colors"></div>
+        <button id="cpUndo" class="mini-pill cp-t" type="button" aria-label="Undo">↩️<span class="cp-lbl"> Undo</span></button>
+        <button id="cpClear" class="mini-pill cp-t reset" type="button" aria-label="Clear this page">🧽<span class="cp-lbl"> Clear</span></button>
+      </div>
+    </div>
+    <div id="jellyTools" class="stw-tools" hidden><div id="jellyThemes" class="stw-chips" role="group" aria-label="Jelly flavor"></div></div>
+    <div id="sandTools" class="stw-tools" hidden><div class="stw-chips"><span class="stw-note">Rake the sand, nudge the pebbles.</span><button id="sandSmoothBtn" class="mini-pill stw-smooth" type="button">🧹 Smooth Sand</button></div></div>
     <div id="clickerTools" class="clk-tools" hidden><div id="clkStyles" class="clk-styles" role="group" aria-label="Click sound style"></div></div>
     <div id="clothingTools" class="studio-panel" hidden>
       <div class="studio-tabs" id="cloTabs" role="group" aria-label="Clothing studio sections"></div>
       <div class="studio-opts clo-opts" id="cloOpts"></div>
+      <div class="tut-row"><span class="tut-ctl" data-tut="clothing"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
+    </div>
+    <div id="drawTools" class="drw-tools" hidden>
+      <div id="drwPacks" class="drw-packs" role="group" aria-label="Lesson packs"></div>
+      <div id="drwLessons" class="cbn-picker drw-lessons" role="group" aria-label="Pick a drawing lesson"></div>
+      <div id="drwStageRow" class="drw-stagerow">
+        <ol id="drwStages" class="drw-stages" aria-label="Lesson stages"><li data-s="0">1. Sketch</li><li data-s="1">2. Ink</li><li data-s="2">3. Color &amp; Shade</li></ol>
+        <button id="drwDemo" class="mini-pill drw-demo" type="button" aria-label="Replay the ghost pencil demo">▶ Demo</button>
+      </div>
+      <div class="drw-steprow">
+        <button id="drwBack" class="mini-pill" type="button">◀ Back</button>
+        <span id="drwStep" class="drw-step" aria-live="polite">Step 1/6</span>
+        <button id="drwNext" class="mini-pill drw-next" type="button">Next Step ▶</button>
+        <button id="drwGuide" class="mini-pill" type="button" aria-pressed="true">👁️ Guide On</button>
+        <button id="drwMemory" class="mini-pill drw-memory" type="button" aria-pressed="false" aria-label="Memory Mode: draw the lesson from memory with no guide">🧠 Memory: Off</button>
+        <span id="drwMemBadge" class="drw-membadge" hidden>🏅 Memory Artist</span>
+      </div>
+      <div class="drw-tiprow"><p id="drwTip" class="drw-tip" aria-live="polite"></p><span class="tut-ctl" data-tut="draw"><button class="tut-q" type="button" aria-label="Show me how (replay tips)">?</button><button class="tut-tips" type="button" aria-pressed="true" aria-label="Turn tips on or off">Tips: On</button></span></div>
+      <div id="drwColors" class="drw-colors" role="group" aria-label="Colors"></div>
+      <div id="drwBrushes" class="drw-brushrow" role="group" aria-label="Brush"></div>
+      <div class="drw-toolrow">
+        <div id="drwSizes" class="drw-sizes" role="group" aria-label="Brush size"></div>
+        <button id="drwLine" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Straight line tool">📏<span class="drw-lbl"> Line</span></button>
+        <button id="drwEraser" class="mini-pill drw-t" type="button" aria-pressed="false" aria-label="Eraser">🧽<span class="drw-lbl"> Eraser</span></button>
+        <button id="drwUndo" class="mini-pill drw-t" type="button" aria-label="Undo">↩️<span class="drw-lbl"> Undo</span></button>
+        <button id="drwClear" class="mini-pill drw-t reset" type="button" aria-label="Clear the paper">🗑️<span class="drw-lbl"> Clear</span></button>
+        <button id="drwSave" class="mini-pill drw-t accent" type="button" aria-label="Save to my Art Book">💾 Save</button>
+        <button id="drwGalBtn" class="mini-pill drw-t" type="button" aria-label="Open my Art Book">📖 <span class="drw-count"></span></button>
+        <button id="drwBadgeBtn" class="mini-pill drw-t" type="button" aria-label="Badges and Stickers">🏅 Badges</button>
+        <button id="drwStickerBtn" class="mini-pill drw-t" type="button" aria-label="Stickers for Free Draw" hidden>🌟 Stickers</button>
+      </div>
+    </div>
+    <div id="waxTools" class="wx-tools" hidden>
+      <div class="wx-row1">
+        <div id="waxSubs" class="wx-subs" role="group" aria-label="Wax and crunch toys"></div>
+        <button id="waxFeelBtn" class="wx-feelbtn" type="button" aria-expanded="false" aria-controls="waxFeel">🎚️<span class="wx-feellbl"> Feel &amp; Sound</span></button>
+      </div>
+      <div id="waxFeel" class="wx-feel" hidden>
+        <label class="wx-f"><span class="wx-fl">💪 Firmness</span><input id="wxF_firm" type="range" min="0" max="100" step="1" value="50" aria-label="Firmness: soft to firm"><span id="wxV_firm" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🐢 Slow-Rise Rebound</span><input id="wxF_rebound" type="range" min="0" max="100" step="1" value="50" aria-label="Slow-rise rebound: slow to fast"><span id="wxV_rebound" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🫠 Stretchiness</span><input id="wxF_stretch" type="range" min="0" max="100" step="1" value="50" aria-label="Stretchiness"><span id="wxV_stretch" class="wx-fv">50</span></label>
+        <label class="wx-f"><span class="wx-fl">🔊 Crunch Volume</span><input id="wxF_vol" type="range" min="0" max="100" step="1" value="80" aria-label="ASMR crunch volume"><span id="wxV_vol" class="wx-fv">80%</span></label>
+      </div>
+      <div id="waxOpts" class="wx-opts" role="group" aria-label="Toy options"></div>
+    </div>
+    <div id="stkTools" class="stk-tools" hidden>
+      <div id="stkScenes" class="stk-scenes" role="group" aria-label="Sticker scenes"></div>
+      <div class="stk-row"><span id="stkProgress" class="stk-progress" aria-live="polite">0 / 9</span><button id="stkReset" class="mini-pill reset stk-reset" type="button">🔄 Reset</button></div>
     </div>
     <div id="slimeTools" class="studio-panel slimetools" hidden></div>
+    <div id="x6Tools" class="wx-tools x6-tools" hidden></div>
     <div id="modeLabel" class="modelabel" hidden></div>
   </footer>
 </div>
 
-<script src="cbn-data.js?v=2026-12-20-squishy-world-6"></script>
-<script src="app.js?v=2026-12-20-squishy-world-6"></script>
-<script type="module" src="plush3d.js?v=2026-12-20-squishy-world-6"></script>
-<script type="module" src="avatar3d.js?v=2026-12-20-squishy-world-6"></script>
-<script src="share.js?v=2026-12-20-squishy-world-6"></script>
+<div id="wnBackdrop" class="backdrop wn-backdrop" hidden></div>
+<section id="wnSheet" class="drawer wnsheet" role="dialog" aria-modal="true" aria-labelledby="wnTitle" hidden>
+  <div class="drawerhead">
+    <h2 id="wnTitle">✨ What's New!</h2>
+    <button id="wnClose" class="close" type="button" aria-label="Close What's New">✕</button>
+  </div>
+  <p class="wn-intro">Wave 2 is here! Look what we added to Melody's World! 💖</p>
+  <ul class="wn-list">
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🌍</span><span class="wn-txt"><strong>🌍 5-World Hub</strong><span>Art, Squishy &amp; Slime, Fidgets, Style &amp; Room, and My Stuff: easy to find!</span></span><button class="pill wn-try" type="button" data-try="hub">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🏡</span><span class="wn-txt"><strong>🏡 Dream Room Designer</strong><span>Decorate a bedroom, bakery &amp; art studio with pets, friends &amp; squishies!</span></span><button class="pill wn-try" type="button" data-try="dreamroom">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🛍️</span><span class="wn-txt"><strong>🛍️ Slime Shop &amp; Mystery Box</strong><span>Serve cute customers, earn play coins &amp; fill your Collection Book!</span></span><button class="pill wn-try" type="button" data-try="shop">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🐾</span><span class="wn-txt"><strong>🐾 Make Your Own Clicky</strong><span>Pick a shape, colors, face &amp; sound, then click, click, click!</span></span><button class="pill wn-try" type="button" data-try="clicky">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">✨</span><span class="wn-txt"><strong>✨ Turn Your Drawing Into…</strong><span>Free Draw art becomes a squishy, a clicky, slime charms or your own character!</span></span><button class="pill wn-try" type="button" data-try="turninto">Try it!</button></li>
+    <li class="wn-item"><span class="wn-emoji" aria-hidden="true">🎨</span><span class="wn-txt"><strong>🎨 16.7M-Color Studio</strong><span>Every color in the world, an eyedropper, 90+ named shades &amp; favorites!</span></span><button class="pill wn-try" type="button" data-try="colorstudio">Try it!</button></li>
+  </ul>
+  <button id="wnPlay" class="pill wn-play" type="button">Let's Play! 🎉</button>
+</section>
+
+<button id="updBanner" class="upd-banner" type="button" hidden aria-live="polite">✨ Update Ready! Tap to Refresh</button>
+<div id="qsBackdrop" class="backdrop" hidden></div>
+<section id="qsSheet" class="drawer qs-sheet" role="dialog" aria-modal="true" aria-labelledby="qsTitle" hidden>
+  <div class="drawerhead"><h2 id="qsTitle">🎮 Switch Games</h2><button id="qsClose" class="close" type="button" aria-label="Close Switch Games">✕</button></div>
+  <button id="qsMenu" class="pill qs-menu" type="button">🏠 Back to the Main Menu</button>
+  <div id="qsGroups" class="qs-groups"></div>
+</section>
+<div id="stuBackdrop" class="backdrop" hidden></div>
+<section id="stuMoreSheet" class="drawer stu-more" role="dialog" aria-modal="true" aria-labelledby="stuMoreTitle" hidden>
+  <div class="drawerhead"><h2 id="stuMoreTitle">⋯ More</h2><button id="stuMoreClose" class="close" type="button" aria-label="Close More">✕</button></div>
+  <div id="stuMoreCP" class="stu-moresec" hidden>
+    <h3 class="stu-h">🖼️ Pages</h3><div id="stuCPPages"></div>
+    <h3 class="stu-h">🎨 Palettes</h3><div id="stuCPPals" class="stu-wrap"></div>
+    <h3 class="stu-h">✨ Effects</h3><div id="stuCPFx" class="stu-wrap"></div>
+  </div>
+  <div id="stuMoreDRW" class="stu-moresec" hidden>
+    <h3 class="stu-h">🎓 Lessons</h3><div id="stuDRWLessons"></div>
+    <h3 class="stu-h">👣 Steps</h3><div id="stuDRWSteps" class="stu-wrap"></div>
+    <h3 class="stu-h">🖼️ My Art</h3><div id="stuDRWArt" class="stu-wrap"></div>
+  </div>
+  <h3 class="stu-h">🔀 Quick Switch</h3>
+  <div class="stu-wrap stu-quick">
+    <button class="pill stu-qs" type="button" data-qs="draw">✏️ Learn to Draw</button>
+    <button class="pill stu-qs" type="button" data-qs="colorpop">🌈 Color Pop</button>
+    <button class="pill stu-qs" type="button" data-qs="color">🖍️ Color by Number</button>
+    <button class="pill stu-qs" type="button" data-qs="menu">🏠 Menu</button>
+  </div>
+</section>
+
+<div id="x6TurnBackdrop" class="backdrop" hidden></div>
+<section id="x6TurnSheet" class="drawer x6-turn" role="dialog" aria-modal="true" aria-labelledby="x6TurnTitle" hidden>
+  <div class="drawerhead"><h2 id="x6TurnTitle">✨ Turn Your Drawing Into…</h2><button id="x6TurnClose" class="close" type="button" aria-label="Close Turn Into">✕</button></div>
+  <div class="x6-turnprev"><img id="x6TurnImg" alt="Your drawing, cut out"></div>
+  <div class="x6-turngrid">
+    <button class="x6-turngo" type="button" data-turn="squishy"><span class="x6-tem" aria-hidden="true">🍡</span><span class="x6-tnm">A Squishy Toy</span><span class="x6-tsub">Squeeze, stretch &amp; slow-rise</span></button>
+    <button class="x6-turngo" type="button" data-turn="clicky"><span class="x6-tem" aria-hidden="true">🐾</span><span class="x6-tnm">A Custom Clicky</span><span class="x6-tsub">Your art on a keycap</span></button>
+    <button class="x6-turngo" type="button" data-turn="charms"><span class="x6-tem" aria-hidden="true">🌌</span><span class="x6-tnm">Slime Charms</span><span class="x6-tsub">Float &amp; poke in the slime</span></button>
+    <button class="x6-turngo" type="button" data-turn="character"><span class="x6-tem" aria-hidden="true">🧸</span><span class="x6-tnm">My Character</span><span class="x6-tsub">Move into the Dream Room</span></button>
+  </div>
+</section>
+<div id="x6CsBackdrop" class="backdrop" hidden></div>
+<section id="x6ColorStudio" class="drawer x6-cs" role="dialog" aria-modal="true" aria-labelledby="x6CsTitle" hidden>
+  <div class="drawerhead"><h2 id="x6CsTitle">🎨 16.7M Color Studio</h2><button id="x6CsClose" class="close" type="button" aria-label="Close the Color Studio">✕</button></div>
+  <div class="x6-cs-top">
+    <canvas id="x6CsSV" class="x6-cs-sv" role="slider" aria-label="Saturation and brightness picker"></canvas>
+    <canvas id="x6CsHue" class="x6-cs-hue" role="slider" aria-label="Hue rainbow bar"></canvas>
+  </div>
+  <div class="x6-cs-row"><span id="x6CsPrev" class="x6-cs-prev" aria-hidden="true"></span><label class="sr" for="x6CsHex">Hex color</label><input id="x6CsHex" class="x6-cs-hex" type="text" maxlength="7" value="#ff5fa8" spellcheck="false" autocomplete="off" autocapitalize="off"><button id="x6CsDrop" class="pill x6-cs-btn" type="button">🧪 Eyedropper</button><button id="x6CsFav" class="pill x6-cs-btn" type="button">⭐ Save</button></div>
+  <div class="x6-cs-rgb">
+    <label>R <span id="x6CsRV">255</span><input id="x6CsR" type="range" min="0" max="255" step="1" value="255" aria-label="Red"></label>
+    <label>G <span id="x6CsGV">95</span><input id="x6CsG" type="range" min="0" max="255" step="1" value="95" aria-label="Green"></label>
+    <label>B <span id="x6CsBV">168</span><input id="x6CsB" type="range" min="0" max="255" step="1" value="168" aria-label="Blue"></label>
+  </div>
+  <h3 class="stu-h">⭐ My Favorite Colors</h3><div id="x6CsFavs" class="x6-cs-favs"></div>
+  <h3 class="stu-h">🖍️ Named Shade Families</h3><div id="x6CsFams" class="x6-cs-fams" role="group" aria-label="Shade families"></div><div id="x6CsShades" class="x6-cs-shades" role="group" aria-label="Named shades"></div>
+  <button id="x6CsUse" class="pill wn-play" type="button">✓ Use This Color</button>
+</section>
+<div id="ideasBackdrop" class="backdrop" hidden></div>
+<section id="ideasDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="ideasTitle" hidden>
+  <div class="drawerhead">
+    <h2 id="ideasTitle">💡 Ideas & Suggestions</h2>
+    <button id="ideasClose" class="close" type="button" aria-label="Close ideas">✕</button>
+  </div>
+  <p class="ideashint">What should we add to Melody's World next? ✨</p>
+  <label class="sr" for="ideaText">Your idea</label>
+  <textarea id="ideaText" maxlength="280" rows="3" placeholder="unicorn squishy, rainbow slime..." autocomplete="off" autocapitalize="sentences" spellcheck="true"></textarea>
+  <div class="idearow">
+    <span id="ideaCount" class="ideacount">0/280</span>
+    <button id="ideaSend" class="pill send" type="button">Send Idea ✨</button>
+  </div>
+  <p id="ideaStatus" class="ideastatus" role="status" aria-live="polite"></p>
+  <h3 class="senttitle">My ideas</h3>
+  <ul id="ideaList" class="idealist"></ul>
+  <p class="privacy">Just type your idea. No name or personal info needed. 💖</p>
+</section>
+
+<script src="core/ink.js?v=2026-12-25-squishy-world-7"></script>
+<script src="packs/cozy-kawaii.js?v=2026-12-25-squishy-world-7"></script>
+<script src="packs/cats-animals.js?v=2026-12-25-squishy-world-7"></script>
+<script src="packs/fantasy-dragons.js?v=2026-12-25-squishy-world-7"></script>
+<script src="cbn-data.js?v=2026-12-25-squishy-world-7"></script>
+<script src="colorpop-pages.js?v=2026-12-25-squishy-world-7"></script>
+<script src="draw-lessons.js?v=2026-12-25-squishy-world-7"></script>
+<script src="tutorials.js?v=2026-12-25-squishy-world-7"></script>
+<script src="xmas5.js?v=2026-12-25-squishy-world-7"></script>
+<script src="xmas6.js?v=2026-12-25-squishy-world-7"></script>
+<script src="app.js?v=2026-12-25-squishy-world-7"></script>
+<script type="module" src="plush3d.js?v=2026-12-25-squishy-world-7"></script>
+<script type="module" src="avatar3d.js?v=2026-12-25-squishy-world-7"></script>
+<script src="share.js?v=2026-12-25-squishy-world-7"></script>
 </body>
 </html>
