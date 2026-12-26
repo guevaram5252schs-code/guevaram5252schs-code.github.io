@@ -188,6 +188,147 @@
     return { id: "kitty", name: "Cozy Kitty Room", emoji: "🐱", regs, ink };
   };
 
-  const pages = [bfly(), castle(), cupcake(), unicorn(), sea(), kitty()];
+
+  // ---------------------------------------------------------------- xmas4: 3 detailed multi-region scenes (crisp #141418 outlines, closed paths only)
+  const K = "#141418", KW = 1.45;
+  const leafAt = (cx, cy, s, rot) => E(cx, cy, 6.5 * s, 3.2 * s, rot);
+
+  // ---------------------------------------------------------------- 7. Autumn Pumpkin House
+  const pumpkinHouse = () => {
+    const regs = [bg()];
+    regs.push({ p: E(254, 44, 20, 20), n: "sun" });
+    regs.push({ p: D("M20,56 Q26,42 42,48 Q50,36 66,44 Q80,40 82,54 Q72,64 54,60 Q34,66 20,56 Z"), n: "cloud" });
+    regs.push({ p: D("M150,30 Q156,18 170,24 Q178,14 192,22 Q206,20 206,32 Q196,42 180,38 Q162,44 150,30 Z"), n: "cloud" });
+    regs.push({ p: D("M0,172 Q60,122 132,162 L132,300 L0,300 Z"), n: "far hill" });
+    regs.push({ p: D("M150,166 Q230,112 300,152 L300,300 L150,300 Z"), n: "far hill" });
+    regs.push({ p: D("M0,212 Q80,176 160,196 Q230,212 300,196 L300,300 L0,300 Z"), n: "hill" });
+    regs.push({ p: D("M0,258 C50,246 90,268 140,258 C185,249 220,266 300,252 L300,274 C222,288 186,272 142,282 C92,292 50,270 0,282 Z"), n: "stream" });
+    // autumn trees
+    regs.push({ p: R(22, 166, 12, 46, 2), n: "tree trunk" });
+    regs.push({ p: E(14, 156, 17, 17), n: "tree leaves" }); regs.push({ p: E(42, 152, 17, 19), n: "tree leaves" }); regs.push({ p: E(28, 134, 18, 17), n: "tree leaves" });
+    regs.push({ p: R(258, 158, 12, 44, 2), n: "tree trunk" });
+    regs.push({ p: E(248, 148, 17, 17), n: "tree leaves" }); regs.push({ p: E(278, 146, 16, 19), n: "tree leaves" }); regs.push({ p: E(264, 127, 18, 17), n: "tree leaves" });
+    // chimney + curling smoke
+    regs.push({ p: R(138, 92, 14, 32, 2), n: "chimney" });
+    regs.push({ p: R(134, 86, 22, 8, 2), n: "chimney top" });
+    regs.push({ p: E(150, 74, 8, 7), n: "smoke" }); regs.push({ p: E(161, 60, 10, 8), n: "smoke" }); regs.push({ p: E(176, 45, 12, 9), n: "smoke" });
+    // carved pumpkin cottage (back lobes first)
+    regs.push({ p: E(76, 168, 28, 44), n: "pumpkin" }); regs.push({ p: E(164, 168, 28, 44), n: "pumpkin" });
+    regs.push({ p: E(97, 168, 30, 48), n: "pumpkin" }); regs.push({ p: E(143, 168, 30, 48), n: "pumpkin" });
+    regs.push({ p: E(120, 168, 30, 50), n: "pumpkin wall" });
+    regs.push({ p: D("M114,124 L111,104 Q118,97 126,103 L124,124 Z"), n: "pumpkin stem" });
+    regs.push({ p: D("M112,112 Q96,94 82,104 Q98,120 112,112 Z"), n: "stem leaf" });
+    // mullioned windows + rounded wooden door
+    regs.push({ p: E(80, 156, 12, 13), n: "window" }); regs.push({ p: E(160, 156, 12, 13), n: "window" });
+    regs.push({ p: D("M106,216 L106,186 Q106,168 120,168 Q134,168 134,186 L134,216 Z"), n: "door" });
+    // bushes at the base
+    regs.push({ p: E(56, 208, 15, 10), n: "bush" }); regs.push({ p: E(182, 208, 15, 10), n: "bush" }); regs.push({ p: E(200, 214, 11, 8), n: "bush" });
+    // stepping stones down to the stream
+    for (const [x, y, rx] of [[112, 226, 8], [98, 235, 8.5], [84, 243, 8.5], [68, 249, 8]]) regs.push({ p: E(x, y, rx, rx * 0.5), n: "stepping stone" });
+    // curved stone arch bridge
+    regs.push({ p: D("M184,242 Q225,224 266,242 L266,284 L252,284 Q225,240 198,284 L184,284 Z"), n: "bridge" });
+    for (const [x, y] of [[188, 247], [204, 244], [220, 243], [236, 244], [252, 247]]) regs.push({ p: R(x, y, 12, 7, 2), n: "bridge stone" });
+    regs.push({ p: R(186, 262, 10, 12, 2), n: "bridge stone" }); regs.push({ p: R(254, 262, 10, 12, 2), n: "bridge stone" });
+    // falling leaves
+    for (const [x, y, r] of [[100, 72, 0.6], [212, 86, -0.5], [236, 108, 0.9], [48, 96, -0.8], [206, 128, 0.3], [40, 232, 0.4], [282, 222, -0.6]]) regs.push({ p: leafAt(x, y, 1, r), n: "leaf" });
+    const ink = [
+      { d: D("M80,143 L80,169 M68,156 L92,156 M160,143 L160,169 M148,156 L172,156"), s: K, w: 1.4 },
+      { d: D("M115,172 L115,216 M125,172 L125,216"), s: K, w: 1.2 },
+      { d: E(130, 196, 2.2, 2.2), f: K },
+      { d: D("M58,152 Q54,168 58,184 M182,152 Q186,168 182,184"), s: K, w: 1.1 },
+      { d: D("M109,110 Q98,104 88,105"), s: K, w: 1 },
+      { d: D("M254,14 L254,8 M254,74 L254,80 M224,44 L218,44 M284,44 L290,44 M233,23 L229,19 M275,23 L279,19 M233,65 L229,69 M275,65 L279,69"), s: K, w: 1.4 },
+      { d: D("M20,226 l3,-6 l3,6 M206,226 l3,-6 l3,6 M282,240 l3,-6 l3,6 M150,236 l3,-6 l3,6"), s: K, w: 1.1 },
+      { d: D("M30,270 q8,-3 16,0 M100,276 q8,-3 16,0 M282,264 q6,-3 12,0"), s: K, w: 1 },
+    ];
+    return { id: "pumpkin", name: "Autumn Pumpkin House", emoji: "🎃", regs, ink, lw: KW, line: K, isNew: true };
+  };
+
+  // ---------------------------------------------------------------- 8. Enchanted Fairy Mushroom Cottage
+  const mushroomHouse = () => {
+    const regs = [bg()];
+    regs.push({ p: E(258, 46, 20, 20), n: "moon" });
+    for (const [x, y, r] of [[30, 30, 8], [80, 58, 6], [130, 24, 7], [196, 40, 6], [222, 86, 5], [40, 100, 5]]) regs.push({ p: star(x, y, r, r * 0.45), n: "star" });
+    regs.push({ p: D("M0,190 Q70,150 150,180 Q230,150 300,184 L300,300 L0,300 Z"), n: "far hill" });
+    regs.push({ p: D("M0,226 Q150,200 300,224 L300,300 L0,300 Z"), n: "garden" });
+    regs.push({ p: E(236, 262, 48, 16), n: "pond" });
+    regs.push({ p: E(220, 260, 9, 4.5), n: "lily pad" }); regs.push({ p: E(248, 266, 8, 4), n: "lily pad" }); regs.push({ p: E(262, 255, 6, 3), n: "lily pad" });
+    regs.push({ p: R(4, 210, 74, 6), n: "fence rail" }); regs.push({ p: R(4, 226, 74, 6), n: "fence rail" });
+    for (const x of [8, 26, 44, 62]) regs.push({ p: P([[x, 242], [x, 206], [x + 6, 198], [x + 12, 206], [x + 12, 242]]), n: "fence post" });
+    regs.push({ p: D("M112,250 Q106,200 118,168 L182,168 Q194,200 188,250 Z"), n: "mushroom stem" });
+    regs.push({ p: D("M64,176 Q66,96 150,86 Q234,96 236,176 Q150,192 64,176 Z"), n: "mushroom cap" });
+    for (const [x, y, rx, ry] of [[100, 140, 12, 9], [150, 112, 14, 10], [200, 140, 12, 9], [124, 162, 8, 6], [176, 162, 8, 6], [150, 146, 9, 7]]) regs.push({ p: E(x, y, rx, ry), n: "cap spot" });
+    regs.push({ p: D("M136,250 L136,218 Q136,204 150,204 Q164,204 164,218 L164,250 Z"), n: "door" });
+    regs.push({ p: E(171, 192, 8.5, 8.5), n: "window" }); regs.push({ p: E(128, 190, 8, 8), n: "window" });
+    regs.push({ p: R(204, 188, 12, 16, 3), n: "lantern" }); regs.push({ p: R(206, 184, 8, 4, 1), n: "lantern cap" });
+    regs.push({ p: D("M138,250 L162,250 Q170,268 186,282 Q196,292 194,300 L150,300 Q156,288 146,276 Q136,262 138,250 Z"), n: "garden path" });
+    regs.push({ p: E(70, 266, 40, 12), n: "flower bed" });
+    flower(regs, 52, 256, 11, 5); flower(regs, 86, 254, 11, 5);
+    regs.push({ p: E(112, 288, 24, 9), n: "flower bed" }); flower(regs, 108, 280, 9, 5);
+    const bf = (x, y) => {
+      regs.push({ p: E(x - 7, y - 4, 7, 6, -0.4), n: "butterfly wing" }); regs.push({ p: E(x + 7, y - 4, 7, 6, 0.4), n: "butterfly wing" });
+      regs.push({ p: E(x - 5, y + 5, 5, 4, 0.4), n: "butterfly wing" }); regs.push({ p: E(x + 5, y + 5, 5, 4, -0.4), n: "butterfly wing" });
+      regs.push({ p: E(x, y, 2.2, 8), n: "butterfly body" });
+    };
+    bf(40, 150); bf(262, 130);
+    const ink = [
+      { d: D("M171,183.5 L171,200.5 M162.5,192 L179.5,192 M128,182 L128,198 M120,190 L136,190"), s: K, w: 1.3 },
+      { d: E(158, 230, 2, 2), f: K },
+      { d: D("M210,178 L210,184"), s: K, w: 1.2 },
+      { d: E(250, 40, 4, 3), s: K, w: 1 }, { d: E(265, 55, 3, 2.5), s: K, w: 1 },
+      { d: D("M20,284 l2,-6 l2,6 M278,242 l2,-6 l2,6 M204,296 l2,-6 l2,6"), s: K, w: 1 },
+      { d: D("M38,142 q-3,-6 -6,-7 M42,142 q3,-6 6,-7 M260,122 q-3,-6 -6,-7 M264,122 q3,-6 6,-7"), s: K, w: 1 },
+      { d: D("M200,268 q6,-3 12,0 M262,270 q6,-3 12,0"), s: K, w: 1 },
+    ];
+    return { id: "mushroom", name: "Fairy Mushroom Cottage", emoji: "🍄", regs, ink, lw: KW, line: K, isNew: true };
+  };
+
+  // ---------------------------------------------------------------- 9. Underwater Coral Castle
+  const coralCastle = () => {
+    const regs = [bg()];
+    regs.push({ p: D("M0,236 Q40,226 80,236 Q130,248 170,234 Q220,222 260,236 Q285,244 300,236 L300,300 L0,300 Z"), n: "sand" });
+    regs.push({ p: D("M20,240 Q8,210 22,186 Q34,162 22,140 Q36,160 34,186 Q24,212 30,240 Z"), n: "seaweed" });
+    regs.push({ p: D("M276,238 Q290,206 276,180 Q266,156 280,134 Q290,160 286,182 Q298,210 286,238 Z"), n: "seaweed" });
+    regs.push({ p: R(96, 96, 28, 140), n: "tower" }); regs.push({ p: R(176, 96, 28, 140), n: "tower" });
+    regs.push({ p: P([[92, 98], [110, 58], [128, 98]]), n: "tower roof" }); regs.push({ p: P([[172, 98], [190, 58], [208, 98]]), n: "tower roof" });
+    regs.push({ p: R(130, 80, 40, 156), n: "tower" }); regs.push({ p: P([[124, 82], [150, 36], [176, 82]]), n: "tower roof" });
+    regs.push({ p: P([[110, 41], [126, 46], [110, 51]]), n: "banner" }); regs.push({ p: P([[150, 19], [168, 24], [150, 29]]), n: "banner" }); regs.push({ p: P([[190, 41], [206, 46], [190, 51]]), n: "banner" });
+    const wall = [[70, 236], [70, 140]];
+    for (let x = 80; x < 230; x += 20) wall.push([x, 140], [x, 150], [x + 10, 150], [x + 10, 140]);
+    wall.push([230, 140], [230, 236]);
+    regs.push({ p: P(wall), n: "castle wall" });
+    regs.push({ p: D("M130,236 L130,196 Q130,172 150,172 Q170,172 170,196 L170,236 Z"), n: "gate" });
+    const win = (x, y) => D("M" + (x - 5) + "," + (y + 8) + " L" + (x - 5) + "," + y + " Q" + (x - 5) + "," + (y - 7) + " " + x + "," + (y - 7) + " Q" + (x + 5) + "," + (y - 7) + " " + (x + 5) + "," + y + " L" + (x + 5) + "," + (y + 8) + " Z");
+    regs.push({ p: win(110, 112), n: "window" }); regs.push({ p: win(190, 112), n: "window" }); regs.push({ p: win(150, 100), n: "window" });
+    regs.push({ p: win(92, 180), n: "window" }); regs.push({ p: win(208, 180), n: "window" });
+    regs.push({ p: D("M34,244 L38,214 Q30,200 34,188 Q40,198 42,208 L46,196 Q44,180 52,172 Q56,186 52,200 L50,216 Q60,206 62,196 Q68,206 60,222 L56,244 Z"), n: "coral" });
+    regs.push({ p: D("M238,246 L240,220 Q232,206 238,196 Q244,206 246,214 L250,200 Q248,186 256,178 Q262,192 256,206 L254,220 Q262,212 266,202 Q272,212 264,228 L260,246 Z"), n: "coral" });
+    regs.push({ p: D("M80,252 Q76,240 82,234 Q84,242 88,242 Q88,232 94,230 Q96,240 98,242 Q102,234 108,236 Q108,246 102,252 Z"), n: "anemone" });
+    regs.push({ p: D("M196,254 Q192,242 198,236 Q200,244 204,244 Q204,234 210,232 Q212,242 214,244 Q218,236 224,238 Q224,248 218,254 Z"), n: "anemone" });
+    regs.push({ p: R(112, 254, 40, 26, 3), n: "treasure chest" });
+    regs.push({ p: D("M112,256 L112,248 Q132,234 152,248 L152,256 Z"), n: "chest lid" });
+    regs.push({ p: R(128, 252, 8, 10, 2), n: "chest lock" });
+    regs.push({ p: star(40, 272, 12, 5.5), n: "starfish" }); regs.push({ p: star(252, 276, 11, 5), n: "starfish" }); regs.push({ p: star(196, 284, 8, 3.6, 5, -60), n: "starfish" });
+    regs.push({ p: E(80, 286, 14, 8), n: "rock" }); regs.push({ p: E(288, 270, 11, 8), n: "rock" });
+    const fish = (x, y, s, d) => {
+      regs.push({ p: P([[x - d * 13 * s, y], [x - d * 24 * s, y - 8 * s], [x - d * 24 * s, y + 8 * s]]), n: "fish tail" });
+      regs.push({ p: E(x, y, 16 * s, 10 * s), n: "fish" });
+      regs.push({ p: P([[x - d * 3 * s, y - 8 * s], [x + d * 4 * s, y - 16 * s], [x + d * 8 * s, y - 8 * s]]), n: "fish fin" });
+    };
+    fish(52, 86, 1, 1); fish(244, 120, 1, -1); fish(238, 62, 0.7, -1);
+    for (const [x, y, r] of [[74, 62, 4], [80, 48, 3], [218, 100, 4], [212, 86, 3], [40, 40, 5], [30, 24, 3.5], [270, 30, 4.5]]) regs.push({ p: E(x, y, r, r), n: "bubble" });
+    const ink = [
+      { d: D("M110,58 L110,41 M150,36 L150,19 M190,58 L190,41"), s: K, w: 1.4 },
+      { d: D("M140,168 L140,236 M150,168 L150,236 M160,168 L160,236"), s: K, w: 1.3 },
+      { d: D("M70,196 L130,196 M170,196 L230,196 M70,216 L130,216 M170,216 L230,216"), s: K, w: 1.2 },
+      { d: D("M112,268 L152,268"), s: K, w: 1.2 },
+      { d: E(62, 84, 2.2, 2.2), f: K }, { d: E(234, 118, 2.2, 2.2), f: K }, { d: E(231, 60.5, 1.6, 1.6), f: K },
+      { d: D("M20,262 q6,-3 12,0 M150,290 q6,-3 12,0 M224,262 q6,-3 12,0"), s: K, w: 1 },
+      { d: D("M60,124 q5,-4 10,0 q5,4 10,0 M230,170 q5,-4 10,0 q5,4 10,0"), s: K, w: 1 },
+    ];
+    return { id: "coral", name: "Underwater Coral Castle", emoji: "🐠", regs, ink, lw: KW, line: K, isNew: true };
+  };
+
+  const pages = [pumpkinHouse(), mushroomHouse(), coralCastle(), bfly(), castle(), cupcake(), unicorn(), sea(), kitty()];
   window.ColorPopPages = { pages, INK };
 })();
