@@ -12,9 +12,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Katy's World</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-25-katys-world-1">
-<link rel="icon" href="icon-192.png?v=2026-12-25-katys-world-1">
-<link rel="stylesheet" href="theme.css?v=2026-12-25-katys-world-1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-26-katys-world-2">
+<link rel="icon" href="icon-192.png?v=2026-12-26-katys-world-2">
+<link rel="stylesheet" href="theme.css?v=2026-12-26-katys-world-2">
 </head>
 <body>
 <header class="topbar">
@@ -29,16 +29,41 @@
 <section id="view-hub" class="view hub" data-view="hub">
   <div class="hello">
     <p class="eyebrow">Welcome back</p>
-    <h2 class="hero">Your cozy studio</h2>
-    <p class="sub">Color, unwind, and keep your day gentle.</p>
+    <h2 class="hero">Your Home Base &amp; Studio</h2>
+    <p class="sub">Schedule, guided stretches, H-E-B groceries, and adult coloring studio.</p>
   </div>
   <div class="cards">
-    <button class="hubcard c-color" type="button" data-go="coloring"><span class="ic">🎨</span><span class="ct">Coloring Studio</span><span class="cd">20+ original pages, 15 brushes, 16.7M colors</span></button>
-    <button class="hubcard c-photo" type="button" data-go="photo"><span class="ic">🖼️</span><span class="ct">Photo → Coloring Page</span><span class="cd">Turn any photo into line art, on this device</span></button>
-    <button class="hubcard c-routine" type="button" data-go="routine"><span class="ic">🌿</span><span class="ct">Daily Routine &amp; Rewards</span><span class="cd">Gentle tasks, Cozy Stars, your own treats</span></button>
-    <button class="hubcard c-ideas" type="button" data-sheet="ideasSheet"><span class="ic">💡</span><span class="ct">Katy's Ideas Box</span><span class="cd">Send and edit ideas for this studio</span></button>
+    <button class="hubcard c-sched" type="button" data-go="schedule"><span class="ic">📅</span><span class="ct">Today's Schedule</span><span class="cd">Daytime view + passcode-ready private sync</span></button>
+    <button class="hubcard c-stretch" type="button" data-go="stretches"><span class="ic">🧘</span><span class="ct">Guided Stretches</span><span class="cd">Timed morning &amp; evening mobility routines</span></button>
+    <button class="hubcard c-home" type="button" data-go="home"><span class="ic">🛒</span><span class="ct">Home &amp; Groceries</span><span class="cd">H-E-B list, meal plan, routine &amp; Cozy Stars</span></button>
+    <button class="hubcard c-color" type="button" data-go="coloring"><span class="ic">🎨</span><span class="ct">Coloring Studio</span><span class="cd">Adult high-detail art, 15 brushes, 16.7M colors</span></button>
   </div>
-  <button class="whatsnew" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-25-katys-world-1</span></button>
+  <section id="quickUpdateBox" class="panel hb-qu" aria-label="Quick Update to Team"></section>
+  <div class="hub-aux">
+    <button class="auxpill" type="button" data-go="photo">🖼️ Photo → Coloring Page</button>
+    <button class="auxpill" type="button" data-sheet="ideasSheet">💡 Katy's Ideas Box</button>
+    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-26-katys-world-2</span></button>
+  </div>
+</section>
+
+<section id="view-schedule" class="view hb-view" data-view="schedule" hidden>
+  <div class="panel">
+    <div class="phead"><h2>📅 Today's Schedule</h2><span class="muted small">Daytime view</span></div>
+    <div id="scheduleRoot"></div>
+  </div>
+</section>
+<section id="view-stretches" class="view hb-view" data-view="stretches" hidden>
+  <div class="panel">
+    <div class="phead"><h2>🧘 Guided Stretches</h2><span class="muted small">Timed mobility</span></div>
+    <div id="stretchesRoot"></div>
+  </div>
+</section>
+<section id="view-home" class="view hb-view" data-view="home" hidden>
+  <div id="groceriesRoot"></div>
+  <div class="panel">
+    <div class="phead"><h2>🌿 Daily Routine &amp; Cozy Stars</h2><button class="btn" type="button" data-go="routine">Open Full Rewards →</button></div>
+    <p class="muted small">Track daily tasks, earn Cozy Stars, and unlock your own treats.</p>
+  </div>
 </section>
 
 <section id="view-coloring" class="view coloring" data-view="coloring" hidden>
@@ -127,14 +152,11 @@
 </div>
 <div id="whatsNewSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="wnTitle" hidden>
   <div class="sheethead"><h2 id="wnTitle">What's New</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <p class="muted">Build 2026-12-25-katys-world-1</p>
-  <ul class="wn"><li>Coloring Studio: 20 original pages in 4 packs (Fantasy &amp; Dragons, Cozy Kawaii Scenes, Fashion &amp; Baddies, Cats, Kitties &amp; Cozy Animals)</li>
-    <li>15 brush styles plus Eraser, with Apple Pencil pressure</li>
-    <li>16.7M-Color Studio: HSB square, Hue, Tone, Opacity, Hex/RGB, Eyedropper, 90+ named shades, Favorites</li>
-    <li>Tap-to-Fill, Stay in Lines, pinch-to-zoom, Undo/Redo and Art Replay</li>
-    <li>Photo to Coloring Page, made on this device (nothing is uploaded)</li>
-    <li>Daily Routine &amp; Rewards: Cozy Stars, badges, themes and your own treats</li>
-    <li>Ideas Box with Edit</li></ul>
+  <p class="muted">Build 2026-12-26-katys-world-2</p>
+  <ul class="wn"><li>4-Card Home Base: Today's Schedule, Guided Stretches (timed morning &amp; evening routines), Home &amp; Groceries, and Coloring Studio</li>
+    <li>Quick Update · Send to Team: send schedule notes, grocery requests, or quick updates straight to your team</li>
+    <li>12 high-detail adult coloring pages across 4 packs: Dark Fantasy &amp; Dragons, Gothic Florals &amp; Crystals, Editorial Fashion &amp; Baddies, and Detailed Cozy Aesthetic</li>
+    <li>Zero-halo Tap-to-Fill, 15 brush styles with Apple Pencil pressure, 16.7M-Color Studio, Photo to Coloring Page (on-device), and Daily Routine &amp; Rewards</li></ul>
 </div>
 <div id="taskSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="taskTitle" hidden>
   <div class="sheethead"><h2 id="taskTitle">Task</h2><button class="iconbtn" type="button" data-close>✕</button></div>
@@ -150,24 +172,25 @@
   <div class="row"><button id="rewardSave" class="btn primary" type="button">Save</button><button id="rewardDelete" class="btn ghost" type="button">Delete</button></div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="world-config.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/config.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/storage.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/caches.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/update.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/audio.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/ink.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/brushes.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/coloring-engine.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/color-studio.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/photo-lineart.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/share.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/ideas.js?v=2026-12-25-katys-world-1"></script>
-<script src="core/routine.js?v=2026-12-25-katys-world-1"></script>
-<script src="packs/fantasy-dragons.js?v=2026-12-25-katys-world-1"></script>
-<script src="packs/cozy-kawaii.js?v=2026-12-25-katys-world-1"></script>
-<script src="packs/fashion-baddies.js?v=2026-12-25-katys-world-1"></script>
-<script src="packs/cats-animals.js?v=2026-12-25-katys-world-1"></script>
-<script src="app.js?v=2026-12-25-katys-world-1"></script>
+<script src="world-config.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/config.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/storage.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/caches.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/update.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/audio.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/ink.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/brushes.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/coloring-engine.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/color-studio.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/photo-lineart.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/share.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/ideas.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/routine.js?v=2026-12-26-katys-world-2"></script>
+<script src="core/home-base.js?v=2026-12-26-katys-world-2"></script>
+<script src="packs/adult-fantasy-dragons.js?v=2026-12-26-katys-world-2"></script>
+<script src="packs/adult-gothic-botanical.js?v=2026-12-26-katys-world-2"></script>
+<script src="packs/adult-editorial-fashion.js?v=2026-12-26-katys-world-2"></script>
+<script src="packs/adult-cozy-aesthetic.js?v=2026-12-26-katys-world-2"></script>
+<script src="app.js?v=2026-12-26-katys-world-2"></script>
 </body>
 </html>

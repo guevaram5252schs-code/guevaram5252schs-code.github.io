@@ -4,21 +4,22 @@ window.WORLD_CONFIG = {
   "brandTitle": "Katy's World",
   "shortName": "Katy's World",
   "basePath": "/katys-world/",
-  "buildVersion": "2026-12-25-katys-world-1",
+  "buildVersion": "2026-12-26-katys-world-2",
   "storagePrefix": "katysWorld_",
   "legacyKeyMap": {},
   "swCachePrefix": "katysWorld",
   "ideasEnabled": true,
   "ideasNamespace": "katy-world-ideas",
   "ideasTitle": "Katy's Ideas Box",
+  "hubInboxNamespace": "katy-hub-inbox",
   "shareEnabled": true,
   "shareFileBase": "katys-world",
   "maxDpr": 2,
   "packs": [
-    "fantasy-dragons",
-    "cozy-kawaii",
-    "fashion-baddies",
-    "cats-animals"
+    "adult-fantasy-dragons",
+    "adult-gothic-botanical",
+    "adult-editorial-fashion",
+    "adult-cozy-aesthetic"
   ],
   "features": {
     "kidsPacks": false,
@@ -27,7 +28,10 @@ window.WORLD_CONFIG = {
     "passcodeLock": false,
     "share": true,
     "photoToColoring": true,
-    "ideasEdit": true
+    "ideasEdit": true,
+    "homeBase": true,
+    "quickUpdate": true,
+    "guidedStretches": true
   },
   "routineSeed": {
     "tasks": [

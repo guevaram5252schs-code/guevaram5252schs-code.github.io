@@ -21,6 +21,7 @@
     window.scrollTo(0, 0);
     if (v === "coloring") { requestAnimationFrame(function () { engine.resize(); cs.redraw(); }); }
     if (v === "routine") renderRoutine();
+    if (v !== "stretches" && stretchCtrl) stretchCtrl.stop();
   }
   $("backBtn").addEventListener("click", function () { engine.flushSave(); show("hub"); });
   document.addEventListener("click", function (e) {
@@ -229,4 +230,16 @@
   window.addEventListener("pagehide", function () { engine.flushSave(); });
   window.__studio = { cfg: cfg, store: store, engine: engine, colorStudio: cs, routine: routine, ideas: ideas, show: show, openPage: openPage, migration: migration, setTool: setTool };
   show("hub");
+  // ---------- Home Base (Today's Schedule, Guided Stretches, Groceries, Quick Update)
+  var quickFeed = null, stretchCtrl = null;
+  if (cfg.features && cfg.features.homeBase && S.initQuickUpdate) {
+    quickFeed = S.initQuickUpdate($("quickUpdateBox"), cfg, store, toast);
+    S.initSchedule($("scheduleRoot"), store, toast);
+    stretchCtrl = S.initStretches($("stretchesRoot"), store, S.audio, function () {
+      if (typeof routine !== "undefined" && routine && routine.addStars) routine.addStars(2);
+    }, toast);
+    S.initGroceries($("groceriesRoot"), store, function (cat, txt) {
+      if (quickFeed) quickFeed.send(cat, txt);
+    }, toast);
+  }
 })();

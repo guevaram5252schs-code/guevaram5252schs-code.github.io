@@ -5,12 +5,18 @@
 (function () {
   "use strict";
   var S = window.StudioCore = window.StudioCore || {};
-  var DOC = 1024, WALL = 90;
+  var DOC = 1024, WALL = 128;
   S.DOC = DOC;
   function mk(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h || w; return c; }
   function hexRgb(h) { h = String(h || "").replace("#", ""); if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join(""); var n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function rng32(a) { return function () { a |= 0; a = a + 1831565813 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  function loadImg(src) { return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src; }); }
+  var imgCache = new Map();
+  function loadImg(src) {
+    if (src && src.indexOf("data:") !== 0 && imgCache.has(src)) return imgCache.get(src);
+    var pr = new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = src; });
+    if (src && src.indexOf("data:") !== 0) imgCache.set(src, pr);
+    return pr;
+  }
   S.loadImg = loadImg; S.hexRgb = hexRgb;
 
   function Engine(o) {
@@ -85,7 +91,8 @@
       this.lctx.drawImage(await loadImg(src), 0, 0, DOC, DOC); this.pageTitle = this.store.getRaw("photo.title." + pageId) || "My Photo Page";
     } else {
       var hit = S.Packs.page(pageId); if (!hit) throw new Error("page missing " + pageId);
-      S.Ink.drawPage(this.lctx, hit.page, DOC); this.pageTitle = hit.page.title;
+      if (hit.page.img) { this.lctx.drawImage(await loadImg(hit.page.img), 0, 0, DOC, DOC); } else { S.Ink.drawPage(this.lctx, hit.page, DOC); }
+      this.pageTitle = hit.page.title;
     }
     this.pageId = pageId; this.computeWall(); this.clearPaint();
     var saved = this.store.getRaw("paint." + pageId);
@@ -150,7 +157,7 @@
       }
     }
     // crisp anti-bleed: grow 2 px into the line pixels only (hidden under the ink), never past the line
-    for (var it = 0; it < 2; it++) {
+    for (var it = 0; it < 1; it++) {
       var add = [], X0 = Math.max(1, x0 - 1), X1 = Math.min(W - 2, x1 + 1), Y0 = Math.max(1, y0 - 1), Y1 = Math.min(W - 2, y1 + 1);
       for (var yy = Y0; yy <= Y1; yy++) for (var x3 = X0, i = yy * W + X0; x3 <= X1; x3++, i++) if (!m[i] && wall[i] && (m[i - 1] === 1 || m[i + 1] === 1 || m[i - W] === 1 || m[i + W] === 1)) add.push(i);
       for (var a = 0; a < add.length; a++) m[add[a]] = 1;
@@ -335,7 +342,8 @@
     var c = mk(size), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size);
     var saved = store.getRaw("paint." + page.id);
     if (saved) { try { x.drawImage(await loadImg(saved), 0, 0, size, size); } catch (e) {} }
-    S.Ink.drawPage(x, page, size); return c;
+    if (page.thumb || page.img) { try { x.drawImage(await loadImg(page.thumb || page.img), 0, 0, size, size); } catch (e) {} } else { S.Ink.drawPage(x, page, size); }
+    return c;
   };
   S.ColoringEngine = Engine;
 })();

@@ -5889,6 +5889,18 @@
   // Kid-friendly coloring packs from the shared core (Cozy Kawaii, Cats & Animals, Fantasy & Dragons)
   (function addKidPacks() {
     if (!window.StudioPacks || !window.ColorPopPages) return;
+    const storyIds = ["kid-cozy-kawaii", "kid-kitties-animals", "kid-magical-fashion"];
+    const storyPages = [];
+    for (const pack of window.StudioPacks.list(storyIds)) {
+      for (const pg of pack.pages) {
+        storyPages.push({
+          id: "pack-" + pack.id + "-" + pg.id, name: pg.title, emoji: pack.emoji || "🎨", packId: pack.id, packTitle: pack.title,
+          img: pg.img, thumb: pg.thumb, isNew: true,
+          regs: [{ p: (() => { const q = new Path2D(); q.rect(0, 0, 300, 300); return q; })(), n: "background", bg: true }], ink: []
+        });
+      }
+    }
+    if (storyPages.length) window.ColorPopPages.pages.unshift(...storyPages);
     const ids = ["cozy-kawaii", "cats-animals", "fantasy-dragons"];
     for (const pack of window.StudioPacks.list(ids)) {
       for (const pg of pack.pages) {
@@ -6001,9 +6013,53 @@
       }
       return true;
     },
+    finishArtMask(c, wall) {
+      const N = CP_RES * CP_RES;
+      this.art = c; this.glowArt = null; this.wall = wall; this.mkCache = null;
+      const lab = new Int32Array(N), boxes = [null], reps = [0]; let L = 0, big = 0;
+      const can = (j) => wall[j] === 0 && lab[j] === 0, set = (j) => { lab[j] = L; };
+      for (let i = 0; i < N; i++) {
+        if (wall[i] || lab[i]) continue;
+        L++; const bx = stuScanFill(CP_RES, CP_RES, i % CP_RES, (i / CP_RES) | 0, can, set);
+        boxes.push(bx); reps.push(i); if (bx.n >= 40) big++;
+      }
+      this.lab = lab; this.labBox = boxes; this.labRep = reps; this.labN = big;
+      this.progDirty = true;
+    },
+    buildArtFromImg(img) {
+      const N = CP_RES * CP_RES, c = document.createElement("canvas"); c.width = c.height = CP_RES;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.clearRect(0, 0, CP_RES, CP_RES);
+      g.drawImage(img, 0, 0, CP_RES, CP_RES);
+      const id = g.getImageData(0, 0, CP_RES, CP_RES), d = id.data, wall = new Uint8Array(N);
+      for (let i = 0, o = 0; i < N; i++, o += 4) {
+        if (d[o + 3] >= 128) wall[i] = 1;
+      }
+      this.finishArtMask(c, wall);
+    },
     buildArt(p) {
       const N = CP_RES * CP_RES, c = document.createElement("canvas"); c.width = c.height = CP_RES;
       const g = c.getContext("2d", { willReadFrequently: true });
+      if (p.img) {
+        this.imgCache = this.imgCache || new Map();
+        const cached = this.imgCache.get(p.img);
+        if (cached && cached.complete && cached.naturalWidth) {
+          this.buildArtFromImg(cached);
+          return;
+        }
+        this.finishArtMask(c, new Uint8Array(N));
+        const im = cached || new Image();
+        im.decoding = "async";
+        this.imgCache.set(p.img, im);
+        const targetId = p.id;
+        im.addEventListener("load", () => {
+          if (this.pageId !== targetId) return;
+          this.buildArtFromImg(im);
+          this.refreshUI();
+        }, { once: true });
+        if (!im.src) im.src = p.img;
+        return;
+      }
       g.fillStyle = "#ffffff"; g.fillRect(0, 0, CP_RES, CP_RES);
       g.setTransform(CP_K, 0, 0, CP_K, 0, 0); g.lineJoin = g.lineCap = "round";
       const lw = p.lw || 2.6, ln = p.line || "#2b2340";
@@ -6019,15 +6075,7 @@
         if (a >= 110) wall[i] = 1;
       }
       g.putImageData(id, 0, 0);
-      this.art = c; this.glowArt = null; this.wall = wall;
-      const lab = new Int32Array(N), boxes = [null], reps = [0]; let L = 0, big = 0;
-      const can = (j) => wall[j] === 0 && lab[j] === 0, set = (j) => { lab[j] = L; };
-      for (let i = 0; i < N; i++) {
-        if (wall[i] || lab[i]) continue;
-        L++; const bx = stuScanFill(CP_RES, CP_RES, i % CP_RES, (i / CP_RES) | 0, can, set);
-        boxes.push(bx); reps.push(i); if (bx.n >= 40) big++;
-      }
-      this.lab = lab; this.labBox = boxes; this.labRep = reps; this.labN = big;
+      this.finishArtMask(c, wall);
     },
     glowLayer() {
       if (this.glowArt) return this.glowArt;
