@@ -136,6 +136,10 @@
         src = window.__cbn.snapshotCanvas();
       } else if (mode === "clickers" && window.__clk && window.__clk.snapshotCanvas) {
         src = window.__clk.snapshotCanvas();
+      } else if (mode === "draw" && window.__drw && window.__drw.snapshotCanvas) {
+        src = window.__drw.snapshotCanvas(); // clean framed artwork only (no guide, no camera)
+      } else if (mode === "colorpop" && window.__cpop && window.__cpop.snapshotCanvas) {
+        src = window.__cpop.snapshotCanvas(); // Color Pop artwork only
       } else if (mode === "clothing" && window.__clo && window.__clo.snapshotCanvas) {
         src = window.__clo.snapshotCanvas();
       } else {
@@ -144,7 +148,7 @@
       if (!src || !src.width || !src.height) throw new Error("canvas not ready");
       out.width = src.width; out.height = src.height;
       const cssW = src.getBoundingClientRect().width || src.width;
-      k = src.width / cssW;
+      k = src.__shareScale || src.width / cssW;
       paintPastel(g, out.width, out.height);
       g.drawImage(src, 0, 0);
     }
@@ -183,7 +187,7 @@
       try { canShareFiles = Boolean(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { canShareFiles = false; }
       if (canShareFiles) {
         try {
-          await navigator.share({ files: [file], title: STAMP });
+          await navigator.share({ files: [file], title: "Melody's World" });
           lastResult = { mode, method: "share", size: blob.size, name };
           toast("Shared! 💖");
           return;
