@@ -187,7 +187,7 @@
       try { canShareFiles = Boolean(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { canShareFiles = false; }
       if (canShareFiles) {
         try {
-          await navigator.share({ files: [file], title: STAMP });
+          await navigator.share({ files: [file], title: "Saige's World" });
           lastResult = { mode, method: "share", size: blob.size, name };
           toast("Shared! 💖");
           return;
