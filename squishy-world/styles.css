@@ -1116,3 +1116,69 @@ body.x6-dropping #game{cursor:crosshair}
 .idea-editbtn{margin-left:6px;font-size:13px}
 .idea-edit{width:100%;font:inherit;border-radius:12px;border:2px solid var(--pink2);padding:6px 8px;box-sizing:border-box}
 .idea-editrow{display:flex;gap:8px;margin-top:6px}
+
+/* ===== xmas7 shared learning module (Brain Spark, Color Mixing Bowl, Recipe Lab, Play-Coin Register) ===== */
+.x7-brainbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 2px}
+.x7-brainbar[hidden]{display:none!important}
+.x7-brainlbl{font-weight:900;font-size:13px;color:#7a3d86}
+.x7-pills{display:flex;flex-wrap:wrap;gap:5px}
+.x7-pill{font-size:12px;padding:5px 8px;min-height:32px}
+.x7-pill,.x7-shopbtn,.x7-moodbtn,.x7-use,.x7-next,.x7-scoop{font:inherit;font-weight:800;font-size:13px;border:2px solid #f3b6d6;background:#fff;color:#6e3d78;border-radius:999px;padding:6px 10px;min-height:36px;cursor:pointer}
+.x7-pill.on{background:#ffd6ec;border-color:#e26fb0;color:#5a2158}
+.x7-brainbar.x7-paintmode .x7-pill:not([data-level="classic"]){opacity:.75}
+.x7-scaffold{flex-basis:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff8e1;border:2px dashed #ffb703;border-radius:14px;padding:6px 10px;font-weight:900;color:#6b4a00}
+.x7-scaffold[hidden]{display:none!important}
+.x7-scf-dots{display:grid;gap:3px}
+.x7-scf-dots i{width:12px;height:12px;border-radius:50%;background:#ff8fc7;display:block}
+.x7-scf-ans{color:#c2185b}
+@keyframes x7wobble{0%{transform:translateX(0)}25%{transform:translateX(-5px) rotate(-1deg)}50%{transform:translateX(5px) rotate(1deg)}75%{transform:translateX(-3px)}100%{transform:translateX(0)}}
+.x7-wobble{animation:x7wobble .5s ease-in-out 1}
+@keyframes x7spark{0%{opacity:0;transform:translateY(6px) scale(.6)}40%{opacity:1}100%{opacity:0;transform:translateY(-22px) scale(1.1)}}
+.x7-spark{position:absolute;pointer-events:none;animation:x7spark .9s ease-out 1 forwards;font-size:18px}
+.x7-mixbtn{font-size:18px}
+.x7-mixbtn[hidden]{display:none!important}
+.x7-mixbtn.on{outline:3px solid #ffb3d9}
+.x7-mix{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:520px;width:calc(100% - 24px);max-height:86vh;overflow:auto;box-shadow:0 10px 30px rgba(90,40,80,.3);background:#fff7fc;border:2px solid #f3b6d6;border-radius:18px;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;z-index:55}
+.x7-mix[hidden]{display:none!important}
+.x7-mix-head{display:flex;justify-content:space-between;align-items:center;color:#6e3d78}
+.x7-x{font:inherit;font-weight:900;border:0;background:#ffe3f1;border-radius:50%;width:34px;height:34px;cursor:pointer;color:#6e3d78}
+.x7-bowlrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.x7-slot{width:40px;height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #e7a8cc;display:inline-block;box-sizing:border-box}
+.x7-slot.empty{background:repeating-linear-gradient(45deg,#fbe7f2,#fbe7f2 5px,#fff 5px,#fff 10px)}
+.x7-result{width:46px;height:46px}
+.x7-op{font-weight:900;color:#a0569a;font-size:18px}
+.x7-use:disabled{opacity:.6}
+.x7-blobs{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.x7-blob{width:38px;height:38px;border-radius:50% 50% 46% 54%;border:3px solid #fff;box-shadow:0 2px 4px rgba(90,40,80,.25);cursor:pointer;padding:0}
+.x7-clear{font:inherit;border:2px solid #f3b6d6;background:#fff;border-radius:50%;width:36px;height:36px;cursor:pointer}
+.x7-moods{display:flex;flex-direction:column;gap:5px}
+.x7-mood{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.x7-moodsw{display:flex;gap:5px;flex-wrap:wrap}
+.x7-msw{width:30px;height:30px;border-radius:9px;border:2px solid #fff;box-shadow:0 0 0 1px #e7a8cc;cursor:pointer;padding:0}
+.x7-tip{margin:0;font-size:13px;font-weight:800;color:#7a3d86}
+.x7-shoprow{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:2px 0}
+.x7-shopbtn{background:#fff3fb}
+.x7-lab{position:fixed;inset:0;background:rgba(70,30,70,.35);display:flex;align-items:center;justify-content:center;z-index:60;padding:10px;box-sizing:border-box}
+.x7-lab[hidden]{display:none!important}
+.x7-card{position:relative;background:#fff;border-radius:22px;border:3px solid #f3b6d6;max-width:520px;width:100%;max-height:92vh;overflow:auto;padding:12px 14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;color:#5a3158}
+.x7-order{margin:0;font-weight:900;font-size:16px}
+.x7-cupwrap{display:flex;gap:14px;align-items:flex-end;justify-content:center;flex-wrap:wrap}
+.x7-cup{position:relative;width:120px;height:170px;border:4px solid #9cc7ee;border-top:0;border-radius:0 0 18px 18px;background:rgba(220,240,255,.45);overflow:hidden}
+.x7-cupfill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#b9a2ff,#8f7bea);transition:height .35s ease}
+.x7-cupline{position:absolute;left:0;right:0;border-top:2px dashed #6a5aa8;font-size:12px;font-weight:900;color:#4a3a78;padding-left:4px;transform:translateY(0)}
+.x7-cupline.target{border-top:3px solid #ff8f00;color:#c25e00}
+.x7-scoops{display:flex;flex-direction:column;gap:6px}
+.x7-scooplbl{font-weight:800;font-size:13px}
+.x7-eq,.x7-msg{margin:0;font-weight:800;font-size:14px;text-align:center}
+.x7-msg{color:#b0357f;min-height:18px}
+.x7-next{align-self:center;background:#ffe3a3;border-color:#f0b84a;color:#6b4a00}
+.x7-display{align-self:center;font-family:ui-monospace,Menlo,monospace;font-weight:900;font-size:30px;background:#2f3b4a;color:#9dffb0;border-radius:12px;padding:6px 18px;min-width:140px;text-align:center}
+.x7-display.x7-done{background:#1f5a3a}
+.x7-coins{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.x7-coin{width:54px;height:54px;border-radius:50%;border:3px solid #c9a24a;background:radial-gradient(circle at 35% 30%,#fff3c4,#f2c75c);font:inherit;font-weight:900;color:#6b4a00;cursor:pointer}
+.x7-coin.penny{background:radial-gradient(circle at 35% 30%,#ffd2b0,#d98a55);border-color:#a35d33;color:#4a2410}
+.x7-coin.dollar{border-radius:10px;width:70px;background:linear-gradient(#d9f5d0,#9fd69a);border-color:#5b9a55;color:#1f4a1f}
+.x7-given{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;min-height:24px}
+.x7-givencoin{font-weight:900;font-size:13px;background:#fff3c4;border:2px solid #e0b84a;border-radius:999px;padding:2px 8px}
+.x7-pour{align-self:center}
+@media (prefers-reduced-motion: reduce){.x7-wobble,.x7-spark{animation:none}.x7-cupfill{transition:none}}
