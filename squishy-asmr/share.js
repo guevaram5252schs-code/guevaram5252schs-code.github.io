@@ -7,7 +7,7 @@
   const btn = document.getElementById("shareBtn");
   if (!btn) return;
   const STAMP = btn.getAttribute("data-stamp") || "";
-  const FILE_BASE = btn.getAttribute("data-file") || "squishy-world";
+  const FILE_BASE = btn.getAttribute("data-file") || "saiges-world";
   const DPR_CAP = 3;
 
   // ---------------------------------------------------------------- feedback UI (created on demand)

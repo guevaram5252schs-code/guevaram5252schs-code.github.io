@@ -754,7 +754,7 @@
     const b = st.buddy;
     if (b === "none") return;
     const bg = E("g", { class: "fd-buddy", transform: "translate(300 0)" }, g);
-    EL(bg, 0, 540, 34, 6, "#000000", { op: 0.08 });
+    EL(bg, 0, 540, 34, 6, "#000", { op: 0.08 });
     let body = "#ffb5d8";
     if (b === "mochi") {
       EL(bg, 0, 512, 32, 27, body, { stroke: LINE, sw: 2 });
