@@ -6338,7 +6338,7 @@
       $("stuShade").addEventListener("input", (e) => { this.setShade(Number(e.target.value) / 100); });
       $("stuSwL").addEventListener("click", () => { unlock(); this.scrollSw(-1); });
       $("stuSwR").addEventListener("click", () => { unlock(); this.scrollSw(1); });
-      $("stuWheelBtn").addEventListener("click", () => { unlock(); if ($("stuWheelPop").hidden) this.openWheel(); else this.closeWheel(); });
+      $("stuWheelBtn").addEventListener("click", () => { unlock(); this.closeWheel(); if (X6.cs.isOpen()) X6.cs.close(); else X6.cs.open(); });
       $("stuWheelClose").addEventListener("click", () => this.closeWheel());
       const wh = $("stuWheel");
       const pickW = (e) => {
@@ -6618,6 +6618,30 @@
   // ---------------------------------------------------------------- xmas5: Wax & Crunch Studio + Sticker Book (xmas5.js), Art Replay movie hooks
   const X5 = window.SaigeX5({ Sound, $, clamp, TAU, unlock: () => unlock(), dims: () => ({ W, H }), relayout: () => resize() });
   const waxcrack = X5.waxcrack, stickers = X5.stickers;
+  // ---------------------------------------------------------------- xmas6: 5-World Hub, Dream Room, Shop + Mystery Box, Make Your Own Clicky, Turn Into, 16.7M-Color Studio (xmas6.js)
+  const X6 = window.SaigeX6({
+    Sound, $, clamp, TAU, unlock: () => unlock(), dims: () => ({ W, H }), relayout: () => resize(), drawCustomSquishy, loadCustomSquishies, drw, STU,
+    nav: { goTo: (g) => goTo(g), enterGame: (m, o) => enterGame(m, o), showHub: (w) => showHub(w) },
+    outfit: () => { try { const v = JSON.parse(localStorage.getItem(CLO_KEY) || "null"); return v && v.cur && v.cur.c1 ? { c1: v.cur.c1, c2: v.cur.c2, item: v.cur.item } : null; } catch (e) { return null; } },
+  });
+  {
+    const sd = slime.draw, su = slime.update, sdn = slime.down, smv = slime.move;
+    slime.draw = function (c) { const r = sd.apply(this, arguments); X6.charms.draw(c, this, performance.now() / 1000); return r; };
+    slime.update = function (dt) { const r = su.apply(this, arguments); X6.charms.update(dt, this); return r; };
+    slime.down = function (id, x, y) { X6.charms.poke(x, y, this); return sdn.apply(this, arguments); };
+    slime.move = function (id, x, y) { X6.charms.poke(x, y, this); return smv.apply(this, arguments); };
+  }
+  const WORLDS = {
+    art: { name: "Art Studio", short: "Art Studio", em: "🎨" },
+    squish: { name: "Squishy & Slime", short: "Squishy", em: "🍡" },
+    fidget: { name: "Fidgets & Clickies", short: "Fidgets", em: "🫧" },
+    style: { name: "Style & Room", short: "Style", em: "👗" },
+    mine: { name: "My Stuff & Ideas", short: "My Stuff", em: "✨" },
+  };
+  const WORLD_OF = { freedraw: "art", draw: "art", colorpop: "art", color: "art", stickers: "art", maker: "squish", slime: "squish", waxcrack: "squish", shop: "squish", mochi: "squish", plush: "squish", jelly: "squish", dumplings: "squish", unbox: "squish", noodles: "squish", tower: "squish", drawsquish: "squish",
+    clicky: "fidget", popit: "fidget", clickers: "fidget", sand: "fidget", dreamroom: "style", clothing: "style", avatar: "style", mystery: "mine", ideas: "mine", whatsnew: "mine" };
+  function worldOf(go) { return WORLD_OF[go] || "squish"; }
+  let hubWorld = "";
   (function () {
     const wrap = (o, fn, pre, post) => { const f = o[fn]; o[fn] = function () { const st = pre ? pre.call(this) : null; const r = f.apply(this, arguments); if (post) post.call(this, st); return r; }; };
     const drwSig = function () { return [this.strokes.length, this.strokes[this.strokes.length - 1], this.cleared]; };
@@ -6633,7 +6657,8 @@
     wrap(cpop, "changed", function () { const e = this._mvBox; this._mvBox = null; if (e && this.layer) STU_MV.rec(this, this.layer, e.x, e.y, e.w, e.h, this._mvS || null); this._mvS = null; });
   })();
 
-  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand, colorpop: cpop, waxcrack, stickers };
+  const modes = { mochi, popit, slime, plush: plush3dMode, dumplings, noodles, tower, avatar: avatarMode, maker, color: cbn, clickers: clk, clothing: clo, draw: drw, jelly, sand, colorpop: cpop, waxcrack, stickers,
+    dreamroom: X6.dream, shop: X6.shop, mystery: X6.mystery, clicky: X6.clicky, drawsquish: X6.dsq };
   let mode = "mochi";
   const hints = {
     mochi: "Poke, squish & stretch me!",
@@ -6654,6 +6679,11 @@
     colorpop: "Tap a space to fill it! Pinch to zoom 🔍✨",
     waxcrack: "Dip in wax, then tap, rub or pinch to crunch! 🕯️",
     stickers: "Drag each sticker onto its matching spot! 🌟",
+    dreamroom: "Drag furniture, pets & friends! Tap them to bounce ✨",
+    shop: "Make the order, knead it, then tap ✅ Serve! 🛍️",
+    mystery: "Tap the Mystery Box to open it! 🎁",
+    clicky: "Design your clicky, then click it! 🐾",
+    drawsquish: "Squeeze & stretch your drawing! 🍡",
   };
 
   function setMode(m) {
@@ -6686,6 +6716,7 @@
     $("colorPopTools").hidden = m !== "colorpop";
     $("waxTools").hidden = m !== "waxcrack";
     $("stkTools").hidden = m !== "stickers";
+    $("x6Tools").hidden = !X6.owns(m);
     STU.setMode(m);
     const ml = $("modeLabel");
     const labelMap = {
@@ -6712,10 +6743,12 @@
   function pos(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   function unlock() { Sound.init(); }
   canvas.addEventListener("pointerdown", (e) => {
+    if (X6.cs.dropAt(e)) { e.preventDefault(); return; }
     e.preventDefault(); unlock();
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     const [x, y] = pos(e);
     active.set(e.pointerId, true);
+    X6.pen.down(e);
     if (STU.on) STU.pdown(e.pointerId, x, y); else modes[mode].down(e.pointerId, x, y);
     $("hint").classList.add("hide");
   });
@@ -6726,6 +6759,7 @@
     if (STU.on) STU.pmove(e.pointerId, x, y); else modes[mode].move(e.pointerId, x, y);
   });
   const end = (e) => {
+    X6.pen.up(e);
     if (!active.has(e.pointerId)) return;
     active.delete(e.pointerId);
     if (STU.on) STU.pup(e.pointerId); else modes[mode].up(e.pointerId);
@@ -6750,11 +6784,11 @@
 
   // ---------------------------------------------------------------- Main Menu hub
   const hubEl = $("hub");
-  function showHub() {
+  function showHub(w) {
     unlock();
     if (mode !== "mochi") setMode("mochi");
     document.body.classList.add("on-hub");
-    hubEl.hidden = false; hubEl.scrollTop = 0;
+    hubEl.hidden = false; showWorld(typeof w === "string" ? w : ""); hubEl.scrollTop = 0;
     $("hint").classList.add("hide");
   }
   function enterGame(m, opts) {
@@ -6769,7 +6803,7 @@
     goTo(go);
     Sound.play("pop", { vol: 0.45, rate: 1.1 });
   });
-  $("menuBtn").addEventListener("click", () => { showHub(); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+  $("menuBtn").addEventListener("click", () => { showHub(worldOf(curGo())); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
 
   // ---------------------------------------------------------------- xmas3: grouped Menu categories, category quick-switch, What's New
   const NAV_CATS = {
@@ -6782,14 +6816,17 @@
     noodles: "🍜 Squishy Noodles", tower: "🗼 Squishy Tower", avatar: "🎀 Dress-Up Avatar", maker: "🎨 Make Your Own Squishy", color: "🖍️ Color by Number",
     clickers: "🐾 Animal Clickers", draw: "✏️ Learn to Draw", clothing: "👗 Clothing Maker", jelly: "🍮 Jelly Cubes", colorpop: "🌈 Color Pop", sand: "🏖️ Calm Sand & Pebbles",
     waxcrack: "🕯️ Wax & Crunch Studio", stickers: "🌟 Sticker Book",
+    dreamroom: "🏡 Dream Room Designer", shop: "🛍️ Slime & Squishy Shop", mystery: "🎁 Mystery Box & Collection Book", clicky: "🐾 Make Your Own Clicky", drawsquish: "🖍️ My Drawn Squishies",
   };
   // xmas5 one-header navigation: tap the current-game pill to open the grouped Quick Switch sheet (every game by its full name)
   const QS_GROUPS = [
-    ["🎨 Draw & Color", [["freedraw", "🖌️", "Free Draw"], ["draw", "✏️", "Learn to Draw"], ["colorpop", "🌈", "Color Pop"], ["color", "🖍️", "Color by Number"], ["stickers", "🌟", "Sticker Book"]]],
-    ["✨ Create & Dress Up", [["clothing", "👗", "Clothing Maker"], ["avatar", "🎀", "Dress-Up Avatar"], ["maker", "🎨", "Make Your Own Squishy"], ["slime", "🌌", "Slime Studio"]]],
-    ["🍡 Squishy & Fidgets", [["waxcrack", "🕯️", "Wax & Crunch Studio"], ["jelly", "🍮", "Jelly Cubes"], ["sand", "🏖️", "Calm Sand & Pebbles"], ["mochi", "🍡", "Mochi Blob"], ["popit", "🌈", "Bubble Pop-It"], ["plush", "🐱", "3D Slow-Rise Kitty"], ["dumplings", "🥟", "Squishy Dumplings"], ["unbox", "🎁", "Unbox Dumplings"], ["noodles", "🍜", "Squishy Noodles"], ["tower", "🗼", "Squishy Tower"], ["clickers", "🐾", "Animal Clickers"]]],
-    ["💡 More", [["ideas", "💡", "Ideas Box"], ["whatsnew", "✨", "What's New"]]],
+    ["🎨 Art Studio", [["freedraw", "🖌️", "Free Draw"], ["colorpop", "🌈", "Color Pop"], ["color", "🖍️", "Color by Number"], ["draw", "✏️", "Learn to Draw"], ["stickers", "🌟", "Sticker Book"]]],
+    ["🍡 Squishy & Slime", [["maker", "🎨", "Make Your Own Squishy"], ["slime", "🌌", "Slime Studio"], ["waxcrack", "🕯️", "Wax & Crunch Studio"], ["shop", "🛍️", "Slime & Squishy Shop"], ["mochi", "🍡", "Mochi Blob"], ["plush", "🐱", "3D Slow-Rise Kitty"], ["jelly", "🍮", "Jelly Cubes"], ["dumplings", "🥟", "Squishy Dumplings"], ["unbox", "🎁", "Unbox Dumplings"], ["noodles", "🍜", "Squishy Noodles"], ["tower", "🗼", "Squishy Tower"], ["drawsquish", "🖍️", "My Drawn Squishies"]]],
+    ["🫧 Fidgets & Clickies", [["clicky", "🐾", "Make Your Own Clicky"], ["popit", "🌈", "Bubble Pop-It"], ["clickers", "🐾", "Animal Clickers"], ["sand", "🏖️", "Calm Sand & Pebbles"]]],
+    ["👗 Style & Room", [["dreamroom", "🏡", "Dream Room Designer"], ["clothing", "👗", "Clothing Maker"], ["avatar", "🎀", "Dress-Up Avatar"]]],
+    ["✨ My Stuff & Ideas", [["mystery", "🎁", "Mystery Box & Collection Book"], ["ideas", "💡", "Ideas Box"], ["whatsnew", "✨", "What's New"]]],
   ];
+  const QS_NEW = ["dreamroom", "shop", "mystery", "clicky"];
   function curGo() { return mode === "draw" && !drw.lesson ? "freedraw" : mode; }
   function enterFreeDraw() {
     enterGame("draw");
@@ -6814,7 +6851,7 @@
       const h = document.createElement("h3"); h.className = "qs-h"; h.textContent = title; box.appendChild(h);
       const grid = document.createElement("div"); grid.className = "qs-grid"; box.appendChild(grid);
       for (const [go, em, nm] of items) {
-        const b = document.createElement("button"); b.type = "button"; b.className = "qs-go" + (go === "freedraw" || go === "waxcrack" || go === "stickers" ? " is-new" : ""); b.dataset.go = go;
+        const b = document.createElement("button"); b.type = "button"; b.className = "qs-go" + (QS_NEW.includes(go) ? " is-new" : ""); b.dataset.go = go;
         b.innerHTML = '<span class="qs-em" aria-hidden="true"></span><span class="qs-nm"></span>'; b.firstChild.textContent = em; b.lastChild.textContent = nm;
         if (b.classList.contains("is-new")) { const n = document.createElement("span"); n.className = "qs-new"; n.textContent = "NEW"; n.setAttribute("aria-hidden", "true"); b.appendChild(n); }
         b.addEventListener("click", () => { unlock(); closeQS(); if (go !== curGo()) goTo(go); Sound.play("pop", { vol: 0.4, rate: 1.1 }); });
@@ -6844,6 +6881,10 @@
     const mp = $("modePill");
     if (mp) { const nm = m === "draw" && !drw.lesson ? "🖌️ Free Draw" : (MODE_PILL[m] || m); const sp = nm.indexOf(" "), t = mp.querySelector(".mp-txt"); t.textContent = ""; const em = document.createElement("span"); em.className = "mp-em"; em.setAttribute("aria-hidden", "true"); em.textContent = nm.slice(0, sp + 1); t.append(em, nm.slice(sp + 1)); mp.setAttribute("aria-label", nm + ": tap to switch games"); }
     const row = $("toyRow"); if (row) row.dataset.cat = cat;
+    const w = worldOf(m === "draw" && !drw.lesson ? "freedraw" : m), mb = $("menuBtn");
+    if (mp) mp.classList.toggle("long", mp.textContent.length > 22);
+    if (mb && WORLDS[w]) { mb.querySelector(".menu-lbl").textContent = WORLDS[w].short; mb.querySelector(".menu-wem").textContent = WORLDS[w].em; mb.setAttribute("aria-label", "Back to the " + WORLDS[w].name + " world"); mb.dataset.world = w; }
+    const tb = $("stuTurn"); if (tb) tb.hidden = !(m === "draw" && !drw.lesson);
   }
   for (const c of document.querySelectorAll(".catpill[data-cat]")) c.addEventListener("click", () => {
     unlock();
@@ -6858,17 +6899,35 @@
   const HUB_TAGS = { freedraw: "draw", draw: "draw", colorpop: "draw", color: "draw", stickers: "draw", mochi: "squish", plush: "squish", dumplings: "squish", unbox: "squish", noodles: "squish", tower: "squish fidget", slime: "squish", maker: "squish", waxcrack: "squish fidget", jelly: "squish fidget", popit: "fidget", clickers: "fidget", sand: "fidget", clothing: "dress", avatar: "dress", ideas: "more", whatsnew: "more" };
   const HUB_KW = { freedraw: "blank paper doodle paint sketch brush", draw: "lessons step by step how to draw", colorpop: "coloring fill paint replay movie stay in lines lock opacity pumpkin", color: "number paint coloring", stickers: "sticker book scenes bakery fairy garden reef bedroom", mochi: "squishy blob squeeze", plush: "kitty cat slow rise squishy 3d", dumplings: "squishy food unbox surprise", unbox: "surprise box squishy", noodles: "ramen food squishy", tower: "stack squishy", slime: "slime studio goo", maker: "make your own squishy create design", waxcrack: "wax dip crack crunch nano tape balloon iceberg slime asmr", jelly: "jelly cubes asmr", popit: "bubble pop it fidget", clickers: "animal clickers fidget", sand: "calm sand pebbles zen", clothing: "clothes fashion design dress", avatar: "dress up 3d me doll", ideas: "ideas suggest wish", whatsnew: "new update features" };
   let hubF = "all";
+  // xmas6 5-World Hub: Level 1 shows only the 5 World cards; Level 2 world pages; 🔍 search jumps across every world
+  function syncWorld() {
+    const q = hubEl.classList.contains("searching");
+    $("hubWorlds").hidden = q || !!hubWorld;
+    for (const pg of document.querySelectorAll("#hub .worldpage")) pg.hidden = q ? !pg.querySelector(".hubcard:not([hidden])") : pg.dataset.world !== hubWorld;
+    hubEl.dataset.world = q ? "search" : hubWorld;
+    $("hubHead").hidden = !!hubWorld && !q; $("hubTop").hidden = !!hubWorld && !q;
+  }
+  function showWorld(w) { hubWorld = WORLDS[w] ? w : ""; syncWorld(); hubEl.scrollTop = 0; }
   function filterHub() {
     const q = ($("hubSearch").value || "").trim().toLowerCase(); let shown = 0;
     $("hubSearchClear").hidden = !q;
+    hubEl.classList.toggle("searching", !!q);
     for (const card of document.querySelectorAll("#hub .hubcard")) {
-      const go = card.dataset.go, tags = HUB_TAGS[go] || "more", hay = (card.textContent + " " + (HUB_KW[go] || "")).toLowerCase();
+      const go = card.dataset.go, tags = HUB_TAGS[go] || "more", hay = (card.textContent + " " + (HUB_KW[go] || "") + " " + (WORLDS[worldOf(go)] || {}).name).toLowerCase();
       const ok = (hubF === "all" || tags.split(" ").includes(hubF)) && (!q || q.split(/\s+/).every((w) => hay.includes(w)));
       card.hidden = !ok; if (ok) shown++;
     }
     for (const sec of document.querySelectorAll("#hub .hubcat")) sec.hidden = !sec.querySelector(".hubcard:not([hidden])");
-    $("hubEmpty").hidden = shown > 0;
+    syncWorld();
+    $("hubEmpty").hidden = !q || shown > 0;
   }
+  for (const c of document.querySelectorAll("#hubWorlds .worldcard")) c.addEventListener("click", () => { unlock(); showWorld(c.dataset.world); Sound.play("pop", { vol: 0.45, rate: 1.05 }); });
+  for (const b of document.querySelectorAll("#hub .wp-back")) b.addEventListener("click", () => { unlock(); showWorld(""); Sound.play("pop", { vol: 0.35, rate: 0.9 }); });
+  $("hubSearchToggle").addEventListener("click", () => {
+    unlock(); const f = $("hubFind"), open = f.hidden; f.hidden = !open; $("hubSearchToggle").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) { try { $("hubSearch").focus({ preventScroll: true }); } catch (e) {} } else { $("hubSearch").value = ""; filterHub(); }
+  });
+  Object.assign(HUB_KW, { dreamroom: "dollhouse bedroom bakery cafe room furniture pets decorate house", shop: "store customers orders coins slime squishy serve", mystery: "surprise gift collect collectibles book rare", clicky: "clicker keycap fidget click make design", drawsquish: "drawing squishy turn into" });
   for (const b of document.querySelectorAll("#hubFilters .hubf")) b.addEventListener("click", () => {
     hubF = b.dataset.f;
     for (const o of document.querySelectorAll("#hubFilters .hubf")) { o.classList.toggle("active", o === b); o.setAttribute("aria-pressed", o === b ? "true" : "false"); }
@@ -6917,6 +6976,9 @@
     else if (go === "jelly") { enterGame("jelly"); }
     else if (go === "cp-replay") { enterGame("colorpop"); cpop.pickId("pumpkin"); STU.resetView(cpop); cpop.stuSetTool("marker"); STU.lockOn = true; STU.savePrefs(); STU.refresh(); cpop.say("🔒 Lines lock is on! Color, then tap ▶ for your art movie 🎬"); }
     else if (go === "freedraw" || go === "waxcrack" || go === "stickers") goTo(go);
+    else if (go === "hub") showHub("");
+    else if (go === "turninto") { goTo("freedraw"); drw.say("🖌️ Draw anything, then tap ✨ Turn Into…!"); }
+    else if (go === "colorstudio") { enterGame("colorpop"); STU.resetView(cpop); setTimeout(() => X6.cs.open(), 60); }
     else if (go) enterGame(go);
     Sound.play("pop", { vol: 0.45, rate: 1.1 });
   });
@@ -6938,7 +7000,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas5";
+  const APP_BUILD_VERSION = "2026-12-25-saiges-world-xmas6";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -7226,6 +7288,7 @@
   window.__cpop = cpop;
   window.__stu = STU;
   window.__x5 = X5;
+  window.__x6 = X6;
   window.__wax = waxcrack;
   window.__stk = stickers;
   window.__mv = STU_MV;
