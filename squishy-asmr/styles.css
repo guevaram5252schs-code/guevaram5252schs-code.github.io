@@ -760,3 +760,117 @@ body:not(.on-hub) .title{display:none}
 .hubcard[data-go="colorpop"]{--a:#ffe3f6;--b:#c9c2ff}
 .hubcard[data-go="jelly"]{--a:#ffd9ef;--b:#ffc1d6}
 .hubcard[data-go="sand"]{--a:#fff1c9;--b:#ffd9a8}
+
+/* ---------------------------------------------------------------- xmas4 Coloring Studio (Color Pop + Learn to Draw) */
+body.stu .bottombar{display:none}
+body.stu .stage{background:#1a1d26;border-radius:22px;box-shadow:inset 0 0 0 2px #2a2e3c,0 8px 24px #1a1d2633}
+body.stu #game{cursor:crosshair}
+body.stu .hint{top:auto;bottom:var(--stu-bot,104px);background:#2a2e3cee;color:#fff}
+body.stu-full #app{padding:calc(4px + var(--safe-t)) 4px calc(4px + var(--safe-b))}
+body.stu-full .topbar,body.stu-full .toys{display:none}
+body.stu-full .stage{border-radius:14px}
+.stu-top,.stu-steps,.stu-rail,.stu-bottom{position:absolute;z-index:5}
+.stu-tray,.stu-wheelpop{position:absolute;z-index:7}
+.stu-top{left:6px;right:6px;top:6px;display:flex;align-items:center;gap:5px}
+.stu-btn,.stu-arrow{flex:0 0 auto;min-width:40px;height:40px;padding:0 8px;border-radius:13px;border:1px solid #ffffff2b;background:#ffffff1a;color:#fff;
+  font:800 18px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background .15s,transform .1s}
+.stu-btn:active,.stu-arrow:active{transform:scale(.93)}
+.stu-btn:disabled{opacity:.35;cursor:default}
+.stu-btn.active{background:linear-gradient(135deg,#ff5fa8,#a66bff);border-color:#fff;box-shadow:0 0 0 2px #ffffff55,0 4px 12px #ff5fa855}
+.stu-btn.sm{min-width:40px;height:36px;font-size:15px;padding:0 4px;border-radius:11px}
+.stu-btn.xs{min-width:34px;height:32px;font-size:18px;padding:0 6px;border-radius:10px}
+.stu-btn.pct{min-width:54px;font-size:13px}
+.stu-reset{font-size:13px!important;font-weight:900}
+.stu-pick{flex:1 1 auto;min-width:0;height:40px;display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:13px;border:1px solid #ffffff38;
+  background:linear-gradient(135deg,#ffffff2b,#ffffff12);color:#fff;font:800 14.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding:0 10px;cursor:pointer;touch-action:manipulation}
+#stuPickTxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stu-caret{flex:0 0 auto;opacity:.8;font-size:12px}
+.stu-steps{left:6px;right:6px;top:52px;padding:5px 6px;border-radius:14px;background:#ffffff14;border:1px solid #ffffff24;color:#fff}
+.stu-steprow{display:flex;align-items:center;gap:5px}
+.stu-steprow .mini-pill{min-height:32px;padding:4px 9px;font-size:13px;flex:0 0 auto}
+.stu-steprow .drw-step{flex:1 1 auto;min-width:0;text-align:center;color:#fff;font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stu-tiprow .drw-tip{margin:4px 2px 0;color:#f3e9ff;font-size:12.5px;line-height:1.25;text-align:center;min-height:0}
+.stu-rail{left:6px;top:52px;bottom:104px;width:56px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 0;border-radius:16px;
+  background:#ffffff12;border:1px solid #ffffff1f;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;box-sizing:border-box}
+.stu-rail::-webkit-scrollbar{display:none}
+.stu-size{position:relative;flex:0 0 auto;width:42px;height:92px;touch-action:none;cursor:ns-resize;border-radius:12px;outline:none}
+.stu-size:focus-visible{box-shadow:0 0 0 2px #ff5fa8}
+.stu-size-track{position:absolute;left:50%;top:8px;bottom:8px;width:18px;transform:translateX(-50%);background:linear-gradient(#ffffff,#ffffff66);clip-path:polygon(0 0,100% 0,60% 100%,40% 100%);border-radius:4px}
+.stu-size-thumb{position:absolute;left:50%;top:50%;width:30px;height:14px;margin-left:-15px;margin-top:-7px;border-radius:8px;background:var(--stu-cur,#ff5fa8);border:2px solid #fff;box-shadow:0 2px 6px #0008;pointer-events:none}
+.stu-size-dotbox{flex:0 0 auto;width:40px;height:36px;display:flex;align-items:center;justify-content:center}
+.stu-size-dot{display:block;border-radius:50%;background:#ff5fa8;box-shadow:0 0 0 2px #fff,0 2px 6px #0008}
+.stu-tools{display:flex;flex-direction:column;gap:5px;align-items:center}
+.stu-tool{width:46px;min-width:46px;height:46px;padding:0;flex-direction:column;gap:1px;border-radius:13px}
+.stu-tool .stu-ti{font-size:21px;line-height:1}
+.stu-tool .stu-tl{font-size:8.5px;font-weight:800;letter-spacing:.1px;opacity:.92;line-height:1}
+.stu-plus.open{background:#ffffff38;border-color:#fff}
+.stu-util{margin-top:auto;display:flex;flex-direction:column;gap:5px;align-items:center;padding-top:6px;border-top:1px solid #ffffff24}
+.stu-tray{left:68px;top:52px;display:grid;grid-template-columns:repeat(2,52px);gap:6px;padding:8px;border-radius:16px;background:#1e2130f7;border:1px solid #ffffff33;box-shadow:0 10px 26px #000a}
+.stu-tray .stu-tool{width:52px;min-width:52px;height:50px}
+.stu-tray .stu-tool .stu-tl{font-size:9.5px}
+.stu-bottom{left:6px;right:6px;bottom:6px;display:flex;flex-direction:column;gap:6px;padding:7px 8px;border-radius:16px;background:#ffffff12;border:1px solid #ffffff1f;box-sizing:border-box}
+.stu-row1,.stu-row2{display:flex;align-items:center;gap:6px;min-width:0}
+.stu-shade{flex:1 1 auto;min-width:0;height:30px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:pan-x}
+.stu-shade::-webkit-slider-runnable-track{height:16px;border-radius:9px;background:var(--stu-shade,linear-gradient(90deg,#141418,#ff5fa8,#fff));border:1px solid #ffffff66}
+.stu-shade::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-6px;border-radius:50%;background:var(--stu-cur,#ff5fa8);border:3px solid #fff;box-shadow:0 2px 6px #0009}
+.stu-shade::-moz-range-track{height:16px;border-radius:9px;background:var(--stu-shade,linear-gradient(90deg,#141418,#ff5fa8,#fff));border:1px solid #ffffff66}
+.stu-shade::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--stu-cur,#ff5fa8);border:3px solid #fff}
+.stu-zoomgrp{flex:0 0 auto;display:flex;gap:4px}
+.stu-arrow{min-width:30px;width:30px;height:38px;padding:0;border-radius:10px;font-size:17px;font-weight:900}
+.stu-swatches{flex:1 1 auto;min-width:0;display:flex;gap:7px;overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;scrollbar-width:none;padding:3px 2px;scroll-snap-type:x proximity}
+.stu-swatches::-webkit-scrollbar{display:none}
+.stu-sw{flex:0 0 auto;width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #ffffff80;background:var(--c);cursor:pointer;scroll-snap-align:start;touch-action:manipulation}
+.stu-sw.active{border:3px solid #fff;box-shadow:0 0 0 3px #ff5fa8}
+.stu-wheelbtn{flex:0 0 auto;width:40px;height:40px;padding:0;border-radius:50%;border:3px solid #fff;cursor:pointer;background:radial-gradient(closest-side,#ffffffcc,#ffffff00),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);box-shadow:0 2px 8px #0008;touch-action:manipulation}
+.stu-wheelpop{right:8px;bottom:var(--stu-bot,104px);display:flex;gap:12px;align-items:center;padding:12px;border-radius:18px;background:#1e2130f7;border:1px solid #ffffff33;box-shadow:0 12px 30px #000b}
+.stu-wheel{position:relative;width:176px;height:176px;border-radius:50%;box-sizing:border-box;border:3px solid #fff;touch-action:none;cursor:crosshair;
+  background:radial-gradient(closest-side,#fff,#ffffff00),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+.stu-wheeldot{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0008;pointer-events:none;background:#fff}
+.stu-wheelside{display:flex;flex-direction:column;gap:12px;align-items:center}
+.stu-wheelprev{display:block;width:46px;height:46px;border-radius:50%;border:3px solid #fff;background:var(--stu-cur,#ff5fa8);box-shadow:0 2px 8px #0008}
+.stu-more{z-index:32}
+#stuBackdrop{z-index:31}
+.stu-more .stu-h{margin:14px 2px 7px;font-size:16px;color:#6a3d78}
+.stu-wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.stu-more .cp-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px;overflow:visible;flex-wrap:wrap}
+.stu-more .cp-page{position:relative;min-height:64px}
+.cp-page-new{position:absolute;top:-6px;right:-4px;padding:2px 6px;border-radius:9px;background:linear-gradient(135deg,#ff5fa8,#a66bff);color:#fff;font-size:10px;font-weight:900;box-shadow:0 2px 6px #a66bff66;pointer-events:none}
+.stu-more .drw-lessons{flex-wrap:wrap;overflow:visible;justify-content:flex-start}
+.stu-more .drw-packs{flex-wrap:wrap;margin-bottom:6px}
+.stu-more .drw-stagerow{width:100%;margin-bottom:2px}
+.stu-more .cp-progress{font-weight:800;color:#6a3d78}
+.stu-qs{font-size:14px}
+@media (max-width:380px){.stu-btn{min-width:36px;padding:0 6px}.stu-pick{font-size:13px}.stu-btn.pct{min-width:48px}}
+@media (min-width:700px){
+  .stu-top{top:8px;left:8px;right:8px;gap:8px}
+  .stu-btn{min-width:46px;height:46px;font-size:20px}
+  .stu-pick{height:46px;font-size:16px;flex:0 1 auto;min-width:220px;max-width:420px;margin-right:auto}
+  .stu-rail{width:66px;left:8px}
+  .stu-tool{width:54px;min-width:54px;height:54px}
+  .stu-tool .stu-ti{font-size:24px}.stu-tool .stu-tl{font-size:9.5px}
+  .stu-size{height:120px}
+  .stu-tray{left:82px;grid-template-columns:repeat(4,60px)}
+  .stu-tray .stu-tool{width:60px;min-width:60px;height:56px}
+  .stu-bottom{left:8px;right:8px;bottom:8px;padding:9px 12px}
+  .stu-sw{width:40px;height:40px}
+  .stu-arrow{width:36px;height:42px}
+  .stu-wheelbtn{width:44px;height:44px}
+  .stu-wheel{width:210px;height:210px}
+  .stu-steps{left:8px;right:8px;top:62px}
+  .stu-tiprow .drw-tip{font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){.stu-btn,.stu-arrow{transition:none}}
+.stu-rail.compact{gap:4px;padding:5px 0}
+.stu-rail.compact .stu-size{height:66px}
+.stu-rail.compact .stu-size-dotbox{height:22px}
+.stu-rail.compact .stu-tool{height:40px}
+.stu-rail.compact .stu-tool .stu-tl{display:none}
+.stu-rail.compact .stu-util{gap:4px;padding-top:4px}
+.stu-rail.compact .stu-btn.sm{height:32px}
+.stu-rail.tight .stu-size{height:52px}
+.stu-rail.tight .stu-size-dotbox{display:none}
+.stu-rail.tight .stu-tool{height:36px}
+.stu-rail.tight .stu-tool .stu-ti{font-size:19px}
+.stu-rail.tight .stu-btn.sm{height:30px;font-size:14px}
+.stu-tiprow .drw-tip{background:none;box-shadow:none;padding:0}
