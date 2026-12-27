@@ -1,7 +1,7 @@
 {
-  "name": "Shot Coach · 2K Trainer",
+  "name": "Shot Coach Pro · Green Window Trainer",
   "short_name": "Shot Coach",
-  "description": "2K-style live-camera basketball shot meter and form coach. 100% on-device, zero recording.",
+  "description": "Live-camera basketball Pro Shot Meter with Green Window timing and form coach. 100% on-device, zero recording.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
