@@ -4,7 +4,7 @@ window.WORLD_CONFIG = {
   "brandTitle": "Katy's World",
   "shortName": "Katy's World",
   "basePath": "/katys-world/",
-  "buildVersion": "2026-12-26-katys-world-2",
+  "buildVersion": "2026-12-27-katys-world-3",
   "storagePrefix": "katysWorld_",
   "legacyKeyMap": {},
   "swCachePrefix": "katysWorld",
@@ -14,7 +14,7 @@ window.WORLD_CONFIG = {
   "hubInboxNamespace": "katy-hub-inbox",
   "shareEnabled": true,
   "shareFileBase": "katys-world",
-  "maxDpr": 2,
+  "maxDpr": 3,
   "packs": [
     "adult-fantasy-dragons",
     "adult-gothic-botanical",

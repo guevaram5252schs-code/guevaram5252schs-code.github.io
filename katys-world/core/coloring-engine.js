@@ -35,7 +35,10 @@
     this.z = 1; this.tx = 0; this.ty = 0; this.bg = o.background || "#1e1a22";
     this.undo = []; this.redo = []; this.undoBytes = 0; this.maxUndoBytes = 48 * 1024 * 1024; this.ops = [];
     this.pageId = null; this.pageTitle = ""; this.active = null; this.pointers = new Map(); this.pinch = null; this.panning = null;
-    this.dpr = Math.min(window.devicePixelRatio || 1, (S.config && S.config.maxDpr) || 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    this.inkHi = null; this.gesture = null; this.multi = false; this.lastTap = null; this.pendingFill = null;
+    this.inkVec = null; this.inkVecReady = false; this.inkVecToken = 0; this.inkVecSrc = "";
+    this.ensureInkVector();
     this.replaying = null; this.stats = { strokes: 0, fills: 0, lastPressure: null, lastPointerType: null, lastWidthFactor: null };
     this.clearPaint();
     var v = this.view;
@@ -77,8 +80,10 @@
         c.globalAlpha = a.opacity * a.brush.alpha; c.drawImage(src, 0, 0); c.globalAlpha = 1;
       }
     }
-    c.drawImage(this.lines, 0, 0);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+    if (!this.inkVecReady) c.drawImage(this.inkHi || this.lines, 0, 0, DOC, DOC);
     c.restore();
+    this.placeInkVector(t);
   };
   // ---------- page loading
   E.clearPaint = function () { this.pctx.globalCompositeOperation = "source-over"; this.pctx.globalAlpha = 1; this.pctx.fillStyle = "#fff"; this.pctx.fillRect(0, 0, DOC, DOC); };
@@ -86,14 +91,23 @@
   E.loadPage = async function (pageId) {
     this.stopReplay(true); this.flushSave();
     this.lctx.clearRect(0, 0, DOC, DOC);
+    this.inkHi = null;
+    var lineImg = null;
     if (pageId.indexOf("photo-") === 0) {
       var src = this.store.getRaw("photo.lines." + pageId); if (!src) throw new Error("photo page missing");
-      this.lctx.drawImage(await loadImg(src), 0, 0, DOC, DOC); this.pageTitle = this.store.getRaw("photo.title." + pageId) || "My Photo Page";
+      lineImg = await loadImg(src);
+      this.lctx.drawImage(lineImg, 0, 0, DOC, DOC); this.pageTitle = this.store.getRaw("photo.title." + pageId) || "My Photo Page";
     } else {
       var hit = S.Packs.page(pageId); if (!hit) throw new Error("page missing " + pageId);
-      if (hit.page.img) { this.lctx.drawImage(await loadImg(hit.page.img), 0, 0, DOC, DOC); } else { S.Ink.drawPage(this.lctx, hit.page, DOC); }
+      if (hit.page.img) { lineImg = await loadImg(hit.page.img); this.lctx.drawImage(lineImg, 0, 0, DOC, DOC); } else { S.Ink.drawPage(this.lctx, hit.page, DOC); }
       this.pageTitle = hit.page.title;
     }
+    if (lineImg && lineImg.naturalWidth > DOC) {
+      this.inkHi = mk(lineImg.naturalWidth, lineImg.naturalHeight);
+      var hic = this.inkHi.getContext("2d"); hic.imageSmoothingEnabled = true; hic.imageSmoothingQuality = "high";
+      hic.drawImage(lineImg, 0, 0);
+    }
+    this.loadInkVector(pageId, lineImg);
     this.pageId = pageId; this.computeWall(); this.clearPaint();
     var saved = this.store.getRaw("paint." + pageId);
     if (saved) { try { this.pctx.drawImage(await loadImg(saved), 0, 0, DOC, DOC); } catch (e) {} }
@@ -157,8 +171,8 @@
       }
     }
     // crisp anti-bleed: grow 2 px into the line pixels only (hidden under the ink), never past the line
-    for (var it = 0; it < 1; it++) {
-      var add = [], X0 = Math.max(1, x0 - 1), X1 = Math.min(W - 2, x1 + 1), Y0 = Math.max(1, y0 - 1), Y1 = Math.min(W - 2, y1 + 1);
+    for (var it = 0; it < 2; it++) {
+      var add = [], X0 = Math.max(1, x0 - 2), X1 = Math.min(W - 2, x1 + 2), Y0 = Math.max(1, y0 - 2), Y1 = Math.min(W - 2, y1 + 2);
       for (var yy = Y0; yy <= Y1; yy++) for (var x3 = X0, i = yy * W + X0; x3 <= X1; x3++, i++) if (!m[i] && wall[i] && (m[i - 1] === 1 || m[i + 1] === 1 || m[i - W] === 1 || m[i + W] === 1)) add.push(i);
       for (var a = 0; a < add.length; a++) m[add[a]] = 1;
       x0 = X0; x1 = X1; y0 = Y0; y1 = Y1;
@@ -206,6 +220,14 @@
   };
   E.strokePoint = function (rt, pt) {
     var p = { x: pt[0], y: pt[1], p: pt[2] };
+    if (!rt.last) {
+      var rad = Math.max(1, (rt.op.s || this.size) * (p.p || 1) / 2);
+      this.sctx.save();
+      this.sctx.globalAlpha = 1;
+      this.sctx.fillStyle = rt.brush.erase ? "#ffffff" : (rt.op.c || this.color);
+      this.sctx.beginPath(); this.sctx.arc(p.x, p.y, rad, 0, Math.PI * 2); this.sctx.fill();
+      this.sctx.restore();
+    }
     rt.brush.segment(this.sctx, rt.last || p, p, rt.st); rt.last = p;
   };
   E.strokeCommit = function (rt) {
@@ -221,18 +243,25 @@
     this.stats.lastWidthFactor = 1; return 1;
   };
   E._local = function (e) { var r = this.view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  E._down = function (e) {
+E._down = function (e) {
     e.preventDefault(); try { this.view.setPointerCapture(e.pointerId); } catch (x) {}
     if (this.audio) this.audio.unlock();
     var loc = this._local(e); this.pointers.set(e.pointerId, loc);
     if (this.replaying) { this.stopReplay(); return; }
-    if (this.pointers.size === 2) { this.cancelStroke(); this.startPinch(); return; }
-    if (this.pointers.size > 2) return;
+    if (this.pointers.size >= 2) {
+      this.multi = true;
+      this.pendingFill = null;
+      this.gesture = null;
+      this.cancelStroke();
+      if (this.pointers.size === 2) this.startPinch();
+      return;
+    }
+    this.multi = false;
     var p = this.toDoc(loc.x, loc.y);
-    if (this.tool === "pan") { this.panning = { x: loc.x, y: loc.y, tx: this.tx, ty: this.ty }; return; }
-    if (p.x < 0 || p.y < 0 || p.x >= DOC || p.y >= DOC) { this.panning = { x: loc.x, y: loc.y, tx: this.tx, ty: this.ty }; return; }
-    if (this.tool === "fill") { this.fillAt(p.x, p.y); return; }
-    if (this.tool === "pick") { this.pickAt(p.x, p.y); return; }
+    this.gesture = { id: e.pointerId, x: loc.x, y: loc.y, moved: 0, t: performance.now(), doc: p, kind: "stroke" };
+    if (this.tool === "pan") { this.panning = { x: loc.x, y: loc.y, tx: this.tx, ty: this.ty }; this.gesture.kind = "pan"; return; }
+    if (p.x < 0 || p.y < 0 || p.x >= DOC || p.y >= DOC) { this.panning = { x: loc.x, y: loc.y, tx: this.tx, ty: this.ty }; this.gesture.kind = "pan"; return; }
+    if (this.tool === "fill" || this.tool === "pick") { this.pendingFill = { tool: this.tool, x: p.x, y: p.y }; this.gesture.kind = this.tool; return; }
     var bid = this.tool === "erase" ? "eraser" : this.brushId;
     var tilt = e.pointerType === "pen" && (e.tiltX || e.tiltY) ? Math.atan2(e.tiltY || 0, e.tiltX || 0) + Math.PI / 2 : null;
     var op = { t: "s", b: bid, c: this.color, s: this.size, o: this.opacity, st: this.stay, seed: (Math.random() * 2147483647) | 0, p: [] };
@@ -244,8 +273,19 @@
   E._move = function (e) {
     if (!this.pointers.has(e.pointerId)) return;
     var loc = this._local(e); this.pointers.set(e.pointerId, loc);
+    if (this.gesture && this.gesture.id === e.pointerId) {
+      var md = Math.hypot(loc.x - this.gesture.x, loc.y - this.gesture.y);
+      if (md > this.gesture.moved) this.gesture.moved = md;
+    }
     if (this.pinch) { this.updatePinch(); return; }
+    if (this.multi) return;
     if (this.panning) { this.tx = this.panning.tx + loc.x - this.panning.x; this.ty = this.panning.ty + loc.y - this.panning.y; this.clampPan(); this.schedule(); return; }
+    if (this.pendingFill) {
+      if (this.gesture && this.gesture.moved > 10 && this.z > 1.001 && this.tool !== "pan") {
+        // small drift stays a tap; larger drag with fill does not paint
+      }
+      return;
+    }
     var rt = this.active; if (!rt || rt.pointerId !== e.pointerId) return;
     var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; if (!evs || !evs.length) evs = [e];
     var r = this.view.getBoundingClientRect();
@@ -258,17 +298,70 @@
     this.schedule();
   };
   E._up = function (e, cancelled) {
+    var wasMulti = this.multi;
     this.pointers.delete(e.pointerId);
-    if (this.pinch && this.pointers.size < 2) { this.pinch = null; return; }
-    if (this.panning && this.pointers.size === 0) { this.panning = null; return; }
-    var rt = this.active; if (!rt || rt.pointerId !== e.pointerId) return;
-    if (cancelled) { this.cancelStroke(); return; }
-    this.active = null; this.snapshot(rt.op); this.strokeCommit(rt); this.ops.push(rt.op); this.stats.strokes++;
+    if (this.pinch && this.pointers.size < 2) { this.pinch = null; }
+    if (wasMulti) {
+      this.pendingFill = null;
+      this.cancelStroke();
+      if (this.pointers.size === 0) { this.multi = false; this.panning = null; this.gesture = null; }
+      return;
+    }
+    if (this.panning && this.pointers.size === 0) { this.panning = null; this.gesture = null; this.pendingFill = null; return; }
+    if (cancelled) { this.cancelStroke(); this.pendingFill = null; this.gesture = null; return; }
+    var g = this.gesture;
+    var cleanTap = g && g.moved <= 10;
+    if (this.pendingFill) {
+      var pf = this.pendingFill; this.pendingFill = null;
+      if (!cleanTap) { this.gesture = null; return; }
+      if (this._doubleTap(g)) { this.gesture = null; return; }
+      var beforeUndo = this.undo.length;
+      if (pf.tool === "fill") this.fillAt(pf.x, pf.y); else this.pickAt(pf.x, pf.y);
+      this.lastTap = { t: performance.now(), x: g.x, y: g.y, undo: this.undo.length > beforeUndo, kind: pf.tool };
+      this.gesture = null;
+      return;
+    }
+    var rt = this.active; if (!rt || rt.pointerId !== e.pointerId) { this.gesture = null; return; }
+    if (cleanTap && this._doubleTap(g)) { this.cancelStroke(); this.gesture = null; return; }
+    this.active = null;
+    var before = this.pctx.getImageData(0, 0, DOC, DOC);
+    this.strokeCommit(rt);
+    var after = this.pctx.getImageData(0, 0, DOC, DOC);
+    var changed = false;
+    for (var i = 0; i < before.data.length; i += 4) {
+      if (before.data[i] !== after.data[i] || before.data[i + 1] !== after.data[i + 1] || before.data[i + 2] !== after.data[i + 2] || before.data[i + 3] !== after.data[i + 3]) { changed = true; break; }
+    }
+    if (!changed) { this.render(); this.gesture = null; return; }
+    this.snapshot(rt.op);
+    // snapshot stored current paint; restore? snapshot reads current paint which is AFTER commit. Undo needs BEFORE.
+    this.undo[this.undo.length - 1].img = before;
+    this.ops.push(rt.op); this.stats.strokes++;
+    if (cleanTap) this.lastTap = { t: performance.now(), x: g.x, y: g.y, undo: true, kind: "stroke" };
+    else this.lastTap = null;
     this.saveSoon(); this.render(); this.onState(this);
+    this.gesture = null;
+  };
+  E._doubleTap = function (g) {
+    var prev = this.lastTap;
+    if (!prev) return false;
+    var dt = performance.now() - prev.t;
+    var dist = Math.hypot(g.x - prev.x, g.y - prev.y);
+    if (dt > 520 || dist > 36) return false;
+    if (prev.undo && this.undo.length) this.doUndo();
+    this.lastTap = null;
+    if (this.z > 1.05) this.resetView();
+    else this.zoomAt(2.5 / Math.max(this.z, 0.001), g.x, g.y);
+    return true;
   };
   E.cancelStroke = function () { if (this.active) { this.active = null; this.sctx.clearRect(0, 0, DOC, DOC); this.render(); } };
   // ---------- zoom & pan
-  E.clampPan = function () { var t = this.xf(), lim = DOC * t.s * 0.5 + Math.max(this.cw, this.ch) * 0.3; this.tx = Math.max(-lim, Math.min(lim, this.tx)); this.ty = Math.max(-lim, Math.min(lim, this.ty)); if (this.z <= 1.001) { this.tx = 0; this.ty = 0; } };
+  E.clampPan = function () {
+    if (this.z <= 1.001) { this.tx = 0; this.ty = 0; return; }
+    var base = Math.min(this.cw, this.ch) / DOC * 0.96, s = base * this.z, pw = DOC * s, ph = DOC * s;
+    var maxX = Math.max(0, (pw - this.cw) / 2), maxY = Math.max(0, (ph - this.ch) / 2);
+    if (pw <= this.cw + 0.5) this.tx = 0; else this.tx = Math.max(-maxX, Math.min(maxX, this.tx));
+    if (ph <= this.ch + 0.5) this.ty = 0; else this.ty = Math.max(-maxY, Math.min(maxY, this.ty));
+  };
   E.zoomAt = function (f, cx, cy) {
     if (cx == null) { cx = this.cw / 2; cy = this.ch / 2; }
     var p = this.toDoc(cx, cy); this.z = Math.max(1, Math.min(8, this.z * f));
@@ -322,6 +415,59 @@
     window.__studioReplay = { done: true, at: Date.now() };
     if (!silent && r.onDone) r.onDone();
   };
+
+  E.ensureInkVector = function () {
+    if (this.inkVec || !this.view || !this.view.parentNode) return;
+    var img = document.createElement("img");
+    img.id = "inkVector";
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    img.draggable = false;
+    img.style.cssText = "position:absolute;pointer-events:none;display:none;z-index:1;max-width:none;";
+    this.view.parentNode.insertBefore(img, this.view.nextSibling);
+    this.inkVec = img;
+  };
+  E.hideInkVector = function () {
+    this.inkVecReady = false;
+    if (this.inkVec) { this.inkVec.style.display = "none"; this.inkVec.removeAttribute("src"); }
+  };
+  E.loadInkVector = function (pageId, lineImg) {
+    this.ensureInkVector();
+    this.inkVecToken++;
+    var token = this.inkVecToken;
+    this.hideInkVector();
+    if (!lineImg || !pageId || pageId.indexOf("photo-") === 0) return;
+    var hit = S.Packs.page(pageId);
+    var png = hit && hit.page && hit.page.img;
+    if (!png || !/\.png$/i.test(png)) return;
+    var src = png.replace(/\.png$/i, ".svg");
+    var img = this.inkVec;
+    var self = this;
+    img.onload = function () {
+      if (token !== self.inkVecToken) return;
+      self.inkVecReady = true;
+      img.style.display = "block";
+      self.schedule();
+    };
+    img.onerror = function () {
+      if (token !== self.inkVecToken) return;
+      self.hideInkVector();
+      self.schedule();
+    };
+    this.inkVecSrc = src;
+    img.src = src;
+  };
+  E.placeInkVector = function (t) {
+    var img = this.inkVec;
+    if (!img) return;
+    if (!this.inkVecReady) { img.style.display = "none"; return; }
+    img.style.display = "block";
+    img.style.left = t.ox + "px";
+    img.style.top = t.oy + "px";
+    img.style.width = (DOC * t.s) + "px";
+    img.style.height = (DOC * t.s) + "px";
+  };
+
   // ---------- save / export
   E.saveSoon = function () { var self = this; clearTimeout(this._st); this._st = setTimeout(function () { self.save(); }, 450); };
   E.flushSave = function () { if (this._st) { clearTimeout(this._st); this._st = 0; if (this.pageId) this.save(); } };
@@ -336,7 +482,7 @@
     var touched = this.store.get("touched", {}); touched[id] = Date.now(); this.store.set("touched", touched);
     this.lastSavedAt = Date.now();
   };
-  E.exportCanvas = function () { var c = mk(DOC), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, DOC, DOC); x.drawImage(this.paint, 0, 0); x.drawImage(this.lines, 0, 0); return c; };
+  E.exportCanvas = function () { var c = mk(DOC), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, DOC, DOC); x.drawImage(this.paint, 0, 0); if (this.inkVecReady && this.inkVec && this.inkVec.naturalWidth) x.drawImage(this.inkVec, 0, 0, DOC, DOC); else x.drawImage(this.lines, 0, 0); return c; };
   E.clearAll = function () { var op = { t: "c" }; this.snapshot(op); this.clearPaint(); this.ops = []; this.saveSoon(); this.render(); this.onState(this); };
   S.thumbnail = async function (store, page, size) {
     var c = mk(size), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size);
