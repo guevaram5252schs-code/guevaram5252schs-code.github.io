@@ -13,188 +13,161 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Shot Coach">
-  <meta name="theme-color" content="#070b12">
+  <meta name="description" content="Shot Coach Pro · live-camera basketball Green Window shot meter and form coach. 100% on-device, zero recording.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
-  <title>Shot Coach · 2K Basketball Trainer</title>
+  <title>Shot Coach Pro · Green Window Trainer</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="court-w2.css">
+  <link rel="stylesheet" href="pro-v3.css">
 </head>
-<body>
+<body class="pro-v3" data-layout="outer">
   <div id="app" class="app">
     <div id="stage" class="stage">
       <video id="video" class="video" playsinline muted autoplay></video>
-      <canvas id="hudCanvas" class="hud-canvas" aria-label="2K Shot Meter and Pose Overlay"></canvas>
+      <canvas id="hudCanvas" class="hud-canvas" aria-label="Pro Shot Meter and Pose Overlay"></canvas>
       <div id="greenFlash" class="green-flash" aria-hidden="true"></div>
       <div id="hoopGuide" class="hoop-guide hidden" aria-hidden="true">
         <div class="hoop-backboard"><div class="hoop-square"></div></div>
         <div class="hoop-rim"></div>
         <div class="hoop-net"></div>
         <span class="hoop-label">HOOP GUIDE · line up the rim</span>
+        <span class="rim-handle" aria-hidden="true"></span>
       </div>
 
-      <!-- Top Broadcast Header -->
-      <header class="top-bar">
-        <div class="brand-group">
-          <span class="brand-badge">🏀 SHOT COACH</span>
+      <!-- Auto Make/Miss 4-second Undo / Flip pill -->
+      <div id="autoPill" class="auto-pill hidden" role="status" aria-live="polite">
+        <span id="autoPillText" class="auto-pill-text">✓ MAKE</span>
+        <button id="autoFlipBtn" class="auto-pill-btn" type="button">Flip to Miss</button>
+        <button id="autoUndoBtn" class="auto-pill-btn auto-undo" type="button">Undo</button>
+        <button id="autoMadeBtn" class="auto-pill-btn auto-made hidden" type="button">✓ Made</button>
+        <button id="autoMissBtn" class="auto-pill-btn auto-miss hidden" type="button">✗ Miss</button>
+      </div>
+      <button id="rimLockBtn" class="rim-lock hidden" type="button">🔒 Lock Rim</button>
+
+      <!-- Top-left frosted session pill -->
+      <div id="sessionPill" class="session-pill" aria-label="Session stats">
+        <div class="sp-row sp-top">
+          <span class="sp-brand">🏀</span>
+          <span id="sessionTimer" class="sp-timer">00:00</span>
+          <span id="statusPill" class="pill pill-status">READY</span>
+        </div>
+        <div class="sp-row sp-main">
+          <span class="sp-ma"><b id="pillMade">0</b><span class="sp-slash">/</span><b id="pillAtt">0</b></span>
+          <span class="sp-ma-k">MAKES / ATT</span>
+        </div>
+        <div class="sp-row sp-sub">
+          <span class="sp-stat"><span class="sp-k">GREEN</span><b id="pillGreen" class="sp-green">0%</b></span>
+          <span class="sp-stat"><span class="sp-k">STREAK</span><b id="pillStreak">0</b></span>
           <span id="modePill" class="pill pill-mode">JUMP</span>
           <span id="handPill" class="pill pill-hand">R-HAND</span>
-          <span id="statusPill" class="pill pill-status">READY</span>
           <span id="layoutPill" class="pill pill-layout" title="Automatic iPhone Duo layout">OUTER</span>
         </div>
-        <div class="top-actions">
-          <div class="zoom-group" role="group" aria-label="Zoom 0.5× to 4×">
-            <button id="zoomOutBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom out">−</button>
-            <button id="zoomPill" class="icon-btn zoom-pill" type="button" title="Tap to reset zoom" aria-label="Current zoom, tap to reset">1.0×</button>
-            <button id="zoomInBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom in">+</button>
-          </div>
-          <button id="fitBtn" class="icon-btn fit-btn" type="button" title="Fit = full frame (see basket) · Fill = crop to screen" aria-pressed="true">Fit</button>
-          <button id="updateBtn" class="icon-btn update-btn hidden" type="button" title="New update available — tap to reload" aria-label="Update available, tap to reload">⬇</button>
-          <button id="soundBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
-          <button id="logBtn" class="icon-btn log-btn" type="button" title="Shot Log" aria-label="Open Shot Log">
-            <span>📋</span><span id="logCountBadge" class="badge-num">0</span>
-          </button>
-        </div>
-      </header>
+      </div>
+      <button id="updateBtn" class="icon-btn update-btn hidden" type="button" title="New update available — tap to reload" aria-label="Update available, tap to reload">⬇</button>
 
-      <!-- Takeover / Streak Banner -->
+      <!-- Right-edge compact half-court zone heatmap -->
+      <button id="miniCourt" class="mini-court" type="button" aria-label="Open Stats and Drills: shooting chart heatmap">
+        <svg id="miniCourtSvg" viewBox="0 0 140 132" aria-hidden="true"></svg>
+        <span class="mini-court-k">ZONES · TAP</span>
+      </button>
+
+      <!-- Takeover / Streak Banner (kept for logic; folded into pill visually when redundant) -->
       <div id="takeoverBanner" class="takeover-banner hidden" aria-live="polite">
         <span id="takeoverText" class="takeover-text">🔥 ON FIRE · TAKEOVER</span>
       </div>
 
-      <!-- Release Grade Callout -->
-      <div id="gradeCallout" class="grade-callout hidden" aria-live="polite">
-        <div id="gradeTitle" class="grade-title">EXCELLENT · GREEN!</div>
-        <div id="gradeDelta" class="grade-delta">+4 ms · ON TIME</div>
-        <div id="gradeCue" class="grade-cue">Money release at apex — elbow locked at 91°!</div>
+      <!-- Spoken + typed shot cue banner -->
+      <div id="gradeCallout" class="grade-callout cue-banner hidden" aria-live="polite">
+        <div class="cue-head">
+          <span id="gradeTitle" class="grade-title">EXCELLENT · GREEN!</span>
+          <span id="gradeDelta" class="grade-delta"></span>
+        </div>
+        <div id="gradeCue" class="grade-cue"></div>
       </div>
 
-      <!-- Pose / Loading Status Toast -->
+      <!-- Pose / Loading Status Toast + zoom note -->
       <div id="poseToast" class="pose-toast hidden" role="status"></div>
+      <div id="zoomNote" class="zoom-note hidden" role="status">Rotate landscape for full hoop</div>
 
-      <!-- Bottom Broadcast HUD -->
-      <section class="bottom-hud" aria-label="Shot Metrics and Controls">
-        <div class="metrics-strip">
-          <div class="metric-card">
-            <span class="metric-label">TIMING</span>
-            <span id="mTiming" class="metric-val">--</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">ELBOW</span>
-            <span id="mElbow" class="metric-val">--</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">RELEASE</span>
-            <span id="mRelease" class="metric-val">--</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">LIFT</span>
-            <span id="mLift" class="metric-val">--</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">HOLD</span>
-            <span id="mHold" class="metric-val">--</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">FORM</span>
-            <span id="mForm" class="metric-val">--</span>
-          </div>
+      <!-- Slim bottom floating bar -->
+      <nav id="bottomBar" class="bottom-bar" aria-label="Shot controls">
+        <div class="bb-seg" role="group" aria-label="Live or Demo">
+          <button id="camBtn" class="bb-btn bb-live" type="button"><span class="bb-ico">📷</span> Live</button>
+          <button id="demoBtn" class="bb-btn bb-demo" type="button"><span class="bb-ico">▶</span> Demo</button>
         </div>
+        <button id="madeBtn" class="bb-btn bb-made" type="button"><span class="bb-ico">✓</span> Made</button>
+        <button id="missBtn" class="bb-btn bb-miss" type="button"><span class="bb-ico">✗</span> Miss</button>
+        <button id="courtBtn" class="bb-btn bb-stats" type="button" title="Stats / Drills" aria-label="Open Stats and Drills" aria-pressed="false"><span class="bb-ico">📊</span> Stats</button>
+        <button id="controlsBtn" class="bb-btn bb-gear" type="button" title="Controls" aria-label="Open Controls" aria-pressed="false">⚙</button>
+      </nav>
 
-        <div class="mech-strip" aria-label="Mechanical Checks">
-          <span id="cLeg" class="mech-chip">LEGS · --</span>
-          <span id="cHeight" class="mech-chip">HEIGHT · --</span>
-          <span id="cElbow" class="mech-chip">TUCK · --</span>
-          <span id="cHold" class="mech-chip">GOOSENECK · --</span>
+      <!-- Collapsible Controls sheet -->
+      <section id="controlsSheet" class="sheet controls-sheet hidden" role="dialog" aria-label="Controls">
+        <div class="sheet-head">
+          <h2 class="sheet-title">CONTROLS</h2>
+          <button id="controlsCloseBtn" class="drawer-btn" type="button">Close</button>
         </div>
-
-        <div class="bias-row">
-          <span class="bias-end">EARLY</span>
-          <div class="bias-track" aria-label="Timing Bias Bar">
-            <div class="bias-zone"></div>
-            <div class="bias-center"></div>
-            <div id="biasMarker" class="bias-marker"></div>
+        <div class="ctl-grid">
+          <div class="ctl-block">
+            <span class="ctl-k">ZOOM / LENS</span>
+            <div class="zoom-presets" role="group" aria-label="Zoom presets">
+              <button class="zoom-preset" type="button" data-zoom="0.5" aria-pressed="false">0.5×</button>
+              <button class="zoom-preset" type="button" data-zoom="1" aria-pressed="false">1×</button>
+              <button class="zoom-preset" type="button" data-zoom="1.5" aria-pressed="false">1.5×</button>
+              <button class="zoom-preset" type="button" data-zoom="2" aria-pressed="false">2×</button>
+            </div>
+            <div class="zoom-slider-row">
+              <button id="zoomOutBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom out">−</button>
+              <input id="zoomSlider" class="zoom-slider" type="range" min="0.5" max="4" step="0.05" value="1" aria-label="Zoom slider 0.5× to 4×">
+              <button id="zoomInBtn" class="icon-btn zoom-step" type="button" aria-label="Zoom in">+</button>
+              <button id="zoomPill" class="icon-btn zoom-pill" type="button" title="Tap to reset zoom" aria-label="Current zoom, tap to reset">1.0×</button>
+              <output id="zoomOut" class="zoom-out" for="zoomSlider">1.0×</output>
+              <span id="zoomModePill" class="zoom-mode">PREVIEW ZOOM</span>
+            </div>
           </div>
-          <span class="bias-end">LATE</span>
-          <div class="stats-inline">
-            <span class="stat-item"><span class="stat-k">GREEN %</span><span id="sGreenPctL" class="stat-v stat-green">0%</span></span>
-            <span class="stat-item"><span class="stat-k">SHOTS</span><span id="sShotsL" class="stat-v">0</span></span>
-            <span class="stat-item"><span class="stat-k">STREAK</span><span id="sStreakL" class="stat-v">0</span></span>
-          </div>
-        </div>
-
-        <div class="stats-row">
-          <div class="stat-item">
-            <span class="stat-k">GREEN %</span>
-            <span id="sGreenPct" class="stat-v stat-green">0%</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-k">SHOTS</span>
-            <span id="sShots" class="stat-v">0</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-k">AVG FORM</span>
-            <span id="sAvgForm" class="stat-v">--</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-k">STREAK</span>
-            <span id="sStreak" class="stat-v">0</span>
-          </div>
-        </div>
-
-        <!-- iPhone Duo camera framing: zoom presets + slider + Wide Basket View + hoop guide -->
-        <div class="cam-dock" role="group" aria-label="Camera zoom and basket framing">
-          <div class="zoom-presets" role="group" aria-label="Zoom presets">
-            <button class="zoom-preset" type="button" data-zoom="0.5" aria-pressed="false">0.5× Wide</button>
-            <button class="zoom-preset" type="button" data-zoom="1" aria-pressed="false">1×</button>
-            <button class="zoom-preset" type="button" data-zoom="1.5" aria-pressed="false">1.5×</button>
-            <button class="zoom-preset" type="button" data-zoom="2" aria-pressed="false">2×</button>
-          </div>
-          <div class="zoom-slider-row">
-            <span class="zoom-slider-end" aria-hidden="true">0.5×</span>
-            <input id="zoomSlider" class="zoom-slider" type="range" min="0.5" max="4" step="0.05" value="1" aria-label="Zoom slider 0.5× to 4×">
-            <span class="zoom-slider-end" aria-hidden="true">4×</span>
-            <output id="zoomOut" class="zoom-out" for="zoomSlider">1.0×</output>
-          </div>
-          <div class="framing-row">
+          <div class="ctl-block">
+            <span class="ctl-k">VIEW</span>
+            <div class="seg" role="group" aria-label="Fit or Fill">
+              <button id="fitCtrlBtn" class="seg-btn" type="button" aria-pressed="false">▭ Fit</button>
+              <button id="fitBtn" class="seg-btn fit-btn" type="button" aria-pressed="false">▣ Fill</button>
+            </div>
             <div class="seg" role="group" aria-label="Wide Basket View">
-              <button id="viewFitBtn" class="seg-btn" type="button" aria-pressed="true">▭ Fit</button>
+              <button id="viewFitBtn" class="seg-btn" type="button" aria-pressed="true">Normal</button>
               <button id="viewWideBtn" class="seg-btn" type="button" aria-pressed="false">⤢ Wide</button>
             </div>
+          </div>
+          <div class="ctl-block">
+            <span class="ctl-k">CAMERA</span>
+            <button id="flipBtn" class="ctrl-btn" type="button" title="Switch Front / Back Camera">🔄 Flip</button>
+          </div>
+          <div class="ctl-block">
+            <span class="ctl-k">SHOT TYPE</span>
+            <button id="modeBtn" class="ctrl-btn" type="button" title="Toggle Jump Shot / Set Free Throw">🏀 Jump</button>
+          </div>
+          <div class="ctl-block">
+            <span class="ctl-k">HANDEDNESS</span>
+            <button id="handBtn" class="ctrl-btn" type="button" title="Toggle Right / Left Hand">✋ R</button>
+          </div>
+          <div class="ctl-block">
+            <span class="ctl-k">OVERLAYS</span>
             <button id="hoopGuideBtn" class="seg-btn hoop-btn" type="button" aria-pressed="true">◎ Hoop Guide On</button>
-            <span id="zoomModePill" class="zoom-mode" title="How zoom is applied">PREVIEW ZOOM</span>
+            <button id="voiceBtn" class="seg-btn" type="button" aria-pressed="true">🗣 Voice Cue On</button>
+            <button id="autoMMBtn" class="seg-btn" type="button" aria-pressed="true">🎯 Auto Make/Miss: On</button>
+            <button id="rimResetBtn" class="seg-btn" type="button">⌖ Reset Rim Anchor</button>
+            <button id="soundBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
           </div>
-        </div>
-
-        <!-- Make / Miss / Green result logging -->
-        <div class="result-row" role="group" aria-label="Log shot result">
-          <button id="madeBtn" class="res-btn res-made" type="button">✓ Made</button>
-          <button id="missBtn" class="res-btn res-miss" type="button">✗ Miss</button>
-          <div class="res-counts">
-            <span class="stat-item"><span class="stat-k">MADE</span><span id="sMade" class="stat-v stat-green">0</span></span>
-            <span class="stat-item"><span class="stat-k">MISS</span><span id="sMiss" class="stat-v">0</span></span>
-            <span class="stat-item"><span class="stat-k">GREEN</span><span id="sGreenN" class="stat-v stat-green">0</span></span>
-            <span class="stat-item"><span class="stat-k">FG %</span><span id="sFgPct" class="stat-v">--</span></span>
-          </div>
-        </div>
-
-        <div class="controls-row">
-          <button id="demoBtn" class="ctrl-btn ctrl-primary" type="button">▶ Demo</button>
-          <button id="camBtn" class="ctrl-btn" type="button">📷 Cam</button>
-          <button id="flipBtn" class="ctrl-btn" type="button" title="Switch Front / Back Camera">🔄 Flip</button>
-          <button id="modeBtn" class="ctrl-btn" type="button" title="Toggle Jump Shot / Set Free Throw">🏀 Jump</button>
-          <button id="handBtn" class="ctrl-btn" type="button" title="Toggle Right / Left Hand">✋ R</button>
-          <button id="fitCtrlBtn" class="ctrl-btn" type="button" title="Fit = full frame · Fill = crop to screen">▭ Fit</button>
         </div>
       </section>
 
       <div id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
         <div class="start-card">
           <div class="start-logo">🏀</div>
-          <h1 id="startTitle" class="start-title">2K SHOT COACH</h1>
-          <p class="start-sub">Duo · Side-Profile Form · 2K Shot Meter · Wide Basket View</p>
+          <h1 id="startTitle" class="start-title">SHOT COACH PRO</h1>
+          <p class="start-sub">Full-Bleed Camera · Side-Profile Form · Pro Shot Meter · Green Window</p>
           <div class="start-tip">
-            <strong>Quick Setup:</strong> Prop phone 8–10 ft away, side view, full body <em>and the basket</em> in frame. Tap <strong>⤢ Wide</strong> or <strong>0.5× Wide</strong> to fit the whole hoop, and use <strong>◎ Hoop Guide</strong> to line up the rim. Unfold to the 7.6″ inner display for the wide basket view with a side coach panel. Works on court (<strong>Jump Shot</strong>) or indoors (<strong>Set · Free Throw</strong>).
+            <strong>Quick Setup:</strong> Prop phone 8–10 ft away, side view, full body <em>and the basket</em> in frame. Rotate to landscape to fit the whole hoop, and use <strong>◎ Hoop Guide</strong> in Controls to line up the rim. Works on court (<strong>Jump Shot</strong>) or indoors (<strong>Set · Free Throw</strong>).
           </div>
           <div class="start-actions">
             <button id="startCamBtn" class="cta-btn cta-green" type="button">📷 Start Live Camera</button>
@@ -205,6 +178,87 @@
           </div>
         </div>
       </div>
+
+      <!-- Legacy metric nodes kept for the scoring HUD logic (hidden in Pro v3) -->
+      <section class="bottom-hud legacy-hidden" aria-hidden="true" hidden>
+        <span id="mTiming">--</span><span id="mElbow">--</span><span id="mRelease">--</span><span id="mLift">--</span><span id="mHold">--</span><span id="mForm">--</span>
+        <span id="cLeg"></span><span id="cHeight"></span><span id="cElbow"></span><span id="cHold"></span>
+        <span id="sGreenPctL"></span><span id="sShotsL"></span><span id="sStreakL"></span>
+        <span id="sGreenPct"></span><span id="sShots"></span><span id="sAvgForm"></span><span id="sStreak"></span>
+        <span id="sMade"></span><span id="sMiss"></span><span id="sGreenN"></span><span id="sFgPct"></span>
+        <span id="logCountBadge"></span>
+        <div id="biasMarker"></div>
+      </section>
+
+      <!-- W2: Shooting Chart (5 spots + free throw), drills, court history -->
+      <section id="courtPanel" class="court-panel hidden" role="dialog" aria-label="Shooting Chart">
+        <div class="court-head">
+          <div>
+            <h2 class="court-title">🎯 SHOOTING CHART</h2>
+            <p class="court-sub">Tap a spot · log Made / Miss · numbers only, on this device</p>
+          </div>
+          <div class="court-head-actions">
+            <button id="courtHistBtn" class="drawer-btn" type="button">History &amp; PRs</button>
+            <button id="courtCloseBtn" class="drawer-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="stats-tabs" role="tablist" aria-label="Stats sections">
+          <button class="stats-tab active" data-tab="chart" role="tab" type="button" aria-selected="true">Chart</button>
+          <button class="stats-tab" data-tab="drills" role="tab" type="button" aria-selected="false">Drills</button>
+          <button class="stats-tab" data-tab="history" role="tab" type="button" aria-selected="false">History &amp; PRs</button>
+          <button class="stats-tab" data-tab="log" role="tab" type="button" aria-selected="false">Shot Log</button>
+        </div>
+        <div id="sessionSummary" class="session-summary" aria-label="Session summary">
+          <div><b id="sumMA">0/0</b><span>Makes / Att</span></div>
+          <div><b id="sumGreen">0%</b><span>Green %</span></div>
+          <div><b id="sumForm">--</b><span>Avg Form</span></div>
+          <div><b id="sumBest">0</b><span>Best Streak</span></div>
+          <div><b id="sumTime">00:00</b><span>Time</span></div>
+        </div>
+        <div class="court-svg-wrap">
+          <svg id="courtSvg" viewBox="0 0 500 410" role="group" aria-label="Half-court shooting spots"></svg>
+        </div>
+        <div class="court-sel-row">
+          <span class="court-sel"><span class="stat-k">SPOT</span> <strong id="courtSelName">Top of Key</strong> <span id="courtSelStats" class="court-sel-stats">0/0 · --</span></span>
+          <span class="court-totals">
+            <span class="stat-item"><span class="stat-k">TOTAL</span><span id="courtTotMA" class="stat-v">0/0</span></span>
+            <span class="stat-item"><span class="stat-k">FG %</span><span id="courtTotFG" class="stat-v stat-green">--</span></span>
+            <span class="stat-item"><span class="stat-k">STREAK</span><span id="courtStreak" class="stat-v">0</span></span>
+          </span>
+        </div>
+        <div class="court-log-row" role="group" aria-label="Log court shot">
+          <button id="courtMadeBtn" class="res-btn res-made" type="button">✓ Made</button>
+          <button id="courtMissBtn" class="res-btn res-miss" type="button">✗ Miss</button>
+          <button id="courtUndoBtn" class="drawer-btn court-undo" type="button">↶ Undo</button>
+        </div>
+        <div class="drill-row" role="group" aria-label="Drill presets">
+          <button class="drill-btn" data-drill="atw" type="button" aria-pressed="false">Around the World</button>
+          <button class="drill-btn" data-drill="ft10" type="button" aria-pressed="false">Free Throw 10</button>
+          <button class="drill-btn" data-drill="corner3" type="button" aria-pressed="false">Corner 3s</button>
+          <button class="drill-btn" data-drill="open" type="button" aria-pressed="false">Open Shootaround</button>
+        </div>
+        <div class="drill-status" id="drillStatus" aria-live="polite">No drill · tap a spot, then Made / Miss</div>
+        <div class="drill-bar"><div class="drill-fill" id="drillFill"></div></div>
+        <button id="courtSave" class="court-save" type="button">Save Session to History</button>
+      </section>
+
+      <section id="courtHistory" class="court-history hidden" role="dialog" aria-label="Court Session History and Personal Bests">
+        <div class="court-head">
+          <div>
+            <h2 class="court-title">COURT HISTORY &amp; PRs</h2>
+            <p class="court-sub">Numbers-only local history · last 10 sessions</p>
+          </div>
+          <button id="chClose" class="drawer-btn" type="button">Close</button>
+        </div>
+        <div class="ch-totals">
+          <div><b id="chSessions">0</b><span>Sessions</span></div>
+          <div><b id="chBestFG">--</b><span>Best FG%</span></div>
+          <div><b id="chBestStreak">0</b><span>Best streak</span></div>
+          <div><b id="chTotal">0/0</b><span>Makes/Att</span></div>
+        </div>
+        <ul class="ch-list" id="chList"></ul>
+        <button id="chClear" class="ch-clear" type="button">Clear History</button>
+      </section>
 
       <div id="logDrawer" class="log-drawer hidden" role="dialog" aria-label="Session Shot Log">
         <div class="log-header">
@@ -245,5 +299,7 @@
     </div>
   </div>
   <script type="module" src="app.js"></script>
+  <script src="court-w2.js"></script>
+  <script src="pro-v3.js"></script>
 </body>
 </html>
