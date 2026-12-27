@@ -2,6 +2,8 @@
 (function () {
   "use strict";
   var S = window.StudioCore, cfg = S.loadConfig(), store = S.createStorage(cfg), migration = store.migrate();
+  var APP_BUILD_VERSION = cfg.buildVersion;
+  window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   var $ = function (id) { return document.getElementById(id); };
   document.title = cfg.brandTitle;
   // ---------- toast
@@ -28,6 +30,8 @@
     var go = e.target.closest("[data-go]");
     if (go) { show(go.dataset.go); if (go.dataset.go === "coloring") openPicker(); return; }
     var sh = e.target.closest("[data-sheet]"); if (sh) { openSheet(sh.dataset.sheet); return; }
+    var wn = e.target.closest("[data-open-page]");
+    if (wn) { closeSheets(); openPage(wn.dataset.openPage); return; }
     if (e.target.closest("[data-close]") || e.target.id === "backdrop") closeSheets();
   });
   function openSheet(id) { closeSheets(); $("backdrop").hidden = false; $(id).hidden = false; if (id === "ideasSheet") openIdeas(); }

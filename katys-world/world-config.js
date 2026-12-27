@@ -4,7 +4,7 @@ window.WORLD_CONFIG = {
   "brandTitle": "Katy's World",
   "shortName": "Katy's World",
   "basePath": "/katys-world/",
-  "buildVersion": "2026-12-27-katys-world-3",
+  "buildVersion": "2026-12-27-katys-world-4",
   "storagePrefix": "katysWorld_",
   "legacyKeyMap": {},
   "swCachePrefix": "katysWorld",

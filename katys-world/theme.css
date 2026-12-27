@@ -219,3 +219,12 @@ body.dark .apptitle { color: #f6dbe6; } body.dark .iconbtn { background: rgba(25
 
 .hb-tabs .tab { background: #fff; color: #5b2a45; border: 1px solid rgba(91,42,69,0.22); }
 .hb-tabs .tab.on { background: #5b2a45; color: #fff; border-color: #5b2a45; }
+
+/* What's New Try Now alignment: cards stretch, buttons share one baseline */
+.wn-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; align-items: stretch; }
+.wn-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,0.72); }
+.wn-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 10px; }
+.wn-card strong { font-size: 13px; line-height: 1.2; color: var(--plum); }
+.wn-card span { font-size: 12px; line-height: 1.25; color: var(--muted); }
+.wn-try-now { margin-top: auto; width: 100%; }
+@media (min-width: 700px) { .wn-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
