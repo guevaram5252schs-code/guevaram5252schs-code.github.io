@@ -1,0 +1,86 @@
+/* Shot Coach — court-w2.css (build 2026-12-23-shot-coach-duo-2) */
+.court-btn[aria-pressed="true"] { border-color: #00ff87; box-shadow: 0 0 10px rgba(0, 255, 135, 0.35); }
+
+.court-panel, .court-history {
+  position: absolute; z-index: 34;
+  left: 0; right: 0; bottom: 0; top: auto;
+  max-height: 92%;
+  display: flex; flex-direction: column; gap: 8px;
+  overflow-y: auto; overflow-x: hidden;
+  background: linear-gradient(180deg, #0c1322 0%, #070b12 100%);
+  border-top: 1.5px solid rgba(0, 255, 135, 0.4);
+  border-radius: 18px 18px 0 0;
+  padding: 12px calc(12px + var(--safe-r, 0px)) calc(12px + var(--safe-b, 0px)) calc(12px + var(--safe-l, 0px));
+  color: #f8fafc;
+}
+.court-history { z-index: 36; }
+.court-panel.hidden, .court-history.hidden { display: none !important; }
+.court-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.court-title { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: 0.04em; }
+.court-sub { margin: 2px 0 0; font-size: 11.5px; color: #9aa8bd; }
+.court-head-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.court-head .drawer-btn { min-height: 40px; }
+
+.court-svg-wrap { width: 100%; display: flex; justify-content: center; }
+#courtSvg { width: 100%; max-width: 520px; height: auto; display: block; touch-action: manipulation; }
+.court-spot { cursor: pointer; outline: none; }
+.spot-ring { fill: rgba(15, 23, 42, 0.92); stroke: rgba(148, 163, 184, 0.7); stroke-width: 2.5; }
+.court-spot.heat-hot .spot-ring { fill: rgba(0, 200, 110, 0.55); stroke: #00ff87; }
+.court-spot.heat-warm .spot-ring { fill: rgba(255, 184, 0, 0.45); stroke: #ffb800; }
+.court-spot.heat-cold .spot-ring { fill: rgba(255, 59, 92, 0.45); stroke: #ff3b5c; }
+.court-spot.selected .spot-ring { stroke: #ffffff; stroke-width: 5; }
+.court-spot text { text-anchor: middle; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: #f8fafc; pointer-events: none; }
+.spot-name { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; fill: #dbe5f3; }
+.spot-ma { font-size: 19px; font-weight: 900; }
+.spot-pct { font-size: 14px; font-weight: 800; fill: #e2e8f0; }
+
+.court-sel-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.court-sel { font-size: 14px; }
+.court-sel .stat-k { font-size: 10px; color: #9aa8bd; letter-spacing: 0.08em; margin-right: 4px; }
+.court-sel-stats { color: #00ff87; font-weight: 800; margin-left: 4px; }
+.court-totals { display: flex; gap: 10px; }
+.court-log-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+.court-log-row .res-btn { min-height: 48px; font-size: 16px; }
+.court-undo { min-height: 48px; min-width: 76px; }
+
+.drill-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.drill-btn { min-height: 42px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.9); color: #f8fafc; font-weight: 800; font-size: 13px; padding: 6px 6px; }
+.drill-btn.active { background: #00ff87; color: #04140b; border-color: #00ff87; }
+.drill-status { font-size: 13px; font-weight: 800; color: #dbe5f3; }
+.drill-bar { height: 8px; border-radius: 999px; background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(148, 163, 184, 0.25); overflow: hidden; }
+.drill-fill { height: 100%; width: 0; background: linear-gradient(90deg, #38bdf8, #00ff87); }
+.court-save { min-height: 46px; border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); color: #d9f1ff; font-weight: 800; font-size: 15px; }
+.court-save:disabled { opacity: 0.45; }
+
+.ch-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ch-totals div { background: #111a2e; border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 12px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; }
+.ch-totals b { font-size: 19px; font-weight: 900; }
+.ch-totals span { font-size: 10.5px; color: #9aa8bd; font-weight: 700; }
+.ch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ch-row { padding: 8px 10px; border-radius: 12px; background: #111a2e; border: 1px solid rgba(148, 163, 184, 0.24); }
+.ch-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 800; font-size: 13.5px; }
+.ch-sub { font-size: 13px; margin-top: 2px; }
+.ch-spots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ch-spot { font-size: 11px; font-weight: 800; padding: 3px 6px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.35); }
+.ch-spot.heat-hot { border-color: #00ff87; color: #00ff87; }
+.ch-spot.heat-warm { border-color: #ffb800; color: #ffb800; }
+.ch-spot.heat-cold { border-color: #ff3b5c; color: #ff8aa0; }
+.ch-badge { font-size: 11px; font-weight: 900; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.35); white-space: nowrap; }
+.ch-badge.pr { background: #00ff87; color: #04140b; border-color: #00ff87; }
+.ch-badge.up { color: #00ff87; border-color: rgba(0, 255, 135, 0.5); }
+.ch-badge.down { color: #ffb800; border-color: rgba(255, 184, 0, 0.5); }
+.ch-badge.first { color: #38bdf8; }
+.ch-empty { color: #9aa8bd; font-size: 13px; padding: 8px 0; }
+.ch-clear { min-height: 46px; border-radius: 12px; background: transparent; color: #ff3b5c; border: 1px solid rgba(255, 59, 92, 0.45); font-weight: 800; }
+.ch-clear.confirm { background: #ff3b5c; color: #fff; }
+
+/* iPhone Duo unfolded: chart lives in the right coach column, camera stays clear on the left */
+body[data-layout^="inner"] .court-panel,
+body[data-layout^="inner"] .court-history {
+  left: auto; right: 0; top: 0; bottom: 0; width: var(--panel-w);
+  max-height: none; border-radius: 0; border-top: none;
+  border-left: 1.5px solid rgba(0, 255, 135, 0.35);
+  padding-top: calc(12px + var(--safe-t, 0px));
+}
+body[data-layout^="inner"] #courtSvg { max-width: 100%; }
+body[data-layout="inner-landscape"] .court-panel { gap: 6px; }
