@@ -1,9 +1,10 @@
-/* Shot Coach v2 · 2K Basketball Trainer
+import { MakeMissEngine } from "./make-miss-engine.js";
+/* Shot Coach Pro v3 · Green Window Trainer
    Privacy: 100% on-device live camera + pose tracking only.
    Zero video/photo recording, zero canvas export, zero uploads, zero ads, zero TTS.
    Saved data is numbers-only in localStorage (shotCoach.session.v1). */
 
-const APP_VERSION = "2026-12-23-shot-coach-duo-m1";
+const APP_VERSION = "2026-12-27-shot-coach-pro-3";
 const STORAGE_KEY = "shotCoach.session.v1";
 const PREFS_KEY = "shotCoach.prefs.v1";
 const RELOAD_GUARD_KEY = "shotCoach.reloadedTo";
@@ -218,7 +219,7 @@ const GRADE_CODES = {
 const state = {
   mode: "jump", hand: "R", facing: "user", zoom: 1,
   lenses: [], lensIdx: 0, lensFront: true, lensLabel: "Front",
-  fit: "fit",            // "fit" = object-fit contain (default, full frame) | "fill" = cover
+  fit: "fill",           // Pro v3 default "fill" = object-fit cover (full-bleed) | "fit" = contain
   hwZoom: null,          // hardware zoom capabilities {min,max,step} or null
   hwApplied: 1,          // hardware zoom currently applied
   digitalScale: 1,       // client-side scale on top of hardware zoom
@@ -239,6 +240,7 @@ const state = {
   demoLms: null,
   view: "fit",           // Wide Basket View: "fit" | "wide" (wide = full frame, never cropped)
   hoopGuide: true,       // rim/backboard alignment guide overlay
+  autoMM: true,          // Auto Make/Miss (live frames only)
   layout: "outer",
 };
 
@@ -258,7 +260,7 @@ function loadSession() {
       if (p.hand === "R" || p.hand === "L") state.hand = p.hand;
       if (typeof p.sound === "boolean") Sound.enabled = p.sound;
       if (Number.isFinite(p.zoom) && p.zoom >= ZOOM_MIN && p.zoom <= ZOOM_MAX) state.zoom = normZoom(p.zoom);
-      if (p.fit === "fit" || p.fit === "fill") state.fit = p.fit;
+      if ((p.fit === "fit" || p.fit === "fill") && p.v3 === true) state.fit = p.fit;
       if (p.view === "fit" || p.view === "wide") state.view = p.view;
       if (typeof p.hoopGuide === "boolean") state.hoopGuide = p.hoopGuide;
     }
@@ -272,33 +274,23 @@ function saveSession() {
 }
 
 function savePrefs() {
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom, fit: state.fit, view: state.view, hoopGuide: state.hoopGuide })); } catch {}
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, hand: state.hand, sound: Sound.enabled, zoom: state.zoom, fit: state.fit, view: state.view, hoopGuide: state.hoopGuide, v3: true })); } catch {}
 }
 
 // ------------------------------------------------------------ Safe stage (dynamic HUD bounds)
 function safeStage() {
+  // Pro v3 floating HUD: reserve the session pill band at top and the slim bottom bar band.
+  const H = canvasH, W = canvasW;
   const stageR = $("stage").getBoundingClientRect();
-  const tb = document.querySelector(".top-bar").getBoundingClientRect();
-  const bb = document.querySelector(".bottom-hud").getBoundingClientRect();
-  const H = canvasH;
-  let top = tb.bottom - stageR.top;
-  const tk = $("takeoverBanner");
-  if (tk && !tk.classList.contains("hidden")) top = Math.max(top, tk.getBoundingClientRect().bottom - stageR.top);
-  // Always reserve the grade-callout slot so a release banner can never cover the figure.
-  const gc = $("gradeCallout");
-  if (gc) {
-    const wasHidden = gc.classList.contains("hidden");
-    if (wasHidden) { gc.style.visibility = "hidden"; gc.classList.remove("hidden"); }
-    const r = gc.getBoundingClientRect();
-    if (wasHidden) { gc.classList.add("hidden"); gc.style.visibility = ""; }
-    top = Math.max(top, r.bottom - stageR.top);
-  }
-  const sidePanel = state.layout !== "outer" && bb.left - stageR.left > canvasW * 0.4;
-  const bottom = sidePanel ? H : Math.min(H, bb.top - stageR.top);
+  let top = 12;
+  const pill = $("sessionPill");
+  if (pill) top = Math.max(top, pill.getBoundingClientRect().bottom - stageR.top);
+  const bb = $("bottomBar");
+  let bottom = H - 12;
+  if (bb) bottom = Math.min(bottom, bb.getBoundingClientRect().top - stageR.top);
   const pad = Math.max(8, Math.round(H * 0.018));
   top = clamp(top + pad, 0, H);
-  const right = sidePanel ? Math.min(canvasW, bb.left - stageR.left) - pad : canvasW - 8;
-  return { top, bottom: Math.max(top + 60, bottom - pad), left: 8, right: Math.max(right, 120) };
+  return { top, bottom: Math.max(top + 60, bottom - pad), left: 8, right: Math.max(W - 8, 120) };
 }
 
 // ------------------------------------------------------------ Grading & Coaching
@@ -552,7 +544,7 @@ async function applyZoomEngine() {
   const target = state.zoom;
   if (!state.camActive || !state.track) {
     state.hwApplied = 1;
-    state.digitalScale = target; // demo mode: visual stage zoom
+    state.digitalScale = Math.max(1, target); // demo mode: visual stage zoom, never below full frame
     applyZoom();
     return;
   }
@@ -568,23 +560,66 @@ async function applyZoomEngine() {
   } else {
     state.hwApplied = 1;
   }
-  state.digitalScale = clamp(target / (base * hw), 0.25, 8);
+  // Pro v3: never shrink the preview below the full frame (no CSS scale < 1).
+  state.digitalScale = clamp(target / (base * hw), 1, 8);
   applyZoom();
 }
 
+let zoomNoteTimer = null;
+function showZoomNote(msg) {
+  const el = $("zoomNote");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(zoomNoteTimer);
+  zoomNoteTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+// Pro v3: 0.5x only ever means a real ultra-wide lens (or hardware zoom < 1). Never a CSS shrink.
+async function findUltraWideDevice() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const hit = devs.find((d) => {
+      const l = (d.label || "").toLowerCase();
+      if (!l) return false;
+      if (/front|facetime|user|truedepth/.test(l) && !/back|rear/.test(l)) return false;
+      return /ultra|0[.,]5/.test(l);
+    });
+    return hit || null;
+  } catch { return null; }
+}
+
 async function setZoom(target) {
-  state.zoom = target;
-  // Lens hand-offs on the rear cameras.
-  if (state.camActive && !isFrontLens()) {
-    const cur = currentLens();
+  if (target < 1) {
+    await refreshLenses();
+    const uwDev = await findUltraWideDevice();
     const uw = findLensIdx(lensIsUltra);
-    const main = findLensIdx((l) => !l.front && /Main/.test(l.name));
-    if (target <= 0.5 && uw >= 0 && !lensIsUltra(cur)) {
+    const hwWide = !!(state.hwZoom && state.hwZoom.min < 1);
+    const onUltra = state.camActive && lensIsUltra(currentLens());
+    if (!uwDev && !hwWide && !onUltra) {
+      // No ultra-wide lens exposed: keep the 1.0x full frame.
+      state.zoom = 1;
+      state.digitalScale = Math.max(1, state.digitalScale);
+      savePrefs();
+      await applyZoomEngine();
+      syncControlLabels();
+      showZoomNote("Rotate landscape for full hoop");
+      return;
+    }
+    if (state.camActive && uwDev && uw >= 0 && !lensIsUltra(currentLens()) && !isFrontLens()) {
+      state.zoom = target;
       state.lensIdx = uw;
       savePrefs();
       await startCamera({ keepZoom: true });
       return;
     }
+  }
+  state.zoom = target;
+  // Lens hand-offs on the rear cameras.
+  if (state.camActive && !isFrontLens()) {
+    const cur = currentLens();
+    const main = findLensIdx((l) => !l.front && /Main/.test(l.name));
     if (target >= 1 && lensIsUltra(cur) && main >= 0 && !state.hwZoom) {
       state.lensIdx = main;
       savePrefs();
@@ -675,9 +710,9 @@ function applyLens() {
 function applyZoom() {
   const v = $("video");
   const mirror = isFrontLens();
-  const sc = state.camActive ? state.digitalScale : 1;
+  const sc = Math.max(1, state.camActive ? state.digitalScale : 1);
   v.style.transform = (mirror ? "scaleX(-1) " : "") + "scale(" + sc + ")";
-  const fill = state.fit === "fill" && state.view !== "wide";
+  const fill = state.fit === "fill";
   v.classList.toggle("fit-fill", fill);
   v.classList.toggle("fit-fit", !fill);
 }
@@ -689,7 +724,7 @@ function syncControlLabels() {
   $("handBtn").textContent = state.hand === "R" ? "✋ R" : "✋ L";
   $("soundBtn").textContent = Sound.enabled ? "🔊" : "🔇";
   $("soundBtn").setAttribute("aria-pressed", String(Sound.enabled));
-  $("camBtn").textContent = state.camActive ? "⏹ Stop" : "📷 Cam";
+  $("camBtn").textContent = state.camActive ? "⏹ Live" : "📷 Live";
   const fl = $("flipBtn");
   if (fl) {
     if (window.innerWidth <= 420) {
@@ -707,10 +742,10 @@ function syncControlLabels() {
   $("zoomOutBtn").disabled = state.zoom <= ZOOMS[0];
   $("zoomInBtn").disabled = state.zoom >= ZOOMS[ZOOMS.length - 1];
   const fill = state.fit === "fill";
-  $("fitBtn").textContent = fill ? "Fill" : "Fit";
+  $("fitBtn").textContent = "▣ Fill";
   $("fitBtn").setAttribute("aria-pressed", String(!fill));
   $("fitBtn").classList.toggle("fit-fill-on", fill);
-  $("fitCtrlBtn").textContent = fill ? "▣ Fill" : "▭ Fit";
+  $("fitCtrlBtn").textContent = "▭ Fit";
   $("fitCtrlBtn").classList.toggle("fit-fill-on", fill);
   syncDuoControls();
   applyZoom();
@@ -721,8 +756,9 @@ function syncControlLabels() {
 // (>=700px wide) uses a side-by-side coach panel so the basket viewport stays clear.
 function detectLayout() {
   const w = window.innerWidth, h = window.innerHeight;
-  if (w >= 700) return w > h ? "inner-landscape" : "inner-portrait";
-  return "outer";
+  // Pro v3: unfolded/inner only when BOTH dimensions are large, so outer landscape (e.g. 844x390) stays full-bleed.
+  if (w >= 700 && h >= 600) return w > h ? "inner-landscape" : "inner-portrait";
+  return w > h ? "outer-landscape" : "outer";
 }
 
 function applyLayout() {
@@ -730,7 +766,7 @@ function applyLayout() {
   state.layout = lay;
   document.body.dataset.layout = lay;
   const pill = $("layoutPill");
-  if (pill) pill.textContent = lay === "outer" ? "OUTER 5.4″" : lay === "inner-portrait" ? "INNER 7.6″" : "INNER 7.6″ ▭";
+  if (pill) pill.textContent = lay === "outer" ? "OUTER" : lay === "outer-landscape" ? "OUTER ▭" : lay === "inner-portrait" ? "INNER" : "INNER ▭";
   demoFit = null;
   resizeCanvas();
 }
@@ -776,16 +812,156 @@ function syncDuoControls() {
 }
 
 // Keep the hoop guide inside the visible camera area (between top bar and bottom HUD / left of side panel).
+// Actual rendered video content rect in stage coordinates, accounting for object-fit cover/contain,
+// intrinsic video aspect, and any CSS scale (>= 1) about the element center.
+function renderedVideoRect() {
+  const v = $("video");
+  const stageR = $("stage").getBoundingClientRect();
+  const ew = v.offsetWidth || stageR.width, eh = v.offsetHeight || stageR.height;
+  const ex = v.offsetLeft, ey = v.offsetTop;
+  let rect = { left: ex, top: ey, right: ex + ew, bottom: ey + eh };
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (state.camActive && vw && vh) {
+    const fit = getComputedStyle(v).objectFit;
+    const sc = fit === "cover" ? Math.max(ew / vw, eh / vh) : Math.min(ew / vw, eh / vh);
+    const dw = vw * sc, dh = vh * sc;
+    const ox = ex + (ew - dw) / 2, oy = ey + (eh - dh) / 2;
+    rect = { left: ox, top: oy, right: ox + dw, bottom: oy + dh };
+  }
+  const k = state.camActive ? Math.max(1, state.digitalScale || 1) : 1;
+  if (k !== 1) {
+    const cx = ex + ew / 2, cy = ey + eh / 2;
+    rect = { left: cx + (rect.left - cx) * k, top: cy + (rect.top - cy) * k, right: cx + (rect.right - cx) * k, bottom: cy + (rect.bottom - cy) * k };
+  }
+  // Visible portion = intersection with the video element box (and stage).
+  const vis = {
+    left: Math.max(rect.left, ex, 0), top: Math.max(rect.top, ey, 0),
+    right: Math.min(rect.right, ex + ew, stageR.width), bottom: Math.min(rect.bottom, ey + eh, stageR.height),
+  };
+  vis.width = vis.right - vis.left; vis.height = vis.bottom - vis.top;
+  return vis;
+}
+
+// Keep the hoop guide inside the visible rendered video frame (never in a letterbox bar).
+const RIM_ANCHOR_KEY = "shotCoach.rimAnchor.v1";
+let rimAnchor = null; // normalized to rendered video rect: { nx, ny, nw } (rim center + rim width)
+try {
+  const ra = JSON.parse(localStorage.getItem(RIM_ANCHOR_KEY) || "null");
+  if (ra && [ra.nx, ra.ny, ra.nw].every((v) => Number.isFinite(v))) rimAnchor = ra;
+} catch {}
+function saveRimAnchor() { try { if (rimAnchor) localStorage.setItem(RIM_ANCHOR_KEY, JSON.stringify(rimAnchor)); else localStorage.removeItem(RIM_ANCHOR_KEY); } catch {} }
+
+// Union bounds of the guide box, its dashed backboard and its label, relative to the guide's own box.
+function hoopGuideExtent(guide) {
+  const g = guide.getBoundingClientRect();
+  let left = g.left, right = g.right, top = g.top, bottom = g.bottom;
+  guide.querySelectorAll(".hoop-backboard, .hoop-label, .hoop-rim, .hoop-net").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    left = Math.min(left, r.left); right = Math.max(right, r.right);
+    top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom);
+  });
+  return { dl: left - g.left, dr: right - g.right, dt: top - g.top, db: bottom - g.bottom, w: g.width, h: g.height };
+}
+
 function positionHoopGuide() {
   const guide = $("hoopGuide");
   if (!guide || guide.classList.contains("hidden")) return;
-  const safe = safeStage();
-  const h = Math.max(80, safe.bottom - safe.top);
-  const w = safe.right - safe.left;
-  const gw = clamp(Math.min(w * 0.30, h * 0.34), 70, 210);
+  const vr = renderedVideoRect();
+  const h = Math.max(60, vr.height);
+  const w = Math.max(60, vr.width);
+  let gw = clamp(Math.min(w * 0.26, h * 0.30), 60, 210);
+  if (rimAnchor && Number.isFinite(rimAnchor.nw)) {
+    // user-sized anchor: guide width chosen so the rim (~56% of guide width) matches the stored rim width
+    gw = clamp((rimAnchor.nw * vr.width) / 0.56, 60, 240);
+  }
   guide.style.width = gw + "px";
-  guide.style.left = Math.round(safe.left + w * 0.06) + "px";
-  guide.style.top = Math.round(safe.top + h * 0.10) + "px";
+  const gh = gw * (4.2 / 4) + 14; // guide box + label
+  const stageR = $("stage").getBoundingClientRect();
+  const pill = $("sessionPill");
+  const pillR = pill ? pill.getBoundingClientRect() : null;
+  let left, top;
+  if (rimAnchor) {
+    left = vr.left + rimAnchor.nx * vr.width - gw / 2;
+    top = vr.top + rimAnchor.ny * vr.height - gh * 0.56;
+  } else {
+    left = vr.left + w * 0.5 - gw / 2;
+    top = vr.top + h * 0.015;
+  }
+  left = clamp(left, vr.left + 2, vr.right - gw - 2);
+  top = clamp(top, vr.top + 2, vr.bottom - gh - 2);
+  guide.style.left = Math.round(left) + "px";
+  guide.style.top = Math.round(top) + "px";
+  // Strict >= 8px clearance from the top-left stat pill (including dashed backboard + label extents).
+  if (pillR) {
+    const ext = hoopGuideExtent(guide);
+    const GAP = 8;
+    const pillL = pillR.left - stageR.left, pillRgt = pillR.right - stageR.left;
+    const pillT = pillR.top - stageR.top, pillB = pillR.bottom - stageR.top;
+    const gL = left + ext.dl, gR = left + gw + ext.dr, gT = top + ext.dt, gB = top + gh + ext.db;
+    const vOverlap = gT < pillB + GAP && gB > pillT - GAP;
+    const hOverlap = gL < pillRgt + GAP && gR > pillL - GAP;
+    if (vOverlap && hOverlap) {
+      const rightCandidate = pillRgt + GAP - ext.dl;
+      const belowCandidate = pillB + GAP - ext.dt;
+      if (rimAnchor && belowCandidate + gh + ext.db <= vr.bottom - 2) {
+        // User-placed Rim Anchor: keep the rim's horizontal position on the tap; move below the pill instead.
+        top = belowCandidate;
+      } else if (rightCandidate + gw + ext.dr <= vr.right - 2) {
+        left = rightCandidate;
+      } else {
+        top = pillB + GAP - ext.dt;
+      }
+      left = clamp(left, vr.left + 2 - Math.min(0, ext.dl), vr.right - gw - 2);
+      top = clamp(top, vr.top + 2, vr.bottom - gh - 2);
+      guide.style.left = Math.round(left) + "px";
+      guide.style.top = Math.round(top) + "px";
+    }
+  }
+  if (rimAnchor) clampRimAnchorBounds(guide, stageR, vr, pillR);
+  if (typeof syncRimAnchorToEngine === "function") syncRimAnchorToEngine();
+}
+
+// D3: keep a user-placed Rim Anchor (box + dashed backboard + "HOOP GUIDE" label + Lock button)
+// fully inside the viewport / video rect, >= 8px above the bottom bar and clear of the top stat pill.
+function clampRimAnchorBounds(guide, stageR, vr, pillR) {
+  const GAP = 8;
+  const lock = $("rimLockBtn");
+  const lockVisible = lock && !lock.classList.contains("hidden");
+  const lockH = lockVisible ? (lock.getBoundingClientRect().height || 32) + 6 : 0;
+  const ext = hoopGuideExtent(guide);
+  const g = guide.getBoundingClientRect();
+  let eL = g.left - stageR.left + ext.dl, eR = g.left - stageR.left + g.width + ext.dr;
+  let eT = g.top - stageR.top + ext.dt, eB = g.top - stageR.top + g.height + ext.db + lockH;
+  const minL = Math.max(0, vr.left) + 2;
+  const maxR = Math.min(window.innerWidth, stageR.width, vr.right) - 2;
+  let minT = Math.max(0, vr.top) + 2;
+  const bb = $("bottomBar");
+  let maxB = Math.min(stageR.height, vr.bottom) - 2;
+  if (bb && !bb.classList.contains("hidden")) maxB = Math.min(maxB, bb.getBoundingClientRect().top - stageR.top - GAP);
+  const cue = $("gradeCallout");
+  if (cue && !cue.classList.contains("hidden")) {
+    const cr = cue.getBoundingClientRect();
+    if (cr.width && cr.top - stageR.top > stageR.height * 0.5) maxB = Math.min(maxB, cr.top - stageR.top - 4);
+  }
+  let dx = 0, dy = 0;
+  if (eR > maxR) dx = maxR - eR;
+  if (eL + dx < minL) dx = minL - eL;
+  if (pillR) {
+    const pillL = pillR.left - stageR.left, pillRgt = pillR.right - stageR.left;
+    const pillT = pillR.top - stageR.top, pillB = pillR.bottom - stageR.top;
+    const hOver = eL + dx < pillRgt + GAP && eR + dx > pillL - GAP;
+    const vOver = eT < pillB + GAP && eB > pillT - GAP;
+    if (hOver && vOver) dy = pillB + GAP - eT;   // slide below the stat pill, keep horizontal position
+  }
+  if (eB + dy > maxB) dy = maxB - eB;
+  if (eT + dy < minT) dy = minT - eT;
+  if (dx || dy) {
+    const curL = parseFloat(guide.style.left) || 0, curT = parseFloat(guide.style.top) || 0;
+    guide.style.left = Math.round(curL + dx) + "px";
+    guide.style.top = Math.round(curT + dy) + "px";
+  }
+  if (lockVisible && typeof positionRimLock === "function") positionRimLock();
 }
 
 async function setView(view) {
@@ -806,18 +982,214 @@ function toggleHoopGuide() {
 }
 
 // ------------------------------------------------------------ Make / Miss result logging (numbers only, on-device)
+function shotId(s) {
+  if (typeof s.sid !== "number") s.sid = Date.now() * 1000 + (s.n || 0);
+  return s.sid;
+}
+
+// Mirror a shot's result into the v2 court chart in place (same shot id => update / flip / clear, never a new attempt).
+function syncCourtResult(s) {
+  try {
+    const c = window.__shotCoachCourt;
+    if (c && c.syncShotResult) c.syncShotResult(shotId(s), s.r == null ? null : s.r);
+  } catch {}
+}
+
+function speakCue(text) {
+  try { if (window.__shotCoachV3 && window.__shotCoachV3.speak) window.__shotCoachV3.speak(text); } catch {}
+}
+
+function refreshV3() {
+  try { if (window.__shotCoachV3 && window.__shotCoachV3.refresh) window.__shotCoachV3.refresh(); } catch {}
+}
+
+function targetShotIndex() {
+  // D5: manual Made / Miss always targets the LATEST shot. An older shot the user cleared earlier
+  // must never steal a later tap (e.g. Demo, Made, Made(clear), Demo, Made, Miss -> flips shot 2).
+  return state.shots.length - 1;
+}
+
 function markResult(outcome) {
-  // Tag the most recent shot that has no result yet; otherwise the latest shot (lets Michael correct a tap).
-  let idx = -1;
-  for (let i = state.shots.length - 1; i >= 0; i--) { if (state.shots[i].r == null) { idx = i; break; } }
-  if (idx < 0) idx = state.shots.length - 1;
+  const idx = targetShotIndex();
   if (idx < 0) { showToast("Take a shot first (▶ Demo or live), then tap Made / Miss."); setTimeout(() => showToast(""), 2200); return; }
   const s = state.shots[idx];
   s.r = s.r === outcome ? null : outcome;   // tap again to clear
+  s.manual = true;
+  s.manualAt = performance.now();                          // manual tap always wins over auto for that shot
+  saveSession();
+  syncCourtResult(s);
+  updateHudNumbers(null);
+  renderLogDrawer();
+  speakCue(outcome === "made" ? "Made" : "Miss");
+  hideAutoPill();
+  refreshV3();
+}
+
+// ------------------------------------------------------------ Auto Make/Miss (live frames only, numbers only)
+let autoPillTimer = null;
+let autoPillShot = null;
+
+function hideAutoPill() {
+  const pill = $("autoPill");
+  if (pill) pill.classList.add("hidden");
+  clearTimeout(autoPillTimer);
+  autoPillShot = null;
+}
+
+function showAutoPill(shot, kind, text) {
+  const pill = $("autoPill");
+  if (!pill) return;
+  autoPillShot = shot;
+  pill.dataset.kind = kind;
+  $("autoPillText").textContent = text;
+  const uncertain = kind === "uncertain";
+  $("autoFlipBtn").classList.toggle("hidden", uncertain);
+  $("autoUndoBtn").classList.toggle("hidden", uncertain);
+  $("autoMadeBtn").classList.toggle("hidden", !uncertain);
+  $("autoMissBtn").classList.toggle("hidden", !uncertain);
+  if (!uncertain && shot) $("autoFlipBtn").textContent = shot.r === "made" ? "Flip to Miss" : "Flip to Make";
+  pill.classList.remove("hidden");
+  positionAutoPill();
+  clearTimeout(autoPillTimer);
+  autoPillTimer = setTimeout(() => { pill.classList.add("hidden"); autoPillShot = null; }, 4000);
+}
+
+// Keep the auto pill in the bottom band, left side, above the cue banner / bottom bar.
+function positionAutoPill() {
+  const pill = $("autoPill");
+  if (!pill || pill.classList.contains("hidden")) return;
+  const stageR = $("stage").getBoundingClientRect();
+  let lower = stageR.height;
+  const bb = $("bottomBar");
+  if (bb) lower = Math.min(lower, bb.getBoundingClientRect().top - stageR.top);
+  const cue = $("gradeCallout");
+  if (cue && !cue.classList.contains("hidden")) lower = Math.min(lower, cue.getBoundingClientRect().top - stageR.top);
+  pill.style.bottom = Math.round(stageR.height - lower + 8) + "px";
+  pill.style.left = "";
+  if (lastMeterRect) {
+    const pr = pill.getBoundingClientRect();
+    const m = { left: stageR.left + lastMeterRect.left, right: stageR.left + lastMeterRect.right, top: stageR.top + lastMeterRect.top, bottom: stageR.top + lastMeterRect.bottom };
+    const overlaps = pr.left < m.right && pr.right > m.left && pr.top < m.bottom && pr.bottom > m.top;
+    if (overlaps) {
+      const wantLeft = m.right + 8;
+      if (wantLeft + pr.width <= stageR.right - 8) pill.style.left = Math.round(wantLeft - stageR.left) + "px";
+      else pill.style.bottom = Math.round(stageR.bottom - m.top + 8) + "px";
+    }
+  }
+}
+
+function applyAutoResult(outcome, meta) {
+  meta = meta || {};
+  let idx = -1;
+  if (state.shots.length && state.shots[state.shots.length - 1].r == null) idx = state.shots.length - 1;
+  if (idx < 0 && state.shots.length) {
+    const last = state.shots[state.shots.length - 1];
+    // Manual tap always wins over auto for THAT shot: if the user just tagged the latest pose shot by hand
+    // and no newer shot is waiting, this auto decision belongs to that same shot -> ignore it.
+    // A manual answer to an UNCERTAIN prompt, or an older manual tag, does not block the next shot.
+    if (last.manual && !last.auto && !last.autoOnly && !last.uncertainAnswer && Number.isFinite(last.manualAt) && performance.now() - last.manualAt < 4000) return null;
+  }
+  if (idx < 0) {
+    // No pose-graded shot waiting: record a numbers-only auto shot so the result is counted once.
+    state.shots.push({ n: state.shots.length + 1, g: "GR", ms: 0, el: 0, rel: 0, dip: 0, form: 0, m: state.mode === "jump" ? 1 : 0, autoOnly: true, autoCreated: true });
+    idx = state.shots.length - 1;
+  }
+  const s = state.shots[idx];
+  s.r = outcome;
+  s.auto = true;
+  s.autoLogged = true;   // this result was written by Auto Make/Miss (Undo may remove an auto-created shot)
+  if (Number.isFinite(meta.conf)) s.conf = Math.round(meta.conf * 100) / 100;
+  if (Number.isFinite(meta.arc)) s.arc = Math.round(meta.arc);
+  saveSession();
+  syncCourtResult(s);
+  updateHudNumbers(null);
+  renderLogDrawer();
+  refreshV3();
+  return s;
+}
+
+function handleAutoEvent(out) {
+  if (!out || !out.event || !state.autoMM) return;
+  const meta = { conf: out.confidence, arc: out.entryAngleDeg };
+  const reason = String(out.reason || "");
+  if (out.event === "MAKE" && out.confidence >= 0.7) {
+    const s = applyAutoResult("made", meta);
+    if (!s) return;
+    const swish = /swish/.test(reason) || (/net/.test(reason) && !/rim/.test(reason) && !/backboard/.test(reason));
+    showAutoPill(s, "make", swish ? "✓ SWISH" : "✓ MAKE");
+    let say = swish ? "Swish!" : "Make!";
+    if (!swish && Number.isFinite(out.entryAngleDeg)) say += " Arc " + Math.round(out.entryAngleDeg) + " degrees.";
+    speakCue(say);
+  } else if (out.event === "MISS" && out.confidence >= 0.7) {
+    const s = applyAutoResult("miss", meta);
+    if (!s) return;
+    showAutoPill(s, "miss", "✗ MISS");
+    speakCue("Miss.");
+  } else if (out.event === "UNCERTAIN") {
+    // Never auto-write stats: ask for a manual Made / Miss.
+    let idx = -1;
+    if (state.shots.length && state.shots[state.shots.length - 1].r == null) idx = state.shots.length - 1;
+    if (idx < 0) {
+      // No untagged shot waiting: this is a new shot. Give it its own untagged entry so the manual
+      // Made / Miss answer never rewrites the previous shot's result.
+      state.shots.push({ n: state.shots.length + 1, g: "GR", ms: 0, el: 0, rel: 0, dip: 0, form: 0, m: state.mode === "jump" ? 1 : 0, autoOnly: true, autoCreated: true, pendingUncertain: true });
+      idx = state.shots.length - 1;
+    }
+    showAutoPill(state.shots[idx], "uncertain", "Make or Miss? Tap");
+    $("madeBtn").classList.add("attn");
+    $("missBtn").classList.add("attn");
+    setTimeout(() => { $("madeBtn").classList.remove("attn"); $("missBtn").classList.remove("attn"); }, 4000);
+    speakCue("Make or miss?");
+  }
+}
+
+function autoFlip() {
+  const s = autoPillShot;
+  if (!s || s.r == null) return;
+  s.r = s.r === "made" ? "miss" : "made";
+  s.corrected = true;
+  saveSession(); syncCourtResult(s); updateHudNumbers(null); renderLogDrawer();
+  speakCue(s.r === "made" ? "Made" : "Miss");
+  showAutoPill(s, s.r === "made" ? "make" : "miss", s.r === "made" ? "✓ MAKE" : "✗ MISS");
+  refreshV3();
+}
+
+function autoUndo() {
+  const s = autoPillShot;
+  if (!s) { hideAutoPill(); return; }          // double-undo: pill already consumed -> no-op
+  const i = state.shots.indexOf(s);
+  if (i < 0) { hideAutoPill(); return; }
+  // Remove this shot's court entry (attempts + makes) in place.
+  s.r = null;
+  syncCourtResult(s);
+  if (s.autoCreated && s.autoLogged) {
+    // D1: the shot entry itself was created by Auto Make/Miss -> remove it so the attempt disappears
+    // (1/1 -> 0/0, 1/2 -> 0/1). Pose-graded or manual shots are never deleted, only untagged.
+    state.shots.splice(i, 1);
+    state.shots.forEach((x, k) => { x.n = k + 1; });
+  }
+  s.autoLogged = false;
+  hideAutoPill();                               // clears autoPillShot so a second Undo cannot remove anything else
   saveSession();
   updateHudNumbers(null);
   renderLogDrawer();
+  refreshV3();
 }
+
+function autoManual(outcome) {
+  const pillShot = autoPillShot;
+  hideAutoPill();
+  const idx = pillShot && state.shots.includes(pillShot) ? state.shots.indexOf(pillShot) : targetShotIndex();
+  $("madeBtn").classList.remove("attn"); $("missBtn").classList.remove("attn");
+  if (idx < 0) return;
+  const s = state.shots[idx];
+  if (s.r === outcome) { refreshV3(); return; }
+  s.r = outcome; s.manual = true; s.manualAt = performance.now(); s.uncertainAnswer = true;
+  saveSession(); syncCourtResult(s); updateHudNumbers(null); renderLogDrawer();
+  speakCue(outcome === "made" ? "Made" : "Miss");
+  refreshV3();
+}
+
 
 function resultCounts() {
   const made = state.shots.filter((s) => s.r === "made").length;
@@ -1143,7 +1515,7 @@ function computeDemoFit() {
   const lw = maxX - minX, lh = maxY - minY;
   const availH = safe.bottom - safe.top;
   const availW = safe.right - safe.left;
-  // Keep room beside the figure for the 2K meter.
+  // Keep room beside the figure for the Pro Shot Meter.
   const meterRoom = clamp(availH * 0.42, 70, 150);
   const scale = Math.min((availH * 0.94) / lh, (availW - meterRoom) / lw, availH * 0.92);
   const figH = lh * scale;
@@ -1246,16 +1618,182 @@ function videoMapper(mirrored) {
 }
 const normMapper = (p) => ({ x: p.x * canvasW, y: p.y * canvasH, v: p.visibility ?? 1 });
 
+// Pro v3 demo stage: full-bleed gym — wall, hardwood floor in perspective, painted key, hoop on the left.
 function drawCourtBackdrop() {
   if (state.camActive) return;
-  const safe = safeStage();
+  const W = canvasW, H = canvasH;
+  const landscape = W > H;
+  const horizon = landscape ? H * 0.30 : H * 0.34;
   ctx.save();
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.10)";
-  ctx.lineWidth = 1.5;
-  const cx = canvasW * 0.5, cy = (safe.top + safe.bottom) / 2;
+  // wall
+  const wall = ctx.createLinearGradient(0, 0, 0, horizon);
+  wall.addColorStop(0, "#1d2a44");
+  wall.addColorStop(1, "#2c3d5e");
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, W, horizon + 1);
+  // wall panels / padding
+  ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
+  const pw = Math.max(60, W / 7);
+  for (let x = 0; x < W; x += pw) ctx.fillRect(x + 2, horizon * 0.18, pw - 4, horizon * 0.62);
+  ctx.fillStyle = "rgba(8, 14, 26, 0.55)";
+  ctx.fillRect(0, horizon - Math.max(10, H * 0.025), W, Math.max(10, H * 0.025));
+  // hardwood floor
+  const floor = ctx.createLinearGradient(0, horizon, 0, H);
+  floor.addColorStop(0, "#b9793f");
+  floor.addColorStop(0.55, "#c98a4b");
+  floor.addColorStop(1, "#a86a34");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, horizon, W, H - horizon);
+  // planks (perspective lines converging to center vanishing point)
+  const vx = W * 0.5, vy = horizon - H * 0.6;
+  ctx.strokeStyle = "rgba(80, 42, 14, 0.22)";
+  ctx.lineWidth = 1;
+  for (let i = -14; i <= 14; i++) {
+    const fx = vx + i * (W / 9);
+    ctx.beginPath(); ctx.moveTo(vx + (fx - vx) * 0.02, horizon); ctx.lineTo(fx, H); ctx.stroke();
+  }
+  // horizontal board seams
+  ctx.strokeStyle = "rgba(80, 42, 14, 0.16)";
+  for (let k = 1; k < 16; k++) {
+    const t = k / 16;
+    const y = horizon + (H - horizon) * t * t;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // painted key / free-throw lane in perspective (left side under the hoop)
+  const keyTop = horizon + (H - horizon) * 0.10;
+  const keyBot = horizon + (H - horizon) * 0.62;
+  ctx.fillStyle = "rgba(30, 90, 160, 0.42)";
   ctx.beginPath();
-  ctx.arc(cx, cy, Math.min(canvasW, safe.bottom - safe.top) * 0.42, 0, Math.PI * 2);
+  ctx.moveTo(W * 0.02, keyTop); ctx.lineTo(W * 0.30, keyTop);
+  ctx.lineTo(W * 0.40, keyBot); ctx.lineTo(-W * 0.04, keyBot);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.lineWidth = 2.5;
   ctx.stroke();
+  // free throw circle
+  ctx.beginPath();
+  ctx.ellipse(W * 0.18, keyBot, W * 0.20, (keyBot - keyTop) * 0.16, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // three-point arc
+  ctx.beginPath();
+  ctx.ellipse(W * 0.10, horizon + (H - horizon) * 0.30, W * 0.62, (H - horizon) * 0.62, 0, -0.15, Math.PI * 0.62);
+  ctx.stroke();
+  // baseline
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.beginPath(); ctx.moveTo(0, horizon + (H - horizon) * 0.06); ctx.lineTo(W, horizon + (H - horizon) * 0.06); ctx.stroke();
+
+  // hoop assembly on the left: pole, backboard, square, rim, net
+  const bx = landscape ? W * 0.15 : Math.max(46, W * 0.12);
+  const by = horizon - H * (landscape ? 0.20 : 0.17);
+  const bw = clamp(W * (landscape ? 0.13 : 0.24), 70, 170);
+  const bh = bw * 0.66;
+  ctx.fillStyle = "#475569";
+  ctx.fillRect(bx - bw * 0.04, by + bh * 0.2, bw * 0.08, horizon + (H - horizon) * 0.05 - by);
+  ctx.fillStyle = "rgba(235, 242, 250, 0.88)";
+  ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 4); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#e2541b"; ctx.lineWidth = 3;
+  ctx.strokeRect(bx - bw * 0.17, by - bh * 0.05, bw * 0.34, bh * 0.42);
+  const rimY = by + bh * 0.40;
+  ctx.strokeStyle = "#f97316"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(bx, rimY, bw * 0.22, bw * 0.06, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.85)"; ctx.lineWidth = 1.4;
+  const netH = bw * 0.26;
+  for (let i = -3; i <= 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(bx + i * bw * 0.065, rimY + 2);
+    ctx.lineTo(bx + i * bw * 0.04, rimY + netH);
+    ctx.stroke();
+  }
+  for (let j = 1; j <= 2; j++) {
+    const yy = rimY + (netH * j) / 3;
+    const half = bw * 0.2 - j * bw * 0.025;
+    ctx.beginPath(); ctx.moveTo(bx - half, yy); ctx.lineTo(bx + half, yy); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Filled, realistic-looking demo shooter drawn from the demo pose landmarks (jersey, shorts, limbs, ball).
+function drawDemoShooter(lms, map, t) {
+  if (!lms || lms.length < 33) return;
+  const P = (i) => map(lms[i]);
+  const sh = { x: (P(11).x + P(12).x) / 2, y: (P(11).y + P(12).y) / 2 };
+  const hip = { x: (P(23).x + P(24).x) / 2, y: (P(23).y + P(24).y) / 2 };
+  const torsoH = Math.max(20, Math.hypot(sh.x - hip.x, sh.y - hip.y));
+  const limb = (a, b, w, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  };
+  const skin = "#c98b62", skinDark = "#a86f4b";
+  const jersey = "#1f6feb", jerseyDark = "#174ea6", shorts = "#123a7a";
+  ctx.save();
+  // shadow on floor
+  const ank = { x: (P(27).x + P(28).x) / 2, y: Math.max(P(27).y, P(28).y) + torsoH * 0.08 };
+  ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+  ctx.beginPath(); ctx.ellipse(ank.x, ank.y, torsoH * 0.55, torsoH * 0.10, 0, 0, Math.PI * 2); ctx.fill();
+  // legs + shoes
+  for (const [Hh, K, A, T, col] of [[24, 26, 28, 32, skinDark], [23, 25, 27, 31, skin]]) {
+    limb(P(Hh), P(K), torsoH * 0.24, shorts);
+    limb(P(K), P(A), torsoH * 0.17, col);
+    limb(P(A), P(T), torsoH * 0.12, "#f8fafc");
+  }
+  // shorts
+  ctx.fillStyle = shorts;
+  ctx.beginPath();
+  ctx.moveTo(hip.x - torsoH * 0.30, hip.y - torsoH * 0.10);
+  ctx.lineTo(hip.x + torsoH * 0.30, hip.y - torsoH * 0.10);
+  ctx.lineTo(hip.x + torsoH * 0.32, hip.y + torsoH * 0.42);
+  ctx.lineTo(hip.x - torsoH * 0.32, hip.y + torsoH * 0.42);
+  ctx.closePath(); ctx.fill();
+  // guide arm (far side)
+  const isR = state.hand === "R";
+  const gS = isR ? 11 : 12, gE = isR ? 13 : 14, gW = isR ? 15 : 16;
+  limb(P(gS), P(gE), torsoH * 0.15, skinDark);
+  limb(P(gE), P(gW), torsoH * 0.13, skinDark);
+  // torso jersey
+  ctx.fillStyle = jersey;
+  ctx.beginPath();
+  ctx.moveTo(sh.x - torsoH * 0.30, sh.y - torsoH * 0.04);
+  ctx.lineTo(sh.x + torsoH * 0.30, sh.y - torsoH * 0.04);
+  ctx.lineTo(hip.x + torsoH * 0.27, hip.y + torsoH * 0.02);
+  ctx.lineTo(hip.x - torsoH * 0.27, hip.y + torsoH * 0.02);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.font = "900 " + Math.round(torsoH * 0.30) + "px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("7", (sh.x + hip.x) / 2, (sh.y + hip.y) / 2 + torsoH * 0.05);
+  // neck + head
+  const nose = P(0);
+  limb({ x: sh.x, y: sh.y }, { x: nose.x + torsoH * 0.02, y: nose.y + torsoH * 0.12 }, torsoH * 0.14, skin);
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(nose.x + torsoH * 0.03, nose.y - torsoH * 0.02, torsoH * 0.19, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#2b1d14";
+  ctx.beginPath(); ctx.arc(nose.x + torsoH * 0.06, nose.y - torsoH * 0.08, torsoH * 0.18, Math.PI * 0.95, Math.PI * 1.95); ctx.fill();
+  // shooting arm
+  const sS = isR ? 12 : 11, sE = isR ? 14 : 13, sW = isR ? 16 : 15;
+  limb(P(sS), P(sE), torsoH * 0.17, skin);
+  limb(P(sE), P(sW), torsoH * 0.14, skin);
+  // ball: in hand until release, then arcs toward the hoop
+  const wr = P(sW);
+  const br = torsoH * 0.20;
+  let bx = wr.x - br * 0.6, by = wr.y - br * 0.7;
+  const released = t >= 0.70;
+  if (released) {
+    const k = clamp((t - 0.70) / 0.30, 0, 1);
+    const hx = canvasW * (canvasW > canvasH ? 0.17 : 0.20);
+    const horizon = canvasH * (canvasW > canvasH ? 0.30 : 0.34);
+    const hy = horizon - canvasH * (canvasW > canvasH ? 0.20 : 0.17) + br;
+    bx = lerp(bx, hx, k);
+    by = lerp(by, hy, k) - Math.sin(k * Math.PI) * torsoH * 0.9;
+  }
+  const bg = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.3, br * 0.2, bx, by, br);
+  bg.addColorStop(0, "#f6a15a"); bg.addColorStop(1, "#c2571b");
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(60, 25, 5, 0.7)"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx - br, by); ctx.lineTo(bx + br, by); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx, by - br); ctx.lineTo(bx, by + br); ctx.stroke();
   ctx.restore();
 }
 
@@ -1348,32 +1886,54 @@ function drawSkeleton(lms, map) {
   return box;
 }
 
-function draw2KShotMeter(nowMs, box, facingDir) {
-  const safe = safeStage();
-  const safeH = safe.bottom - safe.top;
-  let radius, cx, cy;
-  if (box) {
-    radius = clamp(box.h * 0.42, 46, Math.min(118, safeH * 0.40));
-    // Place meter on the side opposite the hoop direction (behind the shooter), else on shooting-hand side.
-    let side;
-    if (facingDir === -1) side = 1;       // shooting left -> meter to the right
-    else if (facingDir === 1) side = -1;  // shooting right -> meter to the left
-    else side = state.hand === "R" ? 1 : -1;
-    const gap = clamp(box.h * 0.12, 10, 40);
-    cx = side > 0 ? box.maxX + gap + radius * 0.55 : box.minX - gap - radius * 0.55;
-    // If no room on that side, flip.
-    if (cx + radius * 0.75 > safe.right || cx - radius * 0.75 < safe.left) {
-      cx = side > 0 ? box.minX - gap - radius * 0.55 : box.maxX + gap + radius * 0.55;
-    }
-    cy = box.minY + box.h * 0.36;
-  } else {
-    radius = clamp(safeH * 0.26, 46, 118);
-    cx = state.hand === "R" ? canvasW * 0.64 : canvasW * 0.36;
-    cy = (safe.top + safe.bottom) / 2;
+let lastMeterRect = null;
+// Pro v3: fixed HUD slot on the left edge, vertically centered, kept clear of the session pill,
+// the cue banner / bottom bar, and the central shooter torso zone.
+function proMeterSlot() {
+  const stageR = $("stage").getBoundingClientRect();
+  const W = canvasW, H = canvasH;
+  const pill = $("sessionPill");
+  const pillR = pill ? pill.getBoundingClientRect() : null;
+  const bb = $("bottomBar");
+  const bbTop = bb ? bb.getBoundingClientRect().top - stageR.top : H - 60;
+  const cue = $("gradeCallout");
+  let lower = bbTop;
+  if (cue && !cue.classList.contains("hidden")) lower = Math.min(lower, cue.getBoundingClientRect().top - stageR.top);
+  const landscape = W > H;
+  const torso = { left: W * 0.35, right: W * 0.65, top: H * 0.325, bottom: H * 0.675 };
+  let radius = landscape ? clamp(H * 0.17, 40, 70) : clamp(W * 0.15, 44, 64);
+  if (W >= 700 && H >= 600) radius = clamp(Math.min(W, H) * 0.085, 56, 84);
+  let ext = radius + 16; // stroke + glow margin
+  if (!landscape) {
+    // Narrow phones: shrink so the whole slot (left inset 4px) ends >= 4px before the torso zone.
+    const maxExt = Math.floor((torso.left - 8) / 2);
+    if (ext > maxExt) { ext = Math.max(30, maxExt); radius = Math.max(20, ext - 16); }
   }
-  const halfW = radius + 14;
-  cx = clamp(cx, safe.left + halfW, safe.right - halfW);
-  cy = clamp(cy, safe.top + radius + 12, safe.bottom - radius - 12);
+  let cx, cy;
+  if (landscape) {
+    // left edge, centered vertically
+    cx = (pillR ? 10 : 10) + ext;
+    cy = H * 0.52;
+    // keep below the session pill if they would collide horizontally
+    if (pillR) {
+      const pillBottom = pillR.bottom - stageR.top, pillRight = pillR.right - stageR.left;
+      if (cx - ext < pillRight && cy - ext < pillBottom + 6) cy = pillBottom + 6 + ext;
+    }
+    if (cy + ext + 14 > lower - 4) cy = lower - 4 - ext - 14;
+  } else {
+    // portrait: left side, just below the session pill, above the torso zone's vertical middle
+    cx = 4 + ext;
+    const pillBottom = pillR ? pillR.bottom - stageR.top : 100;
+    cy = pillBottom + 10 + ext;
+    if (cx + ext > torso.left) cx = Math.max(ext + 2, torso.left - ext - 2);
+  }
+  lastMeterRect = { left: cx - ext, top: cy - ext, right: cx + ext, bottom: cy + ext + 16 };
+  return { cx, cy, radius };
+}
+
+function drawProShotMeter(nowMs, box, facingDir) {
+  const slot = proMeterSlot();
+  const radius = slot.radius, cx = slot.cx, cy = slot.cy;
   lastMeterCenter = { x: cx, y: cy };
 
   const isRightSide = cx >= (box ? box.cx : canvasW / 2);
@@ -1466,7 +2026,7 @@ async function startCamera(opts) {
   $("startOverlay")?.classList.add("hidden");
   stopCamera();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    showToast("Camera unavailable in this browser — use ▶ Demo Shot to test the 2K HUD.");
+    showToast("Camera unavailable in this browser — use ▶ Demo Shot to test the Pro Shot Meter.");
     return;
   }
   try {
@@ -1523,9 +2083,10 @@ async function startCamera(opts) {
     state.hwZoom = readHwZoomCaps(state.track);
     state.hwApplied = 1;
     state.camActive = true;
+    syncAutoMMButton();
     // Rear start: open at Max Wide.
     if (!opts.keepZoom && !isFrontLens()) {
-      if (lensIsUltra(currentLens()) || (state.hwZoom && state.hwZoom.min < 1) || !currentLens().deviceId) state.zoom = 0.5;
+      if (lensIsUltra(currentLens()) || (state.hwZoom && state.hwZoom.min < 1)) state.zoom = 0.5;
       else state.zoom = 1;
     }
     if (!isFrontLens() && state.hwZoom && !opts.keepZoom && state.zoom <= 0.5) {
@@ -1555,7 +2116,7 @@ async function startCamera(opts) {
       $("statusPill").textContent = "TRACKING";
     }
   } catch {
-    showToast("Camera permission denied or unavailable. Tap ▶ Demo to test 2K Shot Meter.");
+    showToast("Camera permission denied or unavailable. Tap ▶ Demo to test the Pro Shot Meter.");
     state.camActive = false;
     syncControlLabels();
   }
@@ -1566,9 +2127,10 @@ function stopCamera() {
   videoEl.srcObject = null;
   videoEl.classList.remove("active");
   state.camActive = false;
+  syncAutoMMButton();
   state.track = null;
   state.hwZoom = null;
-  state.digitalScale = state.zoom;
+  state.digitalScale = Math.max(1, state.zoom);
   state.smoothLms = null;
   syncControlLabels();
   showToast("");
@@ -1631,14 +2193,26 @@ function frameLoop(nowMs) {
     ctx.translate(-cx, -cy);
     drawCourtBackdrop();
   }
+  if (lms && !state.camActive) {
+    const tt = state.demoActive ? clamp((performance.now() - state.demoStartMs) / 1500, 0, 1) : 1;
+    drawDemoShooter(lms, map, tt);
+  }
   if (lms) box = drawSkeleton(lms, map);
   if (demoZoom) ctx.restore();
-  draw2KShotMeter(nowMs, box, facingDir);
+  drawProShotMeter(nowMs, box, facingDir);
   drawSplashEffects();
+  sampleMakeMiss(nowMs);
   requestAnimationFrame(frameLoop);
 }
 
 // ------------------------------------------------------------ Events
+function setFitMode(mode) {
+  state.view = "fit";
+  state.fit = mode === "fit" ? "fit" : "fill";
+  savePrefs();
+  syncControlLabels();
+}
+
 function toggleFit() {
   if (state.view === "wide") { state.view = "fit"; state.fit = "fill"; savePrefs(); syncControlLabels(); return; }
   state.fit = state.fit === "fill" ? "fit" : "fill";
@@ -1666,8 +2240,9 @@ function wireEvents() {
   $("zoomOutBtn")?.addEventListener("click", () => stepZoom(-1));
   $("zoomInBtn")?.addEventListener("click", () => stepZoom(1));
   $("zoomPill")?.addEventListener("click", () => setZoom(1));
-  $("fitBtn")?.addEventListener("click", toggleFit);
-  $("fitCtrlBtn")?.addEventListener("click", toggleFit);
+  // Pro v3: explicit Fit / Fill choices (Controls sheet).
+  $("fitBtn")?.addEventListener("click", () => setFitMode("fill"));
+  $("fitCtrlBtn")?.addEventListener("click", () => setFitMode("fit"));
   document.querySelectorAll(".zoom-preset").forEach((b) => b.addEventListener("click", () => setZoom(normZoom(Number(b.dataset.zoom)))));
   $("zoomSlider")?.addEventListener("input", (e) => { const z = normZoom(Number(e.target.value)); if (Number.isFinite(z)) setZoom(z); });
   $("viewFitBtn")?.addEventListener("click", () => setView("fit"));
@@ -1688,6 +2263,246 @@ function wireEvents() {
   window.addEventListener("orientationchange", () => setTimeout(onResize, 120));
 }
 
+
+// ------------------------------------------------------------ Auto Make/Miss sampler (live video frames only)
+// Frames are drawn into one reusable offscreen canvas, read as pixels, reduced to numbers, and discarded.
+const MM_W = 240, MM_H = 180;
+let mmEngine = null;
+let mmCanvas = null, mmCtx = null;
+let mmLastSample = 0, mmLastVideoTime = -1;
+let mmLastOut = null;
+let rimLocked = false;
+let rimPromptUntil = 0;
+let mmPrevRoi = null;
+const mmEventLog = [];
+
+function ballLikeGate(out, data, eng) {
+  const W = MM_W, H = MM_H;
+  const ball = out.ball || (eng && eng.track ? eng.track : null);
+  // 1) colour of the tracked blob neighbourhood
+  let green = 0, warm = 0, n = 0;
+  if (ball && Number.isFinite(ball.x) && Number.isFinite(ball.y)) {
+    const rr = Math.max(3, Math.round(ball.r || 6));
+    for (let y = Math.max(0, Math.round(ball.y) - rr); y <= Math.min(H - 1, Math.round(ball.y) + rr); y++) {
+      for (let x = Math.max(0, Math.round(ball.x) - rr); x <= Math.min(W - 1, Math.round(ball.x) + rr); x++) {
+        const i = (y * W + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+        n++;
+        if (g > 1.25 * r && g > 1.25 * b && g > 60) green++;
+        if (r > g && r > 1.15 * b && g > 0.3 * r && r > 50) warm++;   // red-dominant only (green wedge is never warm)
+      }
+    }
+  }
+  const greenFrac = n ? green / n : 0;
+  const warmFrac = n ? warm / n : 0;
+  // 2) compactness of frame motion vs previous sampled frame
+  let motionFrac = 0, boxFrac = 0;
+  if (mmPrevRoi && mmPrevRoi.length === data.length) {
+    let cnt = 0, minx = W, miny = H, maxx = -1, maxy = -1;
+    for (let p = 0; p < W * H; p++) {
+      const i = p * 4;
+      const dd = Math.abs(data[i] - mmPrevRoi[i]) + Math.abs(data[i + 1] - mmPrevRoi[i + 1]) + Math.abs(data[i + 2] - mmPrevRoi[i + 2]);
+      if (dd > 40) { cnt++; const x = p % W, y = (p / W) | 0; if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y; }
+    }
+    motionFrac = cnt / (W * H);
+    boxFrac = maxx >= 0 ? ((maxx - minx + 1) * (maxy - miny + 1)) / (W * H) : 0;
+  }
+  const info = { mode: out.mode, greenFrac: +greenFrac.toFixed(2), warmFrac: +warmFrac.toFixed(2), motionFrac: +motionFrac.toFixed(3), boxFrac: +boxFrac.toFixed(2) };
+  if (greenFrac > 0.5) return { ok: false, why: "green non-ball blob", ...info };
+  if (out.mode === "color" || warmFrac >= 0.35) return { ok: true, why: "ball colour", ...info };
+  // motion-only (dark / dim ball): demand compact local motion and a descending approach from above the rim
+  if (boxFrac > 0.35 || motionFrac > 0.12) return { ok: false, why: "large background motion sweep", ...info };
+  const zones = eng && eng.getZones ? eng.getZones() : null;
+  const trail = eng && eng.track && Array.isArray(eng.track.trail) ? eng.track.trail : [];
+  if (zones && trail.length) {
+    const rimY = zones.rimPlaneY;
+    const fromAbove = trail.some((q) => q && Number.isFinite(q.y) && q.y < rimY - 4);
+    if (!fromAbove) return { ok: false, why: "track never above rim", ...info };
+  }
+  return { ok: true, why: "compact descending motion", ...info };
+}
+
+function ensureMMEngine() {
+  if (!mmEngine) mmEngine = new MakeMissEngine({ rimRect: { x: 150, y: 64, width: 36, height: 6 } });
+  if (!mmCanvas) {
+    mmCanvas = document.createElement("canvas");
+    mmCanvas.width = MM_W; mmCanvas.height = MM_H;
+    mmCtx = mmCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  return mmEngine;
+}
+
+// Rim rect (ROI pixels) derived from the on-screen hoop guide rim, mapped through the rendered video rect.
+function rimRectFromGuide() {
+  const guide = $("hoopGuide");
+  const rim = guide ? guide.querySelector(".hoop-rim") : null;
+  const vr = renderedVideoRect();
+  if (!rim || !vr.width || !vr.height || guide.classList.contains("hidden")) return null;
+  const stageR = $("stage").getBoundingClientRect();
+  const rr = rim.getBoundingClientRect();
+  const nx = (rr.left - stageR.left - vr.left) / vr.width;
+  const ny = (rr.top - stageR.top - vr.top) / vr.height;
+  const nw = rr.width / vr.width;
+  const nh = rr.height / vr.height;
+  return {
+    x: clamp(nx * MM_W, 0, MM_W - 4),
+    y: clamp(ny * MM_H, 0, MM_H - 2),
+    width: clamp(nw * MM_W, 8, MM_W),
+    height: clamp(nh * MM_H, 2, MM_H),
+  };
+}
+
+function syncRimAnchorToEngine() {
+  if (!mmEngine) return;
+  const r = rimRectFromGuide();
+  if (r) mmEngine.setRimRect(r);
+}
+
+function sampleMakeMiss(nowMs) {
+  if (!state.autoMM || !state.camActive || state.demoActive) return;
+  if (document.visibilityState === "hidden") return;
+  if (nowMs - mmLastSample < 30) return;
+  const v = videoEl;
+  if (!v.videoWidth || v.readyState < 2) return;
+  if (v.currentTime === mmLastVideoTime) return;
+  mmLastVideoTime = v.currentTime;
+  mmLastSample = nowMs;
+  const eng = ensureMMEngine();
+  try {
+    mmCtx.drawImage(v, 0, 0, v.videoWidth, v.videoHeight, 0, 0, MM_W, MM_H);
+    const img = mmCtx.getImageData(0, 0, MM_W, MM_H);
+    const rim = rimRectFromGuide();
+    const out = eng.processFrame(img.data, MM_W, MM_H, nowMs, rim ? { rimRect: rim } : {});
+    // D2: ball-like gate. Chrome's fake camera (spinning green wedge, no ball) produced motion-mode
+    // "airball" MISS / UNCERTAIN events. Live auto events now need ball evidence:
+    //  - colour mode (basketball orange/brown chroma on the tracked blob), or
+    //  - motion mode only if the tracked blob is NOT green-dominant AND the frame motion is compact
+    //    (not a large background sweep) AND the track came from above the rim and descended to it.
+    let gate = null;
+    if (out.event) gate = ballLikeGate(out, img.data, mmEngine);
+    const rejected = !!(gate && !gate.ok);
+    mmLastOut = { event: rejected ? null : out.event, rawEvent: out.event, rejected, gate, result: out.result, confidence: out.confidence, entryAngleDeg: out.entryAngleDeg, state: out.state, shake: out.shake, mode: out.mode, reason: out.reason };
+    if (out.event) {
+      mmEventLog.push({ t: Math.round(nowMs), event: out.event, accepted: !rejected, gate });
+      if (mmEventLog.length > 50) mmEventLog.shift();
+    }
+    if (out.event && !rejected) handleAutoEvent(out);
+    mmPrevRoi = img.data.slice(0);
+  } catch {}
+}
+
+function syncAutoMMButton() {
+  const b = $("autoMMBtn");
+  if (!b) return;
+  b.textContent = state.autoMM ? "🎯 Auto Make/Miss: On" : "🎯 Auto Make/Miss: Off";
+  b.setAttribute("aria-pressed", String(state.autoMM));
+  b.classList.toggle("active", state.autoMM);
+  const guide = $("hoopGuide");
+  if (guide) guide.classList.toggle("rim-anchor", !!state.autoMM && state.camActive);
+  const lock = $("rimLockBtn");
+  if (lock) lock.classList.toggle("hidden", !(state.autoMM && state.camActive && !rimLocked));
+  positionRimLock();
+}
+
+function positionRimLock() {
+  const lock = $("rimLockBtn");
+  const guide = $("hoopGuide");
+  if (!lock || lock.classList.contains("hidden") || !guide) return;
+  const stageR = $("stage").getBoundingClientRect();
+  const g = guide.getBoundingClientRect();
+  lock.style.left = Math.round(clamp(g.left - stageR.left, 4, stageR.width - 120)) + "px";
+  lock.style.top = Math.round(g.bottom - stageR.top + 6) + "px";
+}
+
+// Move the rim anchor so the rim center lands on stage point (sx, sy); stays inside the rendered video rect.
+function moveRimAnchorTo(sx, sy) {
+  const guide = $("hoopGuide");
+  if (!guide) return;
+  const vr = renderedVideoRect();
+  const gw = guide.getBoundingClientRect().width || 80;
+  const rimW = gw * 0.56;
+  const nx = clamp((sx - vr.left) / vr.width, (rimW / 2) / vr.width, 1 - (rimW / 2) / vr.width);
+  const ny = clamp((sy - vr.top) / vr.height, 0.04, 0.96);
+  rimAnchor = { nx: Math.round(nx * 1000) / 1000, ny: Math.round(ny * 1000) / 1000, nw: Math.round((rimW / vr.width) * 1000) / 1000 };
+  rimLocked = false;
+  positionHoopGuide();
+  positionRimLock();
+}
+
+function wireRimAnchor() {
+  const guide = $("hoopGuide");
+  if (!guide) return;
+  let dragging = false, moved = false, sx0 = 0, sy0 = 0;
+  guide.addEventListener("pointerdown", (e) => {
+    if (!(state.autoMM && state.camActive)) return;
+    dragging = true; moved = false; sx0 = e.clientX; sy0 = e.clientY;
+    try { guide.setPointerCapture(e.pointerId); } catch {}
+    e.preventDefault();
+  });
+  guide.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (Math.hypot(e.clientX - sx0, e.clientY - sy0) > 4) moved = true;
+    if (moved) {
+      const stageR = $("stage").getBoundingClientRect();
+      moveRimAnchorTo(e.clientX - stageR.left, e.clientY - stageR.top);
+    }
+  });
+  const end = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      // 1-tap: lock the rim plane centered on the tap.
+      const stageR = $("stage").getBoundingClientRect();
+      moveRimAnchorTo(e.clientX - stageR.left, e.clientY - stageR.top);
+    }
+    rimLocked = true;
+    saveRimAnchor();
+    syncRimAnchorToEngine();
+    if (mmEngine) mmEngine.reset();
+    syncAutoMMButton();
+    showToast("Rim anchor locked");
+    setTimeout(() => { if ($("poseToast")?.textContent === "Rim anchor locked") showToast(""); }, 1400);
+  };
+  guide.addEventListener("pointerup", end);
+  guide.addEventListener("pointercancel", () => { dragging = false; });
+  // 1-tap on the live video (outside the anchor box and outside any HUD control) centers the rim anchor there.
+  const stage = $("stage");
+  if (stage) stage.addEventListener("click", (e) => {
+    if (!(state.autoMM && state.camActive) || state.demoActive) return;
+    const t = e.target;
+    if (!t || !(t === stage || t === videoEl || t === $("hudCanvas") || t === $("greenFlash"))) return;
+    const vr = renderedVideoRect();
+    const stageR = stage.getBoundingClientRect();
+    const sx = e.clientX - stageR.left, sy = e.clientY - stageR.top;
+    if (sx < vr.left || sx > vr.left + vr.width || sy < vr.top || sy > vr.top + vr.height) return;
+    moveRimAnchorTo(sx, sy);
+    rimLocked = true;
+    saveRimAnchor();
+    syncRimAnchorToEngine();
+    if (mmEngine) mmEngine.reset();
+    syncAutoMMButton();
+    showToast("Rim anchor locked");
+    setTimeout(() => { if ($("poseToast")?.textContent === "Rim anchor locked") showToast(""); }, 1400);
+  });
+  $("rimLockBtn")?.addEventListener("click", () => {
+    rimLocked = true; saveRimAnchor(); syncRimAnchorToEngine(); syncAutoMMButton();
+  });
+  $("rimResetBtn")?.addEventListener("click", () => {
+    rimAnchor = null; rimLocked = false; saveRimAnchor(); positionHoopGuide(); syncAutoMMButton();
+  });
+  $("autoMMBtn")?.addEventListener("click", () => {
+    state.autoMM = !state.autoMM;
+    try { localStorage.setItem("shotCoach.autoMM.v1", state.autoMM ? "1" : "0"); } catch {}
+    if (mmEngine) mmEngine.reset();
+    syncAutoMMButton();
+  });
+  $("autoFlipBtn")?.addEventListener("click", autoFlip);
+  $("autoUndoBtn")?.addEventListener("click", autoUndo);
+  $("autoMadeBtn")?.addEventListener("click", () => autoManual("made"));
+  $("autoMissBtn")?.addEventListener("click", () => autoManual("miss"));
+  try { const v = localStorage.getItem("shotCoach.autoMM.v1"); if (v === "0") state.autoMM = false; } catch {}
+  syncAutoMMButton();
+}
+
 function boot() {
   loadSession();
   applyLayout();
@@ -1696,6 +2511,7 @@ function boot() {
   updateHudNumbers(null);
   renderLogDrawer();
   wireEvents();
+  wireRimAnchor();
   initUpdateWatcher();
   requestAnimationFrame(frameLoop);
   refreshLenses().then(() => { applyLens(); syncControlLabels(); });
@@ -1716,6 +2532,9 @@ function boot() {
     },
     lenses: () => ({ list: state.lenses.map((l) => l.name + (l.front ? " [front]" : " [rear]")), idx: state.lensIdx, label: state.lensLabel, front: state.lensFront, transform: $("video").style.transform }),
     layout: () => state.layout,
+    meterRect: () => (lastMeterRect ? { ...lastMeterRect } : null),
+    videoRect: () => renderedVideoRect(),
+    detectLayout,
     results: () => resultCounts(),
     duo: () => ({ view: state.view, hoopGuide: state.hoopGuide, effectiveFit: effectiveFit(), slider: $("zoomSlider")?.value }),
     shotsRaw: () => state.shots.map((s) => ({ ...s })),
@@ -1727,3 +2546,17 @@ function boot() {
 }
 
 boot();
+window.__shotCoachMakeMiss = {
+  events: () => mmEventLog.slice(),
+  engine: () => mmEngine,
+  lastOut: () => mmLastOut,
+  rimRect: () => rimRectFromGuide(),
+  anchor: () => rimAnchor,
+  inject: (out) => handleAutoEvent(out),
+  enabled: () => state.autoMM,
+};
+// Synthetic trajectory / event injection hook for QA (same path as window.__shotCoachMakeMiss.inject).
+window.__shotCoachTest = Object.assign(window.__shotCoachTest || {}, {
+  injectMakeMiss: (out) => handleAutoEvent(typeof out === "string" ? { event: out.toUpperCase(), result: out.toUpperCase(), confidence: 0.95, entryAngleDeg: 46, reason: "top-down rim crossing + net" } : out),
+  autoEvents: () => mmEventLog.slice(),
+});

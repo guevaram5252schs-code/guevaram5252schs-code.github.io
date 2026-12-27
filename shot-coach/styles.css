@@ -1002,7 +1002,7 @@ body[data-layout^="inner"] .bottom-hud {
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.12);
 }
 body[data-layout^="inner"] .bottom-hud::before {
-  content: "COACH PANEL · 2K SHOT METER";
+  content: "COACH PANEL · PRO SHOT METER";
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.1em;
