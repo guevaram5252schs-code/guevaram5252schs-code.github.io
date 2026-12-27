@@ -66,7 +66,7 @@ body.dark .apptitle { color: #f6dbe6; } body.dark .iconbtn { background: rgba(25
 .zl { color: #f6dbe6; background: rgba(42, 36, 48, 0.82); border-radius: 10px; padding: 4px 8px; font-size: 13px; min-width: 52px; text-align: center; }
 .tools { background: var(--panel-dark); padding: 12px calc(12px + var(--sar)) calc(16px + var(--sab)) calc(12px + var(--sal)); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.tool, .act { border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); color: #f3eaf0; border-radius: 12px; padding: 9px 4px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tool, .act { border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); color: #f3eaf0; border-radius: 12px; padding: 6px 2px; font-size: 10px; font-weight: 600; white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; line-height: 1.15; text-align: center; }
 .tool.on, .act.toggle.on { background: var(--rose); border-color: var(--rose); color: #fff; }
 .acts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .act:disabled { opacity: 0.4; }
