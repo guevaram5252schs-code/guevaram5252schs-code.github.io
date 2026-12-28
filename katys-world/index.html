@@ -12,9 +12,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Katy's World</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-27-katys-world-5">
-<link rel="icon" href="icon-192.png?v=2026-12-27-katys-world-5">
-<link rel="stylesheet" href="theme.css?v=2026-12-27-katys-world-5">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-27-katys-world-6">
+<link rel="icon" href="icon-192.png?v=2026-12-27-katys-world-6">
+<link rel="stylesheet" href="theme.css?v=2026-12-27-katys-world-6">
 </head>
 <body>
 <header class="topbar">
@@ -36,13 +36,15 @@
     <button class="hubcard c-sched" type="button" data-go="schedule"><span class="ic">📅</span><span class="ct">Today's Schedule</span><span class="cd">Daytime view + passcode-ready private sync</span></button>
     <button class="hubcard c-stretch" type="button" data-go="stretches"><span class="ic">🧘</span><span class="ct">Guided Stretches</span><span class="cd">Timed morning &amp; evening mobility routines</span></button>
     <button class="hubcard c-home" type="button" data-go="home"><span class="ic">🛒</span><span class="ct">Home &amp; Groceries</span><span class="cd">H-E-B list, meal plan, routine &amp; Cozy Stars</span></button>
-    <button class="hubcard c-color" type="button" data-go="coloring"><span class="ic">🎨</span><span class="ct">Coloring Studio</span><span class="cd">Adult high-detail art, 15 brushes, 16.7M colors</span></button>
+    <button class="hubcard c-color" type="button" data-go="coloring"><span class="ic">🎨</span><span class="ct">Coloring Studio</span><span class="cd">Adult high-detail art, 18 real-media tools, 16.7M colors</span></button>
+    <button class="hubcard c-words" type="button" data-go="wordsearch"><span class="ic">🔎</span><span class="ct">Word Search Puzzles</span><span class="cd">Cozy themes · Easy, Medium, Hard &amp; Expert</span></button>
+    <button class="hubcard c-routine" type="button" data-go="routine"><span class="ic">🌿</span><span class="ct">Daily Routine</span><span class="cd">Tap a task for step-by-step ideas &amp; Cozy Stars</span></button>
   </div>
   <section id="quickUpdateBox" class="panel hb-qu" aria-label="Quick Update to Team"></section>
   <div class="hub-aux">
     <button class="auxpill" type="button" data-go="photo">🖼️ Photo → Coloring Page</button>
     <button class="auxpill" type="button" data-sheet="ideasSheet">💡 Katy's Ideas Box</button>
-    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-27-katys-world-5</span></button>
+    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-27-katys-world-6</span></button>
   </div>
 </section>
 
@@ -90,7 +92,7 @@
       </div>
       <div id="pmodeSeg" class="pmode" role="group" aria-label="Coloring mode"><button type="button" data-pm="even" class="on" aria-pressed="true">🎯 Even <small>touch-up</small></button><button type="button" data-pm="layer" aria-pressed="false">🖍️ Layer <small>shade</small></button></div>
       <label class="sl"><span>Brush Size <b id="sizeVal">18</b></span><input id="sizeRange" type="range" min="2" max="80" value="18"></label>
-      <div class="sech">Brushes <span class="muted">(15 styles + Eraser)</span></div>
+      <div class="sech">Brushes <span class="muted">(18 real-media tools + Eraser)</span></div>
       <div id="brushGrid" class="brushgrid"></div>
       <div class="sech">Color Studio <span class="muted">16.7M colors</span></div>
       <div id="colorStudio"></div>
@@ -122,6 +124,12 @@
     <button id="colorThisBtn" class="btn primary big" type="button" disabled>🎨 Color This Page!</button>
   </div>
 </section>
+<section id="view-wordsearch" class="view wordsearch" data-view="wordsearch" hidden>
+  <div class="panel">
+    <div class="phead"><h2>🔎 Word Search Puzzles</h2><span class="muted small">Drag across letters to find each word</span></div>
+    <div id="wsRoot"></div>
+  </div>
+</section>
 <section id="view-routine" class="view routine" data-view="routine" hidden>
   <div class="panel starbar">
     <div><span class="stars" id="starCount">0</span><span class="starlbl">⭐ Cozy Stars</span></div>
@@ -130,6 +138,7 @@
   </div>
   <div class="panel">
     <div class="phead"><h2>Daily Routine</h2><button id="addTaskBtn" class="btn primary" type="button">＋ Add Task</button></div>
+    <p class="muted small">Tap any task to see exact steps. 🔀 Fresh ideas shuffles them.</p>
     <div id="taskGroups"></div>
   </div>
   <div class="panel">
@@ -153,7 +162,7 @@
 </div>
 <div id="whatsNewSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="wnTitle" hidden>
   <div class="sheethead"><h2 id="wnTitle">What's New</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <p class="muted">Build 2026-12-27-katys-world-5</p>
+  <p class="muted">Build 2026-12-27-katys-world-6</p>
   <ul class="wn"><li>Coloring Studio pro strokes: Chisel Marker, Colored Pencil, Paintbrush and Waxy Crayon now follow your stroke direction; 🎯 Even touch-up fills missed spots with no dark edges, 🖍️ Layer shades deeper with each pass; ⛶ Hide Tools for full-screen coloring</li>
     <li>4-Card Home Base: Today's Schedule, Guided Stretches (timed morning &amp; evening routines), Home &amp; Groceries, and Coloring Studio</li>
     <li>Quick Update · Send to Team: send schedule notes, grocery requests, or quick updates straight to your team</li>
@@ -182,26 +191,27 @@
   <div class="row"><button id="rewardSave" class="btn primary" type="button">Save</button><button id="rewardDelete" class="btn ghost" type="button">Delete</button></div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="world-config.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/config.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/storage.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/caches.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/update.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/audio.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/ink.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/brushes.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/pigment.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/coloring-engine.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/color-studio.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/photo-lineart.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/share.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/ideas.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/routine.js?v=2026-12-27-katys-world-5"></script>
-<script src="core/home-base.js?v=2026-12-27-katys-world-5"></script>
-<script src="packs/adult-fantasy-dragons.js?v=2026-12-27-katys-world-5"></script>
-<script src="packs/adult-gothic-botanical.js?v=2026-12-27-katys-world-5"></script>
-<script src="packs/adult-editorial-fashion.js?v=2026-12-27-katys-world-5"></script>
-<script src="packs/adult-cozy-aesthetic.js?v=2026-12-27-katys-world-5"></script>
-<script src="app.js?v=2026-12-27-katys-world-5"></script>
+<script src="world-config.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/config.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/storage.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/caches.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/update.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/audio.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/ink.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/brushes.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/pigment.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/coloring-engine.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/color-studio.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/photo-lineart.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/share.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/ideas.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/routine.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/home-base.js?v=2026-12-27-katys-world-6"></script>
+<script src="core/usage.js?v=2026-12-27-katys-world-6"></script>
+<script src="packs/adult-fantasy-dragons.js?v=2026-12-27-katys-world-6"></script>
+<script src="packs/adult-gothic-botanical.js?v=2026-12-27-katys-world-6"></script>
+<script src="packs/adult-editorial-fashion.js?v=2026-12-27-katys-world-6"></script>
+<script src="packs/adult-cozy-aesthetic.js?v=2026-12-27-katys-world-6"></script>
+<script src="app.js?v=2026-12-27-katys-world-6"></script>
 </body>
 </html>

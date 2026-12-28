@@ -1,8 +1,10 @@
   function tipsOn() { return !document.body.classList.contains("tips-off"); }
 /* Saige's Squishy ASMR Touch Game.
-   Privacy: zero device capture, zero recording, zero tracking. The only network
-   requests are same-origin files (sounds.json) and, only when the 💡 Ideas box is used: one read of the
-   ideas store when it opens, and one POST of the typed idea text when "Send Idea" is tapped. */
+   Privacy: zero device capture, zero recording, zero device info or personal tracking. The only network
+   requests are same-origin files (sounds.json); when the 💡 Ideas box is used: one read of the
+   ideas store when it opens, and one POST of the typed idea text when "Send Idea" is tapped; and a silent, throttled POST of
+   numbers-only in-game counters (game opens, tool picks, pages started/completed, lastActive) to this world's private
+   MantleDB namespace. No device info, no text, no photos/camera, no UI. */
 (function () {
   "use strict";
 
@@ -13,6 +15,51 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const easeOutBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const $ = (id) => document.getElementById(id);
+
+  // ---------------------------------------------------------------- private family usage counters (numbers only)
+  // Strictly in-game input counts: game/room opens, tool selections, coloring pages started/completed, plus lastActive.
+  // Zero device info, zero text, zero photos/camera, zero UI. Silent fire-and-forget POST (throttled, never blocks, offline-safe).
+  const USAGE = (() => {
+    const URL_SUM = "https://mantledb.sh/v2/saige-squishy-ideas/usage/summary", KEY = "squishyAsmr.usage.v1", ID = /^[a-z0-9][a-z0-9-]{0,31}$/, PID = /^[a-z0-9][a-z0-9-]{0,95}$/, GAP = 20 * 1000;
+    let d = null, dirty = false, lastSent = 0, timer = 0;
+    const n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+    function load() {
+      if (d) return d; let v = null; try { v = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+      d = { opens: {}, tools: {}, started: 0, completed: 0, lastActive: "", pagesS: [], pagesC: [] };
+      if (v && typeof v === "object") {
+        for (const k of ["opens", "tools"]) if (v[k] && typeof v[k] === "object") for (const id of Object.keys(v[k]).slice(0, 60)) if (ID.test(id)) d[k][id] = n(v[k][id]);
+        d.started = n(v.started); d.completed = n(v.completed); d.lastActive = typeof v.lastActive === "string" ? v.lastActive.slice(0, 30) : "";
+        for (const k of ["pagesS", "pagesC"]) if (Array.isArray(v[k])) d[k] = v[k].filter((x) => typeof x === "string" && PID.test(x)).slice(-300);
+      }
+      return d;
+    }
+    function persist() { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+    function summary() {
+      const s = load(), o = {}, t = {};
+      for (const id of Object.keys(s.opens)) o[id] = n(s.opens[id]);
+      for (const id of Object.keys(s.tools)) t[id] = n(s.tools[id]);
+      return { schema: 1, lastActive: s.lastActive, opens: o, tools: t, pages: { started: n(s.started), completed: n(s.completed) } };
+    }
+    function send(final) {
+      timer = 0; if (!dirty) return; dirty = false; lastSent = Date.now();
+      try { fetch(URL_SUM, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(summary()), keepalive: !!final, credentials: "omit", cache: "no-store" }).catch(() => {}); } catch (e) {}
+    }
+    function bump() {
+      const s = load(); s.lastActive = new Date().toISOString(); persist(); dirty = true;
+      if (!timer) timer = setTimeout(() => send(false), Math.max(1500, GAP - (Date.now() - lastSent)));
+    }
+    const inc = (k, id) => { if (!ID.test(String(id))) return; const s = load(); if (!(id in s[k]) && Object.keys(s[k]).length >= 60) return; s[k][id] = n(s[k][id]) + 1; bump(); };
+    const flush = () => { if (timer) { clearTimeout(timer); timer = 0; } send(true); };
+    addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+    return {
+      open: (id) => inc("opens", id),
+      tool: (id) => inc("tools", id),
+      pageStarted: (id) => { const s = load(); if (!PID.test(String(id)) || s.pagesS.includes(id)) return; s.pagesS.push(id); s.pagesS = s.pagesS.slice(-300); s.started++; bump(); },
+      pageCompleted: (id) => { const s = load(); if (!PID.test(String(id)) || s.pagesC.includes(id)) return; s.pagesC.push(id); s.pagesC = s.pagesC.slice(-300); s.completed++; bump(); },
+      summary, flush
+    };
+  })();
 
   const canvas = $("game");
   const ctx = canvas.getContext("2d");
@@ -4860,7 +4907,7 @@
   // Geometry lives in draw-lessons.js. Strokes are drawn to an offscreen white "paper" (the guide is a separate overlay, so the eraser never touches it).
   // 100% on-device: no camera, no photos, no network. Gallery = small canvas drawings in localStorage.
   // ---------------------------------------------------------------- xmas4 Coloring Studio: scanline flood fill (pure on-device pixel math)
-  const STU_BRUSH_IDS = { brush: 1, pencil: 1, marker: 1, pastel: 1, glitter: 1, paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1, pen: 1, watercolor: 1, calligraphy: 1, oil: 1, charcoal: 1 };
+  const STU_BRUSH_IDS = { brush: 1, pencil: 1, marker: 1, pastel: 1, glitter: 1, paint: 1, spray: 1, rainbow: 1, neon: 1, stars: 1, pen: 1, watercolor: 1, calligraphy: 1, oil: 1, charcoal: 1, chalk: 1, airbrush: 1, impasto: 1, foil: 1, smudge: 1, splatter: 1, stipple: 1 };
   // can(i): pixel i is fillable and not visited yet; set(i): mark it. Returns the filled box + pixel count.
   function stuScanFill(w, h, sx, sy, can, set) {
     if (!can(sy * w + sx)) return { x0: sx, y0: sy, x1: sx, y1: sy, n: 0 };
@@ -6061,6 +6108,9 @@
     finishArtMask(c, wall) {
       const N = CP_RES * CP_RES;
       this.art = c; this.glowArt = null; this.wall = wall; this.mkCache = null;
+      { const R = CP_RES, add = []; // seal 1px pinholes / diagonal gaps in thin anti-aliased lines so no region leaks into its neighbour
+        for (let y = 1; y < R - 1; y++) for (let x = 1, k = y * R + 1; x < R - 1; x++, k++) { if (wall[k]) continue; if ((wall[k - 1] && wall[k + 1]) || (wall[k - R] && wall[k + R]) || (wall[k - R - 1] && wall[k + R + 1]) || (wall[k - R + 1] && wall[k + R - 1])) add.push(k); }
+        for (const k of add) wall[k] = 1; }
       const lab = new Int32Array(N), boxes = [null], reps = [0]; let L = 0, big = 0;
       const can = (j) => wall[j] === 0 && lab[j] === 0, set = (j) => { lab[j] = L; };
       for (let i = 0; i < N; i++) {
@@ -6079,7 +6129,7 @@
       g.drawImage(img, 0, 0, CP_RES, CP_RES);
       const id = g.getImageData(0, 0, CP_RES, CP_RES), d = id.data, wall = new Uint8Array(N);
       for (let i = 0, o = 0; i < N; i++, o += 4) {
-        if (d[o + 3] >= 128) wall[i] = 1;
+        if (d[o + 3] > 48) wall[i] = 1;
       }
       this.finishArtMask(c, wall);
       const nw = img.naturalWidth || CP_RES, nh = img.naturalHeight || CP_RES;
@@ -6128,7 +6178,7 @@
         const r = d[o], gg = d[o + 1], b = d[o + 2], mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b), a = 255 - mn;
         if (a < 4) { d[o + 3] = 0; continue; }
         const af = a / 255; d[o] = (r - mn) / af; d[o + 1] = (gg - mn) / af; d[o + 2] = (b - mn) / af; d[o + 3] = a;
-        if (a >= 128) wall[i] = 1;
+        if (a > 48) wall[i] = 1;
       }
       g.putImageData(id, 0, 0);
       this.finishArtMask(c, wall);
@@ -6238,12 +6288,11 @@
       const R = CP_RES, b = this.labBox[L], x0 = Math.max(0, b.x0 - 2), y0 = Math.max(0, b.y0 - 2), x1 = Math.min(R - 1, b.x1 + 2), y1 = Math.min(R - 1, b.y1 + 2), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
       const m = new Uint8Array(bw * bh), lab = this.lab, wall = this.wall;
       for (let y = 0; y < bh; y++) { const row = (y + y0) * R + x0; for (let x = 0; x < bw; x++) if (lab[row + x] === L) m[y * bw + x] = 1; }
-      for (let it = 2; it <= 3; it++) { // grow 2px UNDER the black line art only (wall pixels): no white halo, never into a neighbor region
-        for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-          const k = y * bw + x; if (m[k] || !wall[(y + y0) * R + x + x0]) continue;
-          const q = it - 1;
-          if ((x > 0 && m[k - 1] === q) || (x < bw - 1 && m[k + 1] === q) || (y > 0 && m[k - bw] === q) || (y < bh - 1 && m[k + bw] === q)) m[k] = it;
-        }
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { // grow max 1px UNDER the line art, never into a line pixel that touches another region's paper
+        const k = y * bw + x, gi = (y + y0) * R + x + x0; if (m[k] || !wall[gi]) continue;
+        if (!((x > 0 && m[k - 1] === 1) || (x < bw - 1 && m[k + 1] === 1) || (y > 0 && m[k - bw] === 1) || (y < bh - 1 && m[k + bw] === 1))) continue;
+        let out = false; for (let dy = -1; dy <= 1 && !out; dy++) for (let dx = -1; dx <= 1; dx++) { const gx = x + x0 + dx, gy = y + y0 + dy; if (gx < 0 || gy < 0 || gx >= R || gy >= R) continue; const j = gy * R + gx; if (!wall[j] && lab[j] !== L) { out = true; break; } }
+        if (!out) m[k] = 2;
       }
       const id = this.lg.getImageData(x0, y0, bw, bh), d = id.data, c0 = drwRGB(this.color);
       this.pushUndo({ x: x0, y: y0, w: bw, h: bh, before: new ImageData(new Uint8ClampedArray(d), bw, bh), after: null });
@@ -6263,7 +6312,7 @@
       this.lg.putImageData(id, x0, y0);
       return L;
     },
-    // xmas5 Stay-Inside-the-Lines: the exact line-art region mask (label L), grown 2px under the black lines only. Cached per page.
+    // xmas5 Stay-Inside-the-Lines: the exact line-art region mask (label L), grown max 1px under the lines, never toward a neighbour. Cached per page.
     maskFor(L) {
       if (!L || !this.labBox || !this.labBox[L]) return null;
       if (!this.mkCache || this.mkCache.page !== this.pageId) this.mkCache = { page: this.pageId, m: new Map() };
@@ -6271,9 +6320,11 @@
       const R = CP_RES, b = this.labBox[L], x0 = Math.max(0, b.x0 - 3), y0 = Math.max(0, b.y0 - 3), x1 = Math.min(R - 1, b.x1 + 3), y1 = Math.min(R - 1, b.y1 + 3), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
       const m = new Uint8Array(bw * bh), lab = this.lab, wall = this.wall;
       for (let y = 0; y < bh; y++) { const row = (y + y0) * R + x0; for (let x = 0; x < bw; x++) if (lab[row + x] === L) m[y * bw + x] = 1; }
-      for (let it = 2; it <= 3; it++) for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-        const k = y * bw + x; if (m[k] || !wall[(y + y0) * R + x + x0]) continue; const q = it - 1;
-        if ((x > 0 && m[k - 1] === q) || (x < bw - 1 && m[k + 1] === q) || (y > 0 && m[k - bw] === q) || (y < bh - 1 && m[k + bw] === q)) m[k] = it;
+      for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { // grow max 1px UNDER the line art, never into a line pixel that touches another region's paper
+        const k = y * bw + x, gi = (y + y0) * R + x + x0; if (m[k] || !wall[gi]) continue;
+        if (!((x > 0 && m[k - 1] === 1) || (x < bw - 1 && m[k + 1] === 1) || (y > 0 && m[k - bw] === 1) || (y < bh - 1 && m[k + bw] === 1))) continue;
+        let out = false; for (let dy = -1; dy <= 1 && !out; dy++) for (let dx = -1; dx <= 1; dx++) { const gx = x + x0 + dx, gy = y + y0 + dy; if (gx < 0 || gy < 0 || gx >= R || gy >= R) continue; const j = gy * R + gx; if (!wall[j] && lab[j] !== L) { out = true; break; } }
+        if (!out) m[k] = 2;
       }
       const mk = stuMaskCanvas(m, bw, bh, x0, y0); mk.label = L; this.mkCache.m.set(L, mk); if (this.mkCache.m.size > 40) this.mkCache.m.delete(this.mkCache.m.keys().next().value);
       return mk;
@@ -6298,6 +6349,8 @@
       this.progDirty = false; const d = this.lg.getImageData(0, 0, CP_RES, CP_RES).data; let n = 0, t = 0;
       for (let L = 1; L < this.labBox.length; L++) { if (this.labBox[L].n < 40) continue; t++; const o = this.labRep[L] * 4; if (d[o] < 246 || d[o + 1] < 246 || d[o + 2] < 246) n++; }
       this.prog = [n, t];
+      if (this.pageId && n > 0) USAGE.pageStarted(this.pageId);
+      if (this.pageId && t > 0 && n === t) USAGE.pageCompleted(this.pageId);
     },
     scheduleSave() { clearTimeout(this.saveT); this.saveT = setTimeout(() => this.flushSave(), 700); },
     flushSave() {
@@ -6315,10 +6368,13 @@
       const b = $("cpClear");
       if (!this.ensurePage() || this.isBlank()) { this.say("This page is already clean! ✨"); return; }
       if (this.armClear) {
+        // Reset: the WHOLE page goes back to clean paper (full CP_RES layer, never clipped to the zoomed view or a shape),
+        // stroke scratch / region masks / undo-redo are dropped and the saved image is overwritten right away (reload stays clean)
         this.disarm(); this.abortStroke();
-        this.pushUndo({ x: 0, y: 0, w: CP_RES, h: CP_RES, before: this.lg.getImageData(0, 0, CP_RES, CP_RES), after: null });
-        const g = this.lg; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#ffffff"; g.fillRect(0, 0, CP_RES, CP_RES); g.restore(); this.pops = [];
-        Sound.play("pop", { vol: 0.4, rate: 0.7 }); this.say("Fresh page! Tap ↩ Undo to bring your colors back 💖"); this.changed(); return;
+        this.layer.width = CP_RES; this.layer.height = CP_RES;
+        const g = this.lg; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = "#ffffff"; g.fillRect(0, 0, CP_RES, CP_RES); this.pops = [];
+        this.undoSt = []; this.redoSt = []; this.mkCache = null; this.snap = null; if (this.fills && this.pageId) delete this.fills[this.pageId]; STU_MV.reset(this, this.layer);
+        Sound.play("pop", { vol: 0.4, rate: 0.7 }); this.say("Fresh page! ✨"); this.changed(); this.flushSave(); return;
       }
       b.classList.add("arm"); b.textContent = "Tap again!"; Sound.play("pop", { vol: 0.2, rate: 0.9 });
       this.armClear = setTimeout(() => this.disarm(), 2500);
@@ -6346,6 +6402,7 @@
       this.snap = this.lg.getImageData(0, 0, CP_RES, CP_RES);
       const er = this.tool === "eraser", w = this.cw * (er ? 1.6 : 1);
       const mk = !er && STU.lockOn ? this.maskFor(this.labelAt(lx, ly)) : null, op = er ? 1 : STU.opv();
+      if (!er && STU.lockOn && !mk) { this.pid = null; this.snap = null; this.say("🔒 Start inside a shape to stay in the lines"); return; } // Stay-in-Lines never switches itself off
       if (this.tool === "line") { this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush, mk, op }; return; }
       this.cur = { c: this.color, w, e: er ? 1 : 0, b: er ? "marker" : this.tool, seed: 1 + ((Math.random() * 2147483000) | 0), p: [[lx, ly]], raw: [[lx, ly]], mk, op };
       const ut = !er && PIG() ? PIG().utensilFor(this.cur.b) : null;
@@ -6544,6 +6601,24 @@
     pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null, lockOn: false, op: 1, replay: null, lastReplay: null, pmode: "even", hid: null, hidView: null,
     MAIN: [["fill", "🪣", "Fill"], ["brush", "🖌️", "Brush"], ["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["eraser", "🧽", "Eraser"], ["pan", "✋", "Pan"]],
     MORE: [["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["pen", "✒️", "Fine Pen"], ["watercolor", "💧", "Watercolor"], ["calligraphy", "🪶", "Calligraphy"], ["oil", "🖌️", "Oil Paint"], ["charcoal", "🪨", "Charcoal"], ["line", "📏", "Line"]],
+    // Color Pop: the full unified real-media toolset (the same collection as every other world), one scrollable rail
+    CP_MAIN: [["fill", "🪣", "Fill", "Tap to Fill"], ["marker", "🖊️", "Marker", "Chisel Marker"], ["pencil", "✏️", "Pencil", "Colored Pencil"], ["brush", "🖌️", "Brush", "Paintbrush"], ["pastel", "🖍️", "Crayon", "Waxy Crayon"],
+      ["watercolor", "💧", "Water", "Watercolor Wash"], ["chalk", "🩰", "Chalk", "Pastel Chalk"], ["charcoal", "🪨", "Charcoal", "Charcoal Sketch"], ["calligraphy", "🪶", "Nib", "Calligraphy Nib"],
+      ["glitter", "✨", "Gel Pen", "Glitter Gel Pen"], ["airbrush", "🌫️", "Airbrush", "Soft Airbrush"], ["rainbow", "🌈", "Rainbow", "Rainbow Brush"], ["impasto", "🎨", "Oil Paint", "Oil Paint (Impasto)"],
+      ["foil", "🪙", "Foil", "Metallic Foil Pen"], ["smudge", "🫳", "Blend", "Color Blender"], ["neon", "⚡", "Neon", "Neon Highlighter"], ["splatter", "💦", "Splatter", "Fine Splatter Mist"],
+      ["pen", "✒️", "Fine Pen", "Fine Pen"], ["stipple", "⚫", "Stipple", "Dotted Stipple"], ["eraser", "🧽", "Eraser", "Eraser"], ["pan", "✋", "Pan", "Pan"]],
+    CP_MORE: [["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["stars", "⭐", "Stars"], ["line", "📏", "Line"]],
+    railMain(m) { return m === "colorpop" ? this.CP_MAIN : this.MAIN; },
+    railMore(m) { return m === "colorpop" ? this.CP_MORE : this.MORE; },
+    buildRail(m) {
+      if (!this.built || this.railM === m) return; this.railM = m;
+      const tools = $("stuTools"), tray = $("stuTray"), plus = $("stuPlus");
+      for (const b of [...tools.querySelectorAll(".stu-tool[data-t]")]) b.remove();
+      tray.textContent = "";
+      for (const t of this.railMain(m)) tools.insertBefore(this.mkTool(t), plus);
+      for (const t of this.railMore(m)) tray.appendChild(this.mkTool(t));
+      plus.title = m === "colorpop" ? "More fun brushes" : "More brushes"; plus.setAttribute("aria-label", plus.title);
+    },
     PALS: { draw: ["draw", "neon", "pastel", "rainbow", "classic"], colorpop: ["neon", "pastel", "rainbow", "classic"] },
     PAL_LABEL: { draw: "✏️ Draw", neon: "🌈 Neon Pop", pastel: "🍡 Pastel Pop", rainbow: "🎨 Rainbow", classic: "🖍️ Classic" },
     md() { return this.m === "draw" ? drw : this.m === "colorpop" ? cpop : null; },
@@ -6551,14 +6626,14 @@
       if (this.built) return; this.built = true;
       try { const v = JSON.parse(localStorage.getItem(STU_KEY) || "null"); if (v && this.PALS.draw.includes(v.dpal)) this.dpal = v.dpal; if (v) { this.lockOn = !!v.lock; if (isFinite(v.op)) this.op = clamp(Number(v.op), 0.1, 1); this.pmode = v.pm === "layer" ? "layer" : "even"; } } catch (e) {}
       const mkTool = (t) => {
-        const [id, em, nm] = t, b = drwMk("stu-btn stu-tool", "", nm); b.dataset.t = id; b.title = nm; b.setAttribute("aria-pressed", "false");
+        const [id, em, nm] = t, full = t[3] || nm, b = drwMk("stu-btn stu-tool", "", full); b.dataset.t = id; b.title = full; b.setAttribute("aria-pressed", "false");
         const i = document.createElement("span"); i.className = "stu-ti"; i.textContent = em; i.setAttribute("aria-hidden", "true");
         const l = document.createElement("span"); l.className = "stu-tl"; l.textContent = nm; l.setAttribute("aria-hidden", "true");
         b.append(i, l);
         b.addEventListener("click", () => {
           unlock(); const md = this.md(); if (!md) return;
           this.panMode = id === "pan";
-          if (id !== "pan") md.stuSetTool(id); this.closeTray(); this.refresh(); Sound.play("pop", { vol: 0.25, rate: 1.15 });
+          if (id !== "pan") md.stuSetTool(id); USAGE.tool(id); this.closeTray(); this.refresh(); Sound.play("pop", { vol: 0.25, rate: 1.15 });
           if (id === "pan") md.say("✋ Pan! Drag with one finger to move the page");
           else if (id === "fill") md.say("🪣 Fill! Tap any space to fill it with color");
           else if (id === "line") md.say("📏 Line! Drag to draw a straight line");
@@ -6566,12 +6641,12 @@
         });
         return b;
       };
-      const tools = $("stuTools"); for (const t of this.MAIN) tools.appendChild(mkTool(t));
+      this.mkTool = mkTool; const tools = $("stuTools");
       const plus = drwMk("stu-btn stu-tool stu-plus", "", "More brushes"); plus.id = "stuPlus"; plus.setAttribute("aria-expanded", "false"); plus.setAttribute("aria-controls", "stuTray");
       plus.innerHTML = '<span class="stu-ti" aria-hidden="true">＋</span><span class="stu-tl" aria-hidden="true">More</span>';
       plus.addEventListener("click", () => { unlock(); this.toggleTray(); Sound.play("pop", { vol: 0.2, rate: 1.2 }); });
       tools.appendChild(plus);
-      const tray = $("stuTray"); for (const t of this.MORE) tray.appendChild(mkTool(t));
+      this.railM = null; this.buildRail("draw");
       // vertical brush-size slider (custom, touch friendly)
       const sz = $("stuSize");
       const setFromY = (cy) => { const r = sz.getBoundingClientRect(), t = clamp((cy - r.top - 8) / Math.max(1, r.height - 16), 0, 1); this.setWidth(30 - t * 28.5); };
@@ -6754,6 +6829,7 @@
       if (!this.built) return;
       for (const id of ["stuTop", "stuRail", "stuBottom"]) $(id).hidden = !on;
       this.closeTray(); this.closeWheel(); this.closeMore();
+      if (on) this.buildRail(m);
       $("stuSteps").hidden = true;
       $("stuMoreCP").hidden = m !== "colorpop"; $("stuMoreDRW").hidden = m !== "draw";
       if (on) { const md = this.md(); this.base = String(md.stuColor()).toLowerCase(); this.shade = 0; $("stuShade").value = "0"; this.renderSwatches(); }
@@ -6960,7 +7036,8 @@
       if (this.swKey !== this.m + ":" + this.palId()) this.renderSwatches();
       const tool = this.panMode ? "pan" : md.stuTool();
       for (const b of document.querySelectorAll(".stu-tool[data-t]")) { const on = b.dataset.t === tool; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }
-      const inTray = this.MORE.find((t) => t[0] === tool), plus = $("stuPlus");
+      if (this.railTool !== tool) { this.railTool = tool; const ab = $("stuTools").querySelector('.stu-tool[data-t="' + tool + '"]'); if (ab) { const box = $("stuTools"), r1 = ab.offsetTop - box.offsetTop, r2 = r1 + ab.offsetHeight; if (r1 < box.scrollTop) box.scrollTop = r1 - 4; else if (r2 > box.scrollTop + box.clientHeight) box.scrollTop = r2 - box.clientHeight + 4; } }
+      const inTray = this.railMore(this.m).find((t) => t[0] === tool), plus = $("stuPlus");
       plus.classList.toggle("active", !!inTray); plus.querySelector(".stu-ti").textContent = inTray ? inTray[1] : "＋"; plus.querySelector(".stu-tl").textContent = inTray ? inTray[2] : "More";
       $("stuUndo").disabled = !md.canUndo(); $("stuRedo").disabled = !md.canRedo();
       $("stuPickTxt").textContent = md.stuLabel();
@@ -7158,7 +7235,7 @@
     $("hint").classList.add("hide");
   }
   function enterGame(m, opts) {
-    unlock();
+    unlock(); USAGE.open(m);
     document.body.classList.remove("on-hub");
     hubEl.hidden = true;
     setMode(m);
@@ -7366,7 +7443,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-27-saiges-world-xmas12";
+  const APP_BUILD_VERSION = "2026-12-27-saiges-world-xmas13";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
