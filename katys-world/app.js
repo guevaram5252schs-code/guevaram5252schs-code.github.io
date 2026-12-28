@@ -432,3 +432,9 @@
     }, toast);
   }
 })();
+
+/* anti-auto-zoom: block iOS Safari pinch/gesture page zoom everywhere (single taps and scrolling unaffected) */
+(function () {
+  var stop = function (e) { if (e.cancelable !== false) e.preventDefault(); };
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) { document.addEventListener(t, stop, { passive: false }); });
+})();

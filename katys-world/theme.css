@@ -274,3 +274,9 @@ body.studio-full .topbar { visibility: hidden; }
 .scheck { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--rose); background: #fff; color: #fff; font-weight: 800; line-height: 1; padding: 0; }
 .step.done .scheck { background: var(--rose); }
 .mini.shuffle { margin-top: 2px; }
+
+/* anti-auto-zoom (2026-12-27): no double-tap/gesture page zoom on UI; canvases own all touches */
+html, body, button, a, [role="button"], .chip, .tab, .tool-btn, label, summary { touch-action: manipulation; }
+canvas, #game, .webgl-host, .webgl-host canvas, #artCanvas, .stage, .fs-canvas, .fashion-canvas { touch-action: none; }
+/* iOS Safari zooms the page when a focused field is under 16px */
+input, textarea, select { font-size: max(16px, 1em) !important; }
