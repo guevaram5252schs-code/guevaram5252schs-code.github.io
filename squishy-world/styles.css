@@ -1228,3 +1228,9 @@ body.stu-cp .stu-tools{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;ove
 body.stu-cp .stu-tools::-webkit-scrollbar{display:none}
 body.stu-cp .stu-tools .stu-tool{flex:0 0 auto}
 body.stu-cp .stu-rail{overflow:hidden}
+
+/* anti-auto-zoom (2026-12-27): no double-tap/gesture page zoom on UI; canvases own all touches */
+html, body, button, a, [role="button"], .chip, .tab, .tool-btn, label, summary { touch-action: manipulation; }
+canvas, #game, .webgl-host, .webgl-host canvas, #artCanvas, .stage, .fs-canvas, .fashion-canvas { touch-action: none; }
+/* iOS Safari zooms the page when a focused field is under 16px */
+input, textarea, select { font-size: max(16px, 1em) !important; }
