@@ -1212,3 +1212,12 @@ body.stu:has(#updBanner:not([hidden])) #stuTop{margin-top:46px}
 .wn-try-now{min-height:32px;font-size:12px;font-weight:900}
 
 .cp-page-pic .cp-page-name{white-space:normal;line-height:1.15;max-width:100%;overflow-wrap:break-word;text-align:center;font-size:10px}
+
+/* Hide Tools: full-screen coloring with a small Show Tools pill; Even / Layer color mode button */
+body.stu-hidetools #stuTop,body.stu-hidetools #stuRail,body.stu-hidetools #stuBottom,body.stu-hidetools #stuTray,body.stu-hidetools #stuSteps,body.stu-hidetools #stuWheelPop{display:none!important}
+body.stu-hidetools #app{padding:calc(4px + var(--safe-t)) 4px calc(4px + var(--safe-b))}
+body.stu-hidetools .topbar,body.stu-hidetools .toys,body.stu-hidetools .hint{display:none}
+body.stu-hidetools .stage{border-radius:14px}
+.stu-showpill{position:absolute;right:12px;bottom:12px;z-index:40;height:44px;padding:0 18px;border:0;border-radius:999px;background:#2a2e3cee;color:#fff;font:800 15px/1 inherit;font-family:inherit;box-shadow:0 0 0 2px #ffffff40,0 6px 16px #1a1d2666;cursor:pointer}
+.stu-showpill[hidden]{display:none}
+.stu-pmode.active{background:#7c5cff;color:#fff}

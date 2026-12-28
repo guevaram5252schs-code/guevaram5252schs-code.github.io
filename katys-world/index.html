@@ -12,9 +12,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Katy's World</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-27-katys-world-4">
-<link rel="icon" href="icon-192.png?v=2026-12-27-katys-world-4">
-<link rel="stylesheet" href="theme.css?v=2026-12-27-katys-world-4">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-27-katys-world-5">
+<link rel="icon" href="icon-192.png?v=2026-12-27-katys-world-5">
+<link rel="stylesheet" href="theme.css?v=2026-12-27-katys-world-5">
 </head>
 <body>
 <header class="topbar">
@@ -42,7 +42,7 @@
   <div class="hub-aux">
     <button class="auxpill" type="button" data-go="photo">🖼️ Photo → Coloring Page</button>
     <button class="auxpill" type="button" data-sheet="ideasSheet">💡 Katy's Ideas Box</button>
-    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-27-katys-world-4</span></button>
+    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-27-katys-world-5</span></button>
   </div>
 </section>
 
@@ -70,7 +70,7 @@
   <div class="studio">
     <div class="stage">
       <canvas id="artCanvas" aria-label="Coloring canvas"></canvas>
-      <div class="hud hud-top"><span id="pageTitle" class="pagetitle">Pick a page</span><button id="pagesBtn" class="hudbtn" type="button">📚 Pages</button></div>
+      <div class="hud hud-top"><span id="pageTitle" class="pagetitle">Pick a page</span><span class="hudgrp"><button id="pagesBtn" class="hudbtn" type="button">📚 Pages</button><button id="hideToolsBtn" class="hudbtn" type="button" aria-label="Hide tools for full-screen coloring">⛶ Hide Tools</button></span></div>
       <div class="hud hud-zoom"><button id="zoomOut" class="hudbtn" type="button" aria-label="Zoom out">−</button><span id="zoomLabel" class="zl">100%</span><button id="zoomIn" class="hudbtn" type="button" aria-label="Zoom in">+</button><button id="zoomReset" class="hudbtn" type="button" aria-label="Reset zoom">⤢</button></div>
     </div>
     <aside class="tools">
@@ -88,6 +88,7 @@
         <button id="replayBtn" class="act" type="button">▶ Art Replay</button>
         <button id="clearBtn" class="act" type="button">🗑 Clear</button>
       </div>
+      <div id="pmodeSeg" class="pmode" role="group" aria-label="Coloring mode"><button type="button" data-pm="even" class="on" aria-pressed="true">🎯 Even <small>touch-up</small></button><button type="button" data-pm="layer" aria-pressed="false">🖍️ Layer <small>shade</small></button></div>
       <label class="sl"><span>Brush Size <b id="sizeVal">18</b></span><input id="sizeRange" type="range" min="2" max="80" value="18"></label>
       <div class="sech">Brushes <span class="muted">(15 styles + Eraser)</span></div>
       <div id="brushGrid" class="brushgrid"></div>
@@ -152,8 +153,9 @@
 </div>
 <div id="whatsNewSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="wnTitle" hidden>
   <div class="sheethead"><h2 id="wnTitle">What's New</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <p class="muted">Build 2026-12-27-katys-world-4</p>
-  <ul class="wn"><li>4-Card Home Base: Today's Schedule, Guided Stretches (timed morning &amp; evening routines), Home &amp; Groceries, and Coloring Studio</li>
+  <p class="muted">Build 2026-12-27-katys-world-5</p>
+  <ul class="wn"><li>Coloring Studio pro strokes: Chisel Marker, Colored Pencil, Paintbrush and Waxy Crayon now follow your stroke direction; 🎯 Even touch-up fills missed spots with no dark edges, 🖍️ Layer shades deeper with each pass; ⛶ Hide Tools for full-screen coloring</li>
+    <li>4-Card Home Base: Today's Schedule, Guided Stretches (timed morning &amp; evening routines), Home &amp; Groceries, and Coloring Studio</li>
     <li>Quick Update · Send to Team: send schedule notes, grocery requests, or quick updates straight to your team</li>
     <li>12 high-detail adult coloring pages across 4 packs: Dark Fantasy &amp; Dragons, Gothic Florals &amp; Crystals, Editorial Fashion &amp; Baddies, and Detailed Cozy Aesthetic</li>
     <li>Zero-halo Tap-to-Fill, 15 brush styles with Apple Pencil pressure, 16.7M-Color Studio, Photo to Coloring Page (on-device), and Daily Routine &amp; Rewards</li></ul>
@@ -180,25 +182,26 @@
   <div class="row"><button id="rewardSave" class="btn primary" type="button">Save</button><button id="rewardDelete" class="btn ghost" type="button">Delete</button></div>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="world-config.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/config.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/storage.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/caches.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/update.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/audio.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/ink.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/brushes.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/coloring-engine.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/color-studio.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/photo-lineart.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/share.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/ideas.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/routine.js?v=2026-12-27-katys-world-4"></script>
-<script src="core/home-base.js?v=2026-12-27-katys-world-4"></script>
-<script src="packs/adult-fantasy-dragons.js?v=2026-12-27-katys-world-4"></script>
-<script src="packs/adult-gothic-botanical.js?v=2026-12-27-katys-world-4"></script>
-<script src="packs/adult-editorial-fashion.js?v=2026-12-27-katys-world-4"></script>
-<script src="packs/adult-cozy-aesthetic.js?v=2026-12-27-katys-world-4"></script>
-<script src="app.js?v=2026-12-27-katys-world-4"></script>
+<script src="world-config.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/config.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/storage.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/caches.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/update.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/audio.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/ink.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/brushes.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/pigment.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/coloring-engine.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/color-studio.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/photo-lineart.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/share.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/ideas.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/routine.js?v=2026-12-27-katys-world-5"></script>
+<script src="core/home-base.js?v=2026-12-27-katys-world-5"></script>
+<script src="packs/adult-fantasy-dragons.js?v=2026-12-27-katys-world-5"></script>
+<script src="packs/adult-gothic-botanical.js?v=2026-12-27-katys-world-5"></script>
+<script src="packs/adult-editorial-fashion.js?v=2026-12-27-katys-world-5"></script>
+<script src="packs/adult-cozy-aesthetic.js?v=2026-12-27-katys-world-5"></script>
+<script src="app.js?v=2026-12-27-katys-world-5"></script>
 </body>
 </html>

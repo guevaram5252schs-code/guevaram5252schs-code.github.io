@@ -19,7 +19,7 @@
     document.querySelectorAll(".view").forEach(function (el) { el.hidden = el.dataset.view !== v; });
     $("backBtn").hidden = v === "hub";
     document.body.classList.toggle("dark", v === "coloring");
-    if (v !== "coloring") $("pagePicker").hidden = true;
+    if (v !== "coloring") { $("pagePicker").hidden = true; if (hideTools) hideTools.set(false); }
     window.scrollTo(0, 0);
     if (v === "coloring") { requestAnimationFrame(function () { engine.resize(); cs.redraw(); }); }
     if (v === "routine") renderRoutine();
@@ -72,6 +72,17 @@
   $("zoomIn").addEventListener("click", function () { engine.zoomAt(1.25); });
   $("zoomOut").addEventListener("click", function () { engine.zoomAt(0.8); });
   $("zoomReset").addEventListener("click", function () { engine.resetView(); });
+  // ---------- Even (touch-up) / Layer (shade) color mode + Hide Tools full-screen coloring
+  function setPMode(m) {
+    engine.pmode = m === "layer" ? "layer" : "even"; store.set("pmode", engine.pmode);
+    document.querySelectorAll("#pmodeSeg [data-pm]").forEach(function (b) { var on = b.dataset.pm === engine.pmode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  }
+  document.querySelectorAll("#pmodeSeg [data-pm]").forEach(function (b) {
+    b.addEventListener("click", function () { setPMode(b.dataset.pm); toast(engine.pmode === "layer" ? "Layer: each new pass shades a little deeper" : "Even: touch-ups match the color, no dark edges"); });
+  });
+  setPMode(store.get("pmode", "even"));
+  var hideTools = S.HideTools({ root: $("view-coloring"), cls: "tools-hidden", button: $("hideToolsBtn"), host: $("view-coloring"), pillText: "🎨 Show Tools", pillClass: "show-tools-pill",
+    onChange: function (h) { document.body.classList.toggle("studio-full", h); requestAnimationFrame(function () { engine.resize(); }); } });
   var cs = S.ColorStudio($("colorStudio"), {
     storage: store, initial: store.get("color", "#c4587a"), opacity: 1, toast: toast,
     onChange: function (hex) { engine.color = hex; store.set("color", hex); },
@@ -232,7 +243,7 @@
   S.startUpdatePoller({ indicator: $("updateBtn"), isBusy: function () { return !!engine.active; }, toast: toast });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") engine.flushSave(); });
   window.addEventListener("pagehide", function () { engine.flushSave(); });
-  window.__studio = { cfg: cfg, store: store, engine: engine, colorStudio: cs, routine: routine, ideas: ideas, show: show, openPage: openPage, migration: migration, setTool: setTool };
+  window.__studio = { cfg: cfg, store: store, engine: engine, colorStudio: cs, routine: routine, ideas: ideas, show: show, openPage: openPage, migration: migration, setTool: setTool, setPMode: setPMode, hideTools: hideTools };
   show("hub");
   // ---------- Home Base (Today's Schedule, Guided Stretches, Groceries, Quick Update)
   var quickFeed = null, stretchCtrl = null;

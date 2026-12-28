@@ -1,7 +1,8 @@
 /* StudioCore: Pro Coloring Engine. 1024 x 1024 page; layers: paint (under) + line art (over).
    Tap-to-Fill (scanline flood on the line mask, 2 px dilation under the lines = crisp, no white halo, no bleed),
    Stay-in-Lines brush lock (stroke clipped to the region it started in), pinch/zoom/pan, byte-bounded Undo/Redo,
-   Art Replay (re-runs the recorded ops), autosave per page through the scoped storage, Apple Pencil pressure. */
+   Art Replay (re-runs the recorded ops), autosave per page through the scoped storage, Apple Pencil pressure.
+   Marker / Pencil / Crayon / Oil Paintbrush run through StudioCore.Pigment (directional utensils, Even touch-up or Layer shading). */
 (function () {
   "use strict";
   var S = window.StudioCore = window.StudioCore || {};
@@ -31,7 +32,7 @@
     this.tmp = mk(DOC); this.tctx = this.tmp.getContext("2d");
     this.region = mk(DOC); this.rctx = this.region.getContext("2d");
     this.wall = new Uint8Array(DOC * DOC);
-    this.tool = "brush"; this.brushId = "marker"; this.color = "#c4587a"; this.size = 18; this.opacity = 1; this.stay = false;
+    this.tool = "brush"; this.brushId = "marker"; this.color = "#c4587a"; this.size = 18; this.opacity = 1; this.stay = false; this.pmode = "even"; this.regionMask = null;
     this.z = 1; this.tx = 0; this.ty = 0; this.bg = o.background || "#1e1a22";
     this.undo = []; this.redo = []; this.undoBytes = 0; this.maxUndoBytes = 48 * 1024 * 1024; this.ops = [];
     this.pageId = null; this.pageTitle = ""; this.active = null; this.pointers = new Map(); this.pinch = null; this.panning = null;
@@ -68,7 +69,9 @@
     c.save(); c.translate(t.ox, t.oy); c.scale(t.s, t.s);
     c.shadowColor = "rgba(0,0,0,0.35)"; c.shadowBlur = 18; c.fillStyle = "#fff"; c.fillRect(0, 0, DOC, DOC); c.shadowBlur = 0; c.shadowColor = "transparent";
     c.imageSmoothingEnabled = true;
-    if (a && a.brush.erase) {
+    if (a && a.pig) {
+      S.Pigment.flush(a.pig, this.pctx); c.drawImage(this.paint, 0, 0);
+    } else if (a && a.brush.erase) {
       this.tctx.globalCompositeOperation = "source-over"; this.tctx.clearRect(0, 0, DOC, DOC); this.tctx.drawImage(this.paint, 0, 0);
       this.tctx.globalCompositeOperation = "destination-out"; this.tctx.drawImage(this.stroke, 0, 0); this.tctx.globalCompositeOperation = "source-over";
       c.drawImage(this.tmp, 0, 0);
@@ -183,7 +186,7 @@
     var f = this.flood(x, y); if (!f) return false;
     var img = this.rctx.createImageData(DOC, DOC), d = img.data, m = f.m;
     for (var i = 0, j = 3; i < m.length; i++, j += 4) if (m[i]) d[j] = 255;
-    this.rctx.putImageData(img, 0, 0); return true;
+    this.rctx.putImageData(img, 0, 0); this.regionMask = m; return true;
   };
   E.applyFill = function (op) {
     var f = this.flood(op.x, op.y); if (!f) return false;
@@ -216,10 +219,13 @@
     var st = S.Brushes.prepare({ hex: op.c, rgb: rgb, size: op.s, rng: rng32(op.seed), walkRem: 0, dist: 0, started: false, carry: null, paint: this.pctx, tiltAngle: tilt });
     var region = false; if (op.st && !brush.erase && op.p.length) region = this.buildRegion(op.p[0][0], op.p[0][1]);
     this.sctx.globalCompositeOperation = "source-over"; this.sctx.globalAlpha = 1; this.sctx.clearRect(0, 0, DOC, DOC);
-    return { op: op, brush: brush, st: st, region: region, opacity: op.o, last: null };
+    var pig = null, ut = !brush.erase && S.Pigment ? S.Pigment.utensilFor(op.b) : null;
+    if (ut) pig = S.Pigment.begin({ w: DOC, h: DOC, base: this.pctx.getImageData(0, 0, DOC, DOC), rgb: rgb, opacity: op.o, utensil: ut, mode: op.m === "l" ? "layer" : "even", size: op.s, seed: op.seed, region: region ? this.regionMask : null, nib: tilt });
+    return { op: op, brush: brush, st: st, region: region, opacity: op.o, last: null, pig: pig };
   };
   E.strokePoint = function (rt, pt) {
     var p = { x: pt[0], y: pt[1], p: pt[2] };
+    if (rt.pig) { S.Pigment.point(rt.pig, p.x, p.y, p.p || 1); rt.last = p; return; }
     if (!rt.last) {
       var rad = Math.max(1, (rt.op.s || this.size) * (p.p || 1) / 2);
       this.sctx.save();
@@ -232,6 +238,7 @@
   };
   E.strokeCommit = function (rt) {
     var c = this.pctx;
+    if (rt.pig) { S.Pigment.end(rt.pig, c); return; }
     if (rt.region) { this.sctx.globalCompositeOperation = "destination-in"; this.sctx.drawImage(this.region, 0, 0); this.sctx.globalCompositeOperation = "source-over"; }
     c.save(); c.globalAlpha = rt.brush.erase ? 1 : rt.opacity * rt.brush.alpha; c.globalCompositeOperation = rt.brush.erase ? "destination-out" : "source-over";
     c.drawImage(this.stroke, 0, 0); c.restore();
@@ -264,7 +271,7 @@ E._down = function (e) {
     if (this.tool === "fill" || this.tool === "pick") { this.pendingFill = { tool: this.tool, x: p.x, y: p.y }; this.gesture.kind = this.tool; return; }
     var bid = this.tool === "erase" ? "eraser" : this.brushId;
     var tilt = e.pointerType === "pen" && (e.tiltX || e.tiltY) ? Math.atan2(e.tiltY || 0, e.tiltX || 0) + Math.PI / 2 : null;
-    var op = { t: "s", b: bid, c: this.color, s: this.size, o: this.opacity, st: this.stay, seed: (Math.random() * 2147483647) | 0, p: [] };
+    var op = { t: "s", b: bid, c: this.color, s: this.size, o: this.opacity, st: this.stay, m: this.pmode === "layer" ? "l" : "e", seed: (Math.random() * 2147483647) | 0, p: [] };
     var pt = [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(this.widthFactor(e) * 100) / 100];
     op.p.push(pt);
     var rt = this.strokeBegin(op, tilt); rt.pointerId = e.pointerId; this.active = rt;
@@ -324,7 +331,7 @@ E._down = function (e) {
     var rt = this.active; if (!rt || rt.pointerId !== e.pointerId) { this.gesture = null; return; }
     if (cleanTap && this._doubleTap(g)) { this.cancelStroke(); this.gesture = null; return; }
     this.active = null;
-    var before = this.pctx.getImageData(0, 0, DOC, DOC);
+    var before = rt.pig ? rt.pig.base : this.pctx.getImageData(0, 0, DOC, DOC);
     this.strokeCommit(rt);
     var after = this.pctx.getImageData(0, 0, DOC, DOC);
     var changed = false;
@@ -353,7 +360,7 @@ E._down = function (e) {
     else this.zoomAt(2.5 / Math.max(this.z, 0.001), g.x, g.y);
     return true;
   };
-  E.cancelStroke = function () { if (this.active) { this.active = null; this.sctx.clearRect(0, 0, DOC, DOC); this.render(); } };
+  E.cancelStroke = function () { if (this.active) { if (this.active.pig) S.Pigment.cancel(this.active.pig, this.pctx); this.active = null; this.sctx.clearRect(0, 0, DOC, DOC); this.render(); } };
   // ---------- zoom & pan
   E.clampPan = function () {
     if (this.z <= 1.001) { this.tx = 0; this.ty = 0; return; }
@@ -410,6 +417,7 @@ E._down = function (e) {
   };
   E.stopReplay = function (silent) {
     var r = this.replaying; if (!r) return;
+    if (this.active && this.active.pig) S.Pigment.cancel(this.active.pig, null);
     this.replaying = null; this.active = null; this.sctx.clearRect(0, 0, DOC, DOC);
     this.pctx.putImageData(r.final, 0, 0); this.render(); this.onState(this);
     window.__studioReplay = { done: true, at: Date.now() };
@@ -423,7 +431,7 @@ E._down = function (e) {
     img.alt = "";
     img.setAttribute("aria-hidden", "true");
     img.draggable = false;
-    img.style.cssText = "position:absolute;pointer-events:none;display:none;z-index:1;max-width:none;";
+    img.style.cssText = "position:absolute;pointer-events:none;display:none;z-index:1;max-width:none;mix-blend-mode:multiply;"; // vector ink art ships on a white sheet: multiply keeps the color underneath visible
     this.view.parentNode.insertBefore(img, this.view.nextSibling);
     this.inkVec = img;
   };
@@ -482,13 +490,13 @@ E._down = function (e) {
     var touched = this.store.get("touched", {}); touched[id] = Date.now(); this.store.set("touched", touched);
     this.lastSavedAt = Date.now();
   };
-  E.exportCanvas = function () { var c = mk(DOC), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, DOC, DOC); x.drawImage(this.paint, 0, 0); if (this.inkVecReady && this.inkVec && this.inkVec.naturalWidth) x.drawImage(this.inkVec, 0, 0, DOC, DOC); else x.drawImage(this.lines, 0, 0); return c; };
+  E.exportCanvas = function () { var c = mk(DOC), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, DOC, DOC); x.drawImage(this.paint, 0, 0); if (this.inkVecReady && this.inkVec && this.inkVec.naturalWidth) { x.globalCompositeOperation = "multiply"; x.drawImage(this.inkVec, 0, 0, DOC, DOC); x.globalCompositeOperation = "source-over"; } else x.drawImage(this.lines, 0, 0); return c; };
   E.clearAll = function () { var op = { t: "c" }; this.snapshot(op); this.clearPaint(); this.ops = []; this.saveSoon(); this.render(); this.onState(this); };
   S.thumbnail = async function (store, page, size) {
     var c = mk(size), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size);
     var saved = store.getRaw("paint." + page.id);
     if (saved) { try { x.drawImage(await loadImg(saved), 0, 0, size, size); } catch (e) {} }
-    if (page.thumb || page.img) { try { x.drawImage(await loadImg(page.thumb || page.img), 0, 0, size, size); } catch (e) {} } else { S.Ink.drawPage(x, page, size); }
+    if (page.thumb || page.img) { try { x.globalCompositeOperation = "multiply"; x.drawImage(await loadImg(page.thumb || page.img), 0, 0, size, size); } catch (e) {} x.globalCompositeOperation = "source-over"; } else { S.Ink.drawPage(x, page, size); }
     return c;
   };
   S.ColoringEngine = Engine;

@@ -4930,6 +4930,15 @@
     g.drawImage(stuScratch, 0, 0, w, h, x0, y0, w, h); g.restore();
   }
   // Turns a pixel mask (crop box) into an alpha canvas used to clip a locked stroke.
+  // Pigment strokes (shared core/pigment.js): Lines-lock mask as a full-page region for the per-stroke coverage mask
+  function stuMaskRegion(mk) {
+    if (mk.reg) return mk.reg;
+    const R = CP_RES, reg = new Uint8Array(R * R), d = mk.cv.getContext("2d").getImageData(0, 0, mk.w, mk.h).data;
+    for (let y = 0; y < mk.h; y++) { const yy = y + mk.y0; if (yy < 0 || yy >= R) continue; for (let x = 0; x < mk.w; x++) { const xx = x + mk.x0; if (xx >= 0 && xx < R && d[(y * mk.w + x) * 4 + 3] > 127) reg[yy * R + xx] = 1; } }
+    mk.reg = reg; return reg;
+  }
+  function stuRgb(hex) { const n = parseInt(String(hex).replace("#", ""), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  const PIG = () => (window.StudioCore && window.StudioCore.Pigment) || null;
   function stuMaskCanvas(m, bw, bh, x0, y0) {
     const cv = stuCanvas(bw, bh), g = cv.getContext("2d"), id = g.createImageData(bw, bh), d = id.data;
     for (let i = 0; i < bw * bh; i++) if (m[i]) { const o = i * 4; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = 255; }
@@ -6339,10 +6348,13 @@
       const mk = !er && STU.lockOn ? this.maskFor(this.labelAt(lx, ly)) : null, op = er ? 1 : STU.opv();
       if (this.tool === "line") { this.linePrev = { x0: lx, y0: ly, x1: lx, y1: ly, c: this.color, w, b: this.brush, mk, op }; return; }
       this.cur = { c: this.color, w, e: er ? 1 : 0, b: er ? "marker" : this.tool, seed: 1 + ((Math.random() * 2147483000) | 0), p: [[lx, ly]], raw: [[lx, ly]], mk, op };
+      const ut = !er && PIG() ? PIG().utensilFor(this.cur.b) : null;
+      if (ut) this.cur.pig = PIG().begin({ w: CP_RES, h: CP_RES, base: this.snap, rgb: stuRgb(this.color), opacity: op, utensil: ut, mode: STU.pmode, size: w * CP_K, seed: this.cur.seed, region: mk ? stuMaskRegion(mk) : null, nib: null });
       this.segPaint(0);
     },
     segPaint(from) {
       const s = this.cur, p = s.p, g = this.lg;
+      if (s.pig) { const P = PIG(); for (let i = from; i < p.length; i++) P.point(s.pig, p[i][0] * CP_K, p[i][1] * CP_K, 1); P.flush(s.pig, g); return; }
       if (!s.e && (DRW_FANCY[s.b] || s.mk || s.op < 1)) {
         let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const q of p) { if (q[0] < a) a = q[0]; if (q[0] > c) c = q[0]; if (q[1] < b) b = q[1]; if (q[1] > d) d = q[1]; }
         const pad = s.w * 3 + 6, X0 = clamp(Math.floor((a - pad) * CP_K), 0, CP_RES), Y0 = clamp(Math.floor((b - pad) * CP_K), 0, CP_RES), X1 = clamp(Math.ceil((c + pad) * CP_K), 0, CP_RES), Y1 = clamp(Math.ceil((d + pad) * CP_K), 0, CP_RES);
@@ -6387,6 +6399,7 @@
           for (let k = 1; k <= m; k++) s.p.push([l[0] + (e[0] - l[0]) * k / m, l[1] + (e[1] - l[1]) * k / m]);
           this.cur = s; this.segPaint(from); this.cur = null;
         }
+        if (s.pig) { PIG().end(s.pig, this.lg); delete s.pig; }
       }
       const snap = this.snap; this.snap = null;
       if (!s || !snap) return;
@@ -6398,6 +6411,7 @@
       Sound.play("pop", { vol: 0.25, rate: 1.35 }); this.changed();
     },
     abortStroke() {
+      if (this.cur && this.cur.pig) { PIG().cancel(this.cur.pig, null); delete this.cur.pig; }
       if (this.cur || this.linePrev) { if (this.snap) this.lg.putImageData(this.snap, 0, 0); }
       this.cur = null; this.linePrev = null; this.snap = null; this.pid = null;
     },
@@ -6527,7 +6541,7 @@
   function stuShadeHex(hex, a) { return a ? p2shade(hex, a < 0 ? a * 0.85 : a * 0.88) : hex; }
   const STU = {
     built: false, on: false, m: null, full: false, base: "#ff2fa0", shade: 0, dpal: "draw", swKey: "",
-    pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null, lockOn: false, op: 1, replay: null, lastReplay: null,
+    pts: new Map(), drawId: null, t0: 0, pinch: null, ignore: false, szDrag: null, whDrag: null, lockOn: false, op: 1, replay: null, lastReplay: null, pmode: "even", hid: null, hidView: null,
     MAIN: [["fill", "🪣", "Fill"], ["brush", "🖌️", "Brush"], ["pencil", "✏️", "Pencil"], ["marker", "🖊️", "Marker"], ["eraser", "🧽", "Eraser"], ["pan", "✋", "Pan"]],
     MORE: [["pastel", "🖍️", "Crayon"], ["glitter", "✨", "Glitter"], ["paint", "🎨", "Paint"], ["spray", "💨", "Spray"], ["rainbow", "🌈", "Rainbow"], ["neon", "⚡", "Neon"], ["stars", "⭐", "Stars"], ["pen", "✒️", "Fine Pen"], ["watercolor", "💧", "Watercolor"], ["calligraphy", "🪶", "Calligraphy"], ["oil", "🖌️", "Oil Paint"], ["charcoal", "🪨", "Charcoal"], ["line", "📏", "Line"]],
     PALS: { draw: ["draw", "neon", "pastel", "rainbow", "classic"], colorpop: ["neon", "pastel", "rainbow", "classic"] },
@@ -6535,7 +6549,7 @@
     md() { return this.m === "draw" ? drw : this.m === "colorpop" ? cpop : null; },
     build() {
       if (this.built) return; this.built = true;
-      try { const v = JSON.parse(localStorage.getItem(STU_KEY) || "null"); if (v && this.PALS.draw.includes(v.dpal)) this.dpal = v.dpal; if (v) { this.lockOn = !!v.lock; if (isFinite(v.op)) this.op = clamp(Number(v.op), 0.1, 1); } } catch (e) {}
+      try { const v = JSON.parse(localStorage.getItem(STU_KEY) || "null"); if (v && this.PALS.draw.includes(v.dpal)) this.dpal = v.dpal; if (v) { this.lockOn = !!v.lock; if (isFinite(v.op)) this.op = clamp(Number(v.op), 0.1, 1); this.pmode = v.pm === "layer" ? "layer" : "even"; } } catch (e) {}
       const mkTool = (t) => {
         const [id, em, nm] = t, b = drwMk("stu-btn stu-tool", "", nm); b.dataset.t = id; b.title = nm; b.setAttribute("aria-pressed", "false");
         const i = document.createElement("span"); i.className = "stu-ti"; i.textContent = em; i.setAttribute("aria-hidden", "true");
@@ -6581,6 +6595,18 @@
       $("stuReplay").addEventListener("click", () => { unlock(); this.startReplay(); });
       $("stuReplayBadge").addEventListener("click", () => { unlock(); this.stopReplay(false); });
       $("stuLock").addEventListener("click", () => { unlock(); this.toggleLock(); });
+      $("stuPMode").addEventListener("click", () => { unlock(); this.setPMode(this.pmode === "layer" ? "even" : "layer"); });
+      if (window.StudioCore && window.StudioCore.HideTools) {
+        this.hid = window.StudioCore.HideTools({ root: document.body, cls: "stu-hidetools", button: $("stuHide"), host: stage, pillText: "🎨 Show Tools", pillClass: "stu-showpill",
+          onChange: (h) => {
+            const md = this.md(); this.closeTray(); this.closeWheel(); this.closeMore();
+            if (h && md) this.hidView = { md, vz: md.vz, vx: md.vx, vy: md.vy };
+            resize();
+            const hv = this.hidView; if (!h && hv && hv.md === md) { md.vz = hv.vz; md.vx = hv.vx; md.vy = hv.vy; this.apply(md); this.hidView = null; }
+            if (!h) this.refresh();
+            Sound.play("pop", { vol: 0.28, rate: h ? 1.25 : 0.95 });
+          } });
+      }
       $("stuOpacity").addEventListener("input", (e) => { this.setOp(Number(e.target.value) / 100); });
       for (const id of ["stuRail", "stuBottom"]) $(id).addEventListener("pointerdown", () => this.stopReplay(false), true);
       for (const id of ["stuUndo", "stuPicker", "stuMore", "stuFull"]) $(id).addEventListener("pointerdown", () => this.stopReplay(false), true);
@@ -6639,9 +6665,13 @@
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.on) { this.closeMore(); this.closeWheel(); this.closeTray(); } });
       document.addEventListener("visibilitychange", () => { if (document.hidden) cpop.flushSave(); });
     },
-    savePrefs() { try { localStorage.setItem(STU_KEY, JSON.stringify({ v: 1, dpal: this.dpal, lock: this.lockOn ? 1 : 0, op: this.op })); } catch (e) {} },
+    savePrefs() { try { localStorage.setItem(STU_KEY, JSON.stringify({ v: 1, dpal: this.dpal, lock: this.lockOn ? 1 : 0, op: this.op, pm: this.pmode })); } catch (e) {} },
     opv() { return this.op >= 0.1 && this.op <= 1 ? this.op : 1; },
     setOp(v) { this.op = clamp(Math.round(v * 20) / 20, 0.1, 1); this.savePrefs(); this.refresh(); },
+    setPMode(m) {
+      this.pmode = m === "layer" ? "layer" : "even"; this.savePrefs(); this.refresh(); Sound.play("pop", { vol: 0.3, rate: this.pmode === "layer" ? 1.1 : 1.3 });
+      const md = this.md(); if (md) md.say(this.pmode === "layer" ? "🖍️ Layer: color over a spot again to shade it deeper" : "🎯 Even: fix missed spots and they match, no dark edges");
+    },
     toggleLock() {
       this.lockOn = !this.lockOn; this.savePrefs(); this.refresh(); Sound.play("pop", { vol: 0.3, rate: this.lockOn ? 1.35 : 0.9 });
       const md = this.md(); if (md) md.say(this.lockOn ? "🔒 Stay-Inside-the-Lines is ON! Brushes stay in the space you start in" : "🔓 Lines lock off: brushes go anywhere");
@@ -6651,6 +6681,9 @@
       lk.querySelector(".stu-ti").textContent = this.lockOn ? "🔒" : "🔓";
       const pct = Math.round(this.opv() * 100), op = $("stuOpacity"); if (Number(op.value) !== pct) op.value = String(pct);
       $("stuOpVal").textContent = pct + "%"; op.setAttribute("aria-valuetext", pct + "% solid");
+      const pm = $("stuPMode"), lay = this.pmode === "layer"; pm.classList.toggle("active", lay); pm.setAttribute("aria-pressed", lay ? "true" : "false");
+      pm.querySelector(".stu-ti").textContent = lay ? "🖍️" : "🎯"; pm.querySelector(".stu-tl").textContent = lay ? "Layer" : "Even";
+      pm.setAttribute("aria-label", lay ? "Color mode: Layer, passes shade deeper. Tap for Even" : "Color mode: Even, touch-ups match. Tap for Layer");
       const er = md && md.stuTool() === "eraser"; $("stuSizeDot").style.opacity = er ? "1" : String(Math.max(0.15, this.opv()));
     },
     // ---- xmas5 Art Replay movie: plays the saved steps fast on a separate canvas, then hands the exact live art back
@@ -6717,6 +6750,7 @@
       document.body.classList.toggle("stu-cp", m === "colorpop");
       document.body.classList.toggle("stu-drw", m === "draw");
       if (!on && this.full) { this.full = false; document.body.classList.remove("stu-full"); }
+      if (!on && this.hid && this.hid.hidden) { this.hidView = null; this.hid.set(false); }
       if (!this.built) return;
       for (const id of ["stuTop", "stuRail", "stuBottom"]) $(id).hidden = !on;
       this.closeTray(); this.closeWheel(); this.closeMore();
@@ -6771,7 +6805,7 @@
     },
     // ---- viewport: fit the page into the free space between the bars, then zoom/pan around it
     fit(md) {
-      const act = this.on && this.built && md === this.md();
+      const act = this.on && this.built && md === this.md() && !(this.hid && this.hid.hidden);
       let x = 8, y = 8, w = W - 16, h = H - 16;
       if (act) {
         const sr = stage.getBoundingClientRect(), top = $("stuTop").getBoundingClientRect(), st = $("stuSteps"), rail = $("stuRail"), bot = $("stuBottom").getBoundingClientRect();
@@ -7332,7 +7366,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-27-squishy-world-12";
+  const APP_BUILD_VERSION = "2026-12-27-squishy-world-13";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
