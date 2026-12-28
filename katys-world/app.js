@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   var S = window.StudioCore, cfg = S.loadConfig(), store = S.createStorage(cfg), migration = store.migrate();
+  var usage = S.createUsage ? S.createUsage(cfg, store) : { open: function () {}, tool: function () {}, pageStarted: function () {}, pageCompleted: function () {}, wordSearch: function () {}, routineDone: function () {}, summary: function () { return null; }, flush: function () {} };
   var APP_BUILD_VERSION = cfg.buildVersion;
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   var $ = function (id) { return document.getElementById(id); };
@@ -23,6 +24,8 @@
     window.scrollTo(0, 0);
     if (v === "coloring") { requestAnimationFrame(function () { engine.resize(); cs.redraw(); }); }
     if (v === "routine") renderRoutine();
+    if (v === "wordsearch") { if (!wsPuz) wsNew(true); else wsRender(); }
+    if (v !== "hub") usage.open(v);
     if (v !== "stretches" && stretchCtrl) stretchCtrl.stop();
   }
   $("backBtn").addEventListener("click", function () { engine.flushSave(); show("hub"); });
@@ -42,8 +45,17 @@
     onPick: function (hex) { cs.setHex(hex); setTool("brush"); toast("Picked " + hex); },
     onState: updateStudioUi
   });
+  var covT = 0, covOps = -1;
+  function trackPage() {
+    if (!engine.pageId || !engine.ops || !engine.ops.length) return;
+    usage.pageStarted(engine.pageId);
+    var now = Date.now(); if (now - covT < 4000 || engine.ops.length === covOps) return; covT = now; covOps = engine.ops.length;
+    setTimeout(function () { // coverage of the page's open areas (sampled), off the input path
+      try { var d = engine.pctx.getImageData(0, 0, 1024, 1024).data, w = engine.wall, tot = 0, got = 0; for (var y = 4; y < 1024; y += 8) for (var x = 4; x < 1024; x += 8) { var i = y * 1024 + x; if (w[i]) continue; tot++; var o = i * 4; if (d[o] < 244 || d[o + 1] < 244 || d[o + 2] < 244) got++; } if (tot && got / tot >= 0.9) usage.pageCompleted(engine.pageId); } catch (e) {}
+    }, 0);
+  }
   function updateStudioUi() {
-    if (!engine) return;
+    if (!engine) return; trackPage();
     $("undoBtn").disabled = !engine.undo.length || !!engine.replaying; $("redoBtn").disabled = !engine.redo.length || !!engine.replaying;
     $("zoomLabel").textContent = Math.round(engine.z * 100) + "%";
     $("pageTitle").textContent = engine.pageTitle || "Pick a page";
@@ -54,21 +66,29 @@
     document.querySelectorAll(".tool").forEach(function (b) { b.classList.toggle("on", b.dataset.tool === t); });
     var eye = document.querySelector(".cs-eye"); if (eye) eye.classList.toggle("on", t === "pick");
   }
-  document.querySelectorAll(".tool").forEach(function (b) { b.addEventListener("click", function () { setTool(b.dataset.tool); }); });
+  document.querySelectorAll(".tool").forEach(function (b) { b.addEventListener("click", function () { setTool(b.dataset.tool); usage.tool(b.dataset.tool); }); });
   var grid = $("brushGrid");
-  S.Brushes.list.forEach(function (br) {
-    var b = document.createElement("button"); b.type = "button"; b.className = "brush" + (br.id === engine.brushId ? " on" : ""); b.dataset.brush = br.id; b.title = br.name;
-    var i = document.createElement("span"); i.className = "bi"; i.textContent = br.icon; var n = document.createElement("span"); n.className = "bn"; n.textContent = br.name;
-    b.appendChild(i); b.appendChild(n);
-    b.addEventListener("click", function () { engine.brushId = br.id; grid.querySelectorAll(".brush").forEach(function (x) { x.classList.toggle("on", x === b); }); setTool("brush"); store.set("brush", br.id); });
-    grid.appendChild(b);
+  // the unified real-media toolset, grouped so the tray stays easy to scan (same 18 tools as the other worlds)
+  var BRUSH_GROUPS = [["Classics", ["marker", "pencil", "oil", "crayon"]], ["Wet & Dry Media", ["watercolor", "chalk", "charcoal", "calligraphy"]], ["Shine & Texture", ["glitter", "airbrush", "rainbow", "impasto", "foil"]], ["Blend & Detail", ["smudge", "neon", "splatter", "pen", "stipple"]]];
+  if (engine.brushId === "gel") engine.brushId = "glitter";
+  BRUSH_GROUPS.forEach(function (gr) {
+    var h = document.createElement("div"); h.className = "bgh"; h.textContent = gr[0]; grid.appendChild(h);
+    gr[1].forEach(function (id) {
+      var br = S.Brushes.get(id); if (!br || br.id !== id || br.hidden) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "brush" + (br.id === engine.brushId ? " on" : ""); b.dataset.brush = br.id; b.title = br.name;
+      var i = document.createElement("span"); i.className = "bi"; i.textContent = br.icon; var n = document.createElement("span"); n.className = "bn"; n.textContent = br.name;
+      b.appendChild(i); b.appendChild(n);
+      b.addEventListener("click", function () { engine.brushId = br.id; grid.querySelectorAll(".brush").forEach(function (x) { x.classList.toggle("on", x === b); }); setTool("brush"); store.set("brush", br.id); usage.tool(br.id); });
+      grid.appendChild(b);
+    });
   });
+  var onB = grid.querySelector(".brush.on"); if (onB && onB.scrollIntoView) onB.scrollIntoView({ block: "nearest" });
   $("sizeRange").addEventListener("input", function () { engine.size = +this.value; $("sizeVal").textContent = this.value; });
   $("undoBtn").addEventListener("click", function () { engine.doUndo(); });
   $("redoBtn").addEventListener("click", function () { engine.doRedo(); });
   $("stayBtn").addEventListener("click", function () { engine.stay = !engine.stay; this.classList.toggle("on", engine.stay); this.setAttribute("aria-pressed", String(engine.stay)); toast(engine.stay ? "Stay in Lines is on" : "Stay in Lines is off"); });
   $("replayBtn").addEventListener("click", function () { if (engine.replaying) engine.stopReplay(); else engine.replay(function () { toast("Replay finished"); }); });
-  $("clearBtn").addEventListener("click", function () { if (engine.pageId && confirm("Clear all color on this page? You can Undo.")) engine.clearAll(); });
+  $("clearBtn").addEventListener("click", function () { if (engine.pageId && confirm("Reset this whole page to clean line art? All color on it is removed.")) engine.clearAll(); });
   $("zoomIn").addEventListener("click", function () { engine.zoomAt(1.25); });
   $("zoomOut").addEventListener("click", function () { engine.zoomAt(0.8); });
   $("zoomReset").addEventListener("click", function () { engine.resetView(); });
@@ -174,9 +194,29 @@
       tasks.forEach(function (t) {
         var done = routine.isDone(t), li = el("li", "item" + (done ? " done" : "")); li.dataset.task = t.id;
         var c = el("button", "check", done ? "✓" : ""); c.type = "button"; c.setAttribute("aria-label", (done ? "Uncheck " : "Check off ") + t.title);
-        c.addEventListener("click", function () { var r = routine.toggle(t.id); if (r && r.done) { S.audio.chime(); toast("+" + r.delta + " ⭐ Nice!"); } renderRoutine(); });
+        c.addEventListener("click", function () { var r = routine.toggle(t.id); if (r && r.done) { usage.routineDone(); S.audio.chime(); toast("+" + r.delta + " ⭐ Nice!"); } renderRoutine(); });
         var e = el("button", "mini", "✏️ Edit"); e.type = "button"; e.addEventListener("click", function () { openTask(t); });
-        li.appendChild(c); li.appendChild(el("span", "tt", t.title)); li.appendChild(el("span", "sv", "⭐ " + t.stars)); li.appendChild(e); ul.appendChild(li);
+        var sp = stepsFor(t, false), tt = el("button", "tt tt-x", t.title); tt.type = "button"; tt.setAttribute("aria-expanded", String(!!sp.open)); tt.title = "Show the steps";
+        tt.appendChild(el("span", "chev", sp.open ? " ▾" : " ▸"));
+        tt.addEventListener("click", function () { sp.open = !sp.open; saveSteps(); renderRoutine(); });
+        li.appendChild(c); li.appendChild(tt); li.appendChild(el("span", "sv", "⭐ " + t.stars)); li.appendChild(e); ul.appendChild(li);
+        if (sp.open) {
+          var box = el("li", "steps"); box.dataset.stepsFor = t.id; var sl = el("ul", "steplist"), nDone = 0;
+          sp.steps.forEach(function (txt, i) {
+            var on = !!sp.done[i]; if (on) nDone++;
+            var row = el("li", "step" + (on ? " done" : "")), cb = el("button", "scheck", on ? "✓" : ""); cb.type = "button"; cb.setAttribute("aria-label", (on ? "Uncheck " : "Check ") + txt);
+            cb.addEventListener("click", function () {
+              sp.done[i] = !sp.done[i]; saveSteps();
+              if (sp.done.every(Boolean) && !routine.isDone(t)) { var r = routine.toggle(t.id); if (r && r.done) { usage.routineDone(); S.audio.chime(); toast("All steps done · +" + r.delta + " ⭐"); } }
+              renderRoutine();
+            });
+            row.appendChild(cb); row.appendChild(el("span", "stx", txt)); sl.appendChild(row);
+          });
+          box.appendChild(el("div", "stephead", nDone + " / " + sp.steps.length + " steps"));
+          box.appendChild(sl);
+          var sh = el("button", "mini shuffle", "🔀 Fresh ideas"); sh.type = "button"; sh.addEventListener("click", function () { stepsFor(t, true).open = true; saveSteps(); renderRoutine(); toast("Fresh steps for " + t.title); });
+          box.appendChild(sh); ul.appendChild(box);
+        }
       });
       g.appendChild(ul); wrap.appendChild(g);
     });
@@ -243,7 +283,141 @@
   S.startUpdatePoller({ indicator: $("updateBtn"), isBusy: function () { return !!engine.active; }, toast: toast });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") engine.flushSave(); });
   window.addEventListener("pagehide", function () { engine.flushSave(); });
-  window.__studio = { cfg: cfg, store: store, engine: engine, colorStudio: cs, routine: routine, ideas: ideas, show: show, openPage: openPage, migration: migration, setTool: setTool, setPMode: setPMode, hideTools: hideTools };
+
+  // ---------- Word Search Puzzles (4 tiers, cozy adult themes, drag to highlight; progress saved in katysWorld_ storage)
+  var WS_THEMES = [
+    { id: "botanical", name: "🌿 Botanical Garden", words: ["FERN", "IVY", "ORCHID", "PEONY", "MONSTERA", "SUCCULENT", "LAVENDER", "MAGNOLIA", "GREENHOUSE", "TERRARIUM", "BLOSSOM", "TRELLIS", "ROSEMARY", "JASMINE", "BONSAI", "WILLOW", "POPPY", "DAHLIA", "MOSS", "PETAL"] },
+    { id: "reading", name: "📚 Cozy Reading Nook", words: ["NOVEL", "CHAPTER", "BOOKMARK", "ARMCHAIR", "BLANKET", "LANTERN", "PAPERBACK", "LIBRARY", "POETRY", "PROLOGUE", "SHELF", "CANDLE", "MYSTERY", "ROMANCE", "EPILOGUE", "CUSHION", "SPINE", "PAGES", "STORY", "QUILL"] },
+    { id: "nightsky", name: "🌙 Night Sky & Mystics", words: ["MOON", "STARDUST", "COMET", "GALAXY", "ORION", "NEBULA", "ECLIPSE", "TAROT", "CRYSTAL", "ZODIAC", "AURORA", "LUNAR", "SOLSTICE", "CELESTIAL", "VENUS", "METEOR", "CONSTELLATION", "TWILIGHT", "SAGE", "AMETHYST"] },
+    { id: "baking", name: "☕ Coffee & Baking", words: ["LATTE", "ESPRESSO", "CROISSANT", "SCONE", "CINNAMON", "MOCHA", "BRIOCHE", "VANILLA", "CARAMEL", "MUFFIN", "CAPPUCCINO", "SOURDOUGH", "BISCOTTI", "HONEY", "NUTMEG", "WHISK", "OVEN", "PASTRY", "CREMA", "MACARON"] },
+    { id: "selfcare", name: "🛁 Self-Care Sanctuary", words: ["BUBBLE", "BATH", "CANDLE", "JOURNAL", "SERUM", "FACEMASK", "MEDITATE", "BREATHE", "YOGA", "SLIPPERS", "ROBE", "TEA", "AROMA", "LOTION", "STRETCH", "GRATITUDE", "PILLOW", "CALM", "REST", "GLOW"] },
+    { id: "cottage", name: "🍂 Autumn Cottage", words: ["MAPLE", "PUMPKIN", "CIDER", "SWEATER", "HEARTH", "ACORN", "HARVEST", "CHESTNUT", "FIREPLACE", "ORCHARD", "SCARF", "QUILT", "BONFIRE", "GOURD", "AMBER", "CRISP", "WOOL", "SPICE", "FOREST", "LEAVES"] },
+    { id: "tea", name: "🫖 Tea Time", words: ["EARLGREY", "CHAMOMILE", "TEAPOT", "SAUCER", "STEEP", "OOLONG", "MATCHA", "BERGAMOT", "INFUSER", "JASMINE", "SUGAR", "LEMON", "SCONES", "CLOTTED", "BISCUIT", "KETTLE", "DARJEELING", "HIBISCUS", "CHAI", "MINT"] }
+  ];
+  var WS_TIERS = {
+    easy: { name: "Easy", n: 8, words: 6, max: 8, dirs: [[1, 0], [0, 1]] },
+    medium: { name: "Medium", n: 10, words: 8, max: 10, dirs: [[1, 0], [0, 1], [1, 1]] },
+    hard: { name: "Hard", n: 12, words: 10, max: 12, dirs: [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1]] },
+    expert: { name: "Expert", n: 14, words: 13, max: 14, dirs: [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1], [-1, 1]] }
+  };
+  var WS_KEY = "wordsearch.v1", ws = store.get(WS_KEY, null);
+  if (!ws || typeof ws !== "object") ws = {};
+  ws.tier = WS_TIERS[ws.tier] ? ws.tier : "easy"; ws.theme = WS_THEMES.some(function (t) { return t.id === ws.theme; }) ? ws.theme : "botanical";
+  ws.done = ws.done && typeof ws.done === "object" ? ws.done : {}; Object.keys(WS_TIERS).forEach(function (k) { ws.done[k] = Math.max(0, Math.floor(+ws.done[k] || 0)); });
+  function wsSave() { store.set(WS_KEY, ws); }
+  function wsRng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function wsBuild(tierId, themeId, seed) {
+    var T = WS_TIERS[tierId], th = WS_THEMES.find(function (t) { return t.id === themeId; }), rnd = wsRng(seed), n = T.n;
+    var pool = th.words.filter(function (w) { return w.length <= T.max && w.length >= 3; }).slice();
+    for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
+    if (tierId === "expert") pool.sort(function (a, b) { return b.length - a.length; });
+    var grid = [], placed = []; for (var y = 0; y < n; y++) { grid.push([]); for (var x = 0; x < n; x++) grid[y].push(""); }
+    for (var w = 0; w < pool.length && placed.length < T.words; w++) {
+      var word = pool[w], ok = false;
+      for (var tries = 0; tries < 160 && !ok; tries++) {
+        var d = T.dirs[Math.floor(rnd() * T.dirs.length)], sx = Math.floor(rnd() * n), sy = Math.floor(rnd() * n), ex = sx + d[0] * (word.length - 1), ey = sy + d[1] * (word.length - 1);
+        if (ex < 0 || ey < 0 || ex >= n || ey >= n) continue;
+        var fits = true; for (var k = 0; k < word.length; k++) { var c = grid[sy + d[1] * k][sx + d[0] * k]; if (c && c !== word[k]) { fits = false; break; } }
+        if (!fits) continue;
+        for (var k2 = 0; k2 < word.length; k2++) grid[sy + d[1] * k2][sx + d[0] * k2] = word[k2];
+        placed.push({ w: word, x: sx, y: sy, dx: d[0], dy: d[1] }); ok = true;
+      }
+    }
+    var AL = "ABCDEFGHIJKLMNOPRSTUVWY";
+    for (var y2 = 0; y2 < n; y2++) for (var x2 = 0; x2 < n; x2++) if (!grid[y2][x2]) grid[y2][x2] = AL[Math.floor(rnd() * AL.length)];
+    return { n: n, grid: grid, words: placed };
+  }
+  var wsPuz = null, wsSel = null, wsCells = [];
+  function wsNew(keepSeed) {
+    if (!keepSeed || !ws.cur || ws.cur.tier !== ws.tier || ws.cur.theme !== ws.theme) ws.cur = { tier: ws.tier, theme: ws.theme, seed: (Math.random() * 2147483647) | 0, found: [], hints: 0, done: false };
+    wsPuz = wsBuild(ws.cur.tier, ws.cur.theme, ws.cur.seed); wsSave(); wsRender();
+  }
+  function wsCellsOf(a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, adx = Math.abs(dx), ady = Math.abs(dy);
+    if (!(dx === 0 || dy === 0 || adx === ady)) { if (adx > ady * 2) { dy = 0; ady = 0; } else if (ady > adx * 2) { dx = 0; adx = 0; } else { var m = Math.min(adx, ady); dx = Math.sign(dx) * m; dy = Math.sign(dy) * m; adx = ady = m; } }
+    var len = Math.max(adx, ady), sx = Math.sign(dx), sy = Math.sign(dy), out = [];
+    var allowed = WS_TIERS[ws.cur.tier].dirs.some(function (d) { return (d[0] === sx && d[1] === sy) || (d[0] === -sx && d[1] === -sy); });
+    if (len && !allowed) return [a];
+    for (var k = 0; k <= len; k++) out.push({ x: a.x + sx * k, y: a.y + sy * k });
+    return out;
+  }
+  function wsPaintSel() { wsCells.forEach(function (c) { c.classList.remove("sel"); }); if (wsSel) wsSel.cells.forEach(function (p) { var c = wsCells[p.y * wsPuz.n + p.x]; if (c) c.classList.add("sel"); }); }
+  function wsWordCells(o) { var out = []; for (var k = 0; k < o.w.length; k++) out.push({ x: o.x + o.dx * k, y: o.y + o.dy * k }); return out; }
+  function wsRender() {
+    var root = $("wsRoot"); if (!root || !wsPuz) return; root.textContent = "";
+    var tiers = el("div", "ws-tiers"); tiers.setAttribute("role", "group"); tiers.setAttribute("aria-label", "Difficulty");
+    Object.keys(WS_TIERS).forEach(function (k) { var b = el("button", "ws-tier" + (ws.tier === k ? " on" : "")); b.type = "button"; b.dataset.tier = k; b.setAttribute("aria-pressed", String(ws.tier === k)); b.appendChild(el("span", "wt-n", WS_TIERS[k].name)); b.appendChild(el("span", "wt-s", WS_TIERS[k].n + "×" + WS_TIERS[k].n + " · ✓" + ws.done[k])); b.addEventListener("click", function () { ws.tier = k; wsNew(false); }); tiers.appendChild(b); });
+    root.appendChild(tiers);
+    var bar = el("div", "ws-bar"), sel = document.createElement("select"); sel.id = "wsTheme"; sel.className = "ws-theme"; sel.setAttribute("aria-label", "Theme");
+    WS_THEMES.forEach(function (t) { var o = document.createElement("option"); o.value = t.id; o.textContent = t.name; if (t.id === ws.theme) o.selected = true; sel.appendChild(o); });
+    sel.addEventListener("change", function () { ws.theme = sel.value; wsNew(false); });
+    var hint = el("button", "btn", "💡 Hint"); hint.type = "button"; hint.id = "wsHint"; hint.addEventListener("click", wsHint);
+    var nw = el("button", "btn primary", "↻ New Puzzle"); nw.type = "button"; nw.id = "wsNew"; nw.addEventListener("click", function () { wsNew(false); });
+    bar.appendChild(sel); bar.appendChild(hint); bar.appendChild(nw); root.appendChild(bar);
+    var found = ws.cur.found, total = wsPuz.words.length;
+    var prog = el("p", "ws-prog", (ws.cur.done ? "🎉 Puzzle complete! " : "") + found.length + " / " + total + " words found" + (ws.cur.hints ? " · " + ws.cur.hints + " hint" + (ws.cur.hints > 1 ? "s" : "") : "")); prog.id = "wsProg"; root.appendChild(prog);
+    var g = el("div", "ws-grid"); g.id = "wsGrid"; g.style.setProperty("--n", wsPuz.n); g.setAttribute("role", "grid"); wsCells = [];
+    var foundSet = {}; wsPuz.words.forEach(function (o, i) { if (found.indexOf(o.w) >= 0) wsWordCells(o).forEach(function (p) { foundSet[p.y * wsPuz.n + p.x] = (i % 6) + 1; }); });
+    for (var y = 0; y < wsPuz.n; y++) for (var x = 0; x < wsPuz.n; x++) { var c = el("div", "ws-cell" + (foundSet[y * wsPuz.n + x] ? " f f" + foundSet[y * wsPuz.n + x] : ""), wsPuz.grid[y][x]); c.dataset.x = x; c.dataset.y = y; g.appendChild(c); wsCells.push(c); }
+    root.appendChild(g);
+    var list = el("ul", "ws-words"); list.id = "wsWords";
+    wsPuz.words.slice().sort(function (a, b) { return a.w < b.w ? -1 : 1; }).forEach(function (o) { var li = el("li", found.indexOf(o.w) >= 0 ? "got" : "", o.w); li.dataset.word = o.w; list.appendChild(li); });
+    root.appendChild(list);
+    if (ws.cur.done) { var cel = el("div", "ws-cele", "🎉 Beautifully done! Every word found."); cel.id = "wsCele"; root.appendChild(cel); }
+    var cellAt = function (e) { var t = document.elementFromPoint(e.clientX, e.clientY); t = t && t.closest ? t.closest(".ws-cell") : null; return t && g.contains(t) ? { x: +t.dataset.x, y: +t.dataset.y } : null; };
+    g.addEventListener("pointerdown", function (e) { if (ws.cur.done) return; var p = cellAt(e); if (!p) return; e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) {} wsSel = { id: e.pointerId, a: p, cells: [p] }; wsPaintSel(); });
+    g.addEventListener("pointermove", function (e) { if (!wsSel || wsSel.id !== e.pointerId) return; var p = cellAt(e); if (!p) return; wsSel.cells = wsCellsOf(wsSel.a, p); wsPaintSel(); });
+    var end = function (e) { if (!wsSel || wsSel.id !== e.pointerId) return; var s = wsSel; wsSel = null; wsPaintSel(); wsCheck(s.cells); };
+    g.addEventListener("pointerup", end); g.addEventListener("pointercancel", function () { wsSel = null; wsPaintSel(); });
+  }
+  function wsCheck(cells) {
+    if (cells.length < 2) return;
+    var str = cells.map(function (p) { return wsPuz.grid[p.y][p.x]; }).join(""), rev = str.split("").reverse().join("");
+    var hit = wsPuz.words.find(function (o) { if (ws.cur.found.indexOf(o.w) >= 0 || (o.w !== str && o.w !== rev)) return false; var wc = wsWordCells(o), a = cells[0], b = cells[cells.length - 1], s = wc[0], t = wc[wc.length - 1]; return (a.x === s.x && a.y === s.y && b.x === t.x && b.y === t.y) || (a.x === t.x && a.y === t.y && b.x === s.x && b.y === s.y); });
+    if (!hit) return;
+    ws.cur.found.push(hit.w); S.audio.chime();
+    if (ws.cur.found.length === wsPuz.words.length && !ws.cur.done) { ws.cur.done = true; ws.done[ws.cur.tier]++; usage.wordSearch(ws.cur.tier); S.audio.sparkle(); toast("🎉 Puzzle complete!"); }
+    wsSave(); wsRender();
+  }
+  function wsHint() {
+    if (!wsPuz || ws.cur.done) return;
+    var left = wsPuz.words.filter(function (o) { return ws.cur.found.indexOf(o.w) < 0; }); if (!left.length) return;
+    var o = left[Math.floor(Math.random() * left.length)], c = wsCells[o.y * wsPuz.n + o.x];
+    ws.cur.hints++; wsSave(); var p = $("wsProg"); if (p) p.textContent = ws.cur.found.length + " / " + wsPuz.words.length + " words found · " + ws.cur.hints + " hint" + (ws.cur.hints > 1 ? "s" : "");
+    if (c) { c.classList.remove("hint"); void c.offsetWidth; c.classList.add("hint"); }
+    toast("Look for " + o.w + " starting at the glowing letter");
+  }
+  window.__wordSearch = { tiers: WS_TIERS, themes: WS_THEMES, state: function () { return ws; }, puzzle: function () { return wsPuz; }, build: wsBuild, render: wsRender, newPuzzle: wsNew };
+
+  // ---------- Daily Routine: every task expands into specific, checkable steps (shuffle for fresh ideas)
+  var STEP_LIB = [
+    { k: /stretch|mobility|yoga/i, steps: ["Neck rolls: 30 s each direction", "Cat-cow: 45 s, slow breaths", "Standing hamstring fold: 30 s", "Child's pose: 60 s", "Doorway chest stretch: 30 s per side", "Seated spinal twist: 30 s per side", "Low lunge hip-flexor stretch: 30 s per side", "Shoulder rolls: 20 reps", "Figure-four glute stretch: 45 s per side", "Wrist circles: 20 s each way", "Cobra or sphinx: 30 s", "Side-body reach: 30 s per side"] },
+    { k: /water|hydrat|drink/i, steps: ["Fill a 16 oz glass or bottle", "Drink the first half now", "Add lemon, cucumber or mint", "Set the bottle where you'll see it", "Refill once it's empty", "Pair a glass with your next meal", "Swap one coffee for sparkling water", "Sip a full glass before 10 am"] },
+    { k: /skin|face|serum|moistur/i, steps: ["Gentle cleanser: 60 s massage", "Pat dry with a clean towel", "Toner or essence: 3 pats", "Serum: 2-3 drops, press in", "Eye cream: tap ring finger, 10 s", "Moisturizer: upward strokes", "Lip balm", "SPF in the morning (2 finger-lengths)"] },
+    { k: /tidy|reset|clean|declutter|laundry|dish/i, steps: ["Set a 10 min timer", "Clear one surface completely", "Put 10 things back where they live", "Load or unload the dishwasher", "Wipe the kitchen counter", "Fold one basket of laundry", "Take out trash or recycling", "Fluff pillows and fold the throw", "Reset the entryway: shoes and bags"] },
+    { k: /read|book/i, steps: ["Pick your book and a bookmark", "Silence notifications for 20 min", "Make a warm drink", "Read 10 pages", "Note one line you loved (in your head)", "Read one more chapter if it's flowing", "Put the book where you'll see it tomorrow"] },
+    { k: /walk|steps|outside/i, steps: ["Shoes on, water bottle filled", "Walk 10 min out, 10 min back", "Notice 5 things you can see", "Roll your shoulders while walking", "Finish with 30 s calf stretch per side"] },
+    { k: /journal|gratitude|write/i, steps: ["Write the date", "3 things you're grateful for", "One win from today", "One thing to let go of", "One intention for tomorrow"] },
+    { k: /meditat|breath|calm|relax/i, steps: ["Sit comfortably, close your eyes", "Box breathing: 4 rounds (4-4-4-4)", "Body scan head to toe: 2 min", "Name 3 sounds you hear", "Exhale-long breaths: 6 rounds (4 in, 6 out)", "Smile softly and open your eyes"] },
+    { k: /sleep|bed|wind/i, steps: ["Dim the lights", "Phone on the charger, out of reach", "Set tomorrow's alarm", "Lay out tomorrow's outfit", "Sip herbal tea", "Lights out by your target time"] },
+    { k: /meal|cook|lunch|dinner|breakfast/i, steps: ["Pick the recipe", "Pull ingredients onto the counter", "Prep veggies first", "Cook the protein", "Plate it nicely", "Clean as you go"] },
+    { k: /./, steps: ["Set a 10 min timer", "Gather what you need", "Do the first small step", "Keep going until the timer ends", "Put things back", "Take a breath and enjoy the win"] }
+  ];
+  var STEPS_KEY = "routine.steps.v1", stepState = store.get(STEPS_KEY, {}) || {};
+  if (typeof stepState !== "object") stepState = {};
+  function stepsFor(t, fresh) {
+    var day = routine ? routine.today() : "", st = stepState[t.id];
+    if (!st || st.day !== day || fresh || !Array.isArray(st.steps)) {
+      var lib = STEP_LIB.find(function (L) { return L.k.test(t.title); }), pool = lib.steps.slice(), rnd = wsRng((Math.random() * 2147483647) | 0), n = Math.min(pool.length, 5);
+      for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }
+      st = { day: day, steps: pool.slice(0, n), done: pool.slice(0, n).map(function () { return false; }), open: st ? !!st.open : false };
+      stepState[t.id] = st; store.set(STEPS_KEY, stepState);
+    }
+    return st;
+  }
+  function saveSteps() { store.set(STEPS_KEY, stepState); }
+  window.__routineSteps = { lib: STEP_LIB, stepsFor: stepsFor, state: function () { return stepState; } };
+  window.__studio = { cfg: cfg, store: store, engine: engine, colorStudio: cs, routine: routine, ideas: ideas, show: show, openPage: openPage, migration: migration, setTool: setTool, setPMode: setPMode, hideTools: hideTools, usage: usage };
   show("hub");
   // ---------- Home Base (Today's Schedule, Guided Stretches, Groceries, Quick Update)
   var quickFeed = null, stretchCtrl = null;

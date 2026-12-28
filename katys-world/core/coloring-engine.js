@@ -1,12 +1,12 @@
 /* StudioCore: Pro Coloring Engine. 1024 x 1024 page; layers: paint (under) + line art (over).
-   Tap-to-Fill (scanline flood on the line mask, 2 px dilation under the lines = crisp, no white halo, no bleed),
+   Tap-to-Fill (scanline flood on the line mask, max 1 px growth under the lines that never touches the far side = crisp, no bleed),
    Stay-in-Lines brush lock (stroke clipped to the region it started in), pinch/zoom/pan, byte-bounded Undo/Redo,
    Art Replay (re-runs the recorded ops), autosave per page through the scoped storage, Apple Pencil pressure.
-   Marker / Pencil / Crayon / Oil Paintbrush run through StudioCore.Pigment (directional utensils, Even touch-up or Layer shading). */
+   Every brush in the unified real-media toolset (StudioCore.Brushes.visible) runs through StudioCore.Pigment (Even touch-up or Layer shading; Color Blender never crosses Stay-in-Lines). */
 (function () {
   "use strict";
   var S = window.StudioCore = window.StudioCore || {};
-  var DOC = 1024, WALL = 128;
+  var DOC = 1024, WALL_A = 48, WALL_LUM = 210;
   S.DOC = DOC;
   function mk(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h || w; return c; }
   function hexRgb(h) { h = String(h || "").replace("#", ""); if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join(""); var n = parseInt(h, 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -89,8 +89,18 @@
     this.placeInkVector(t);
   };
   // ---------- page loading
-  E.clearPaint = function () { this.pctx.globalCompositeOperation = "source-over"; this.pctx.globalAlpha = 1; this.pctx.fillStyle = "#fff"; this.pctx.fillRect(0, 0, DOC, DOC); };
-  E.computeWall = function () { var d = this.lctx.getImageData(0, 0, DOC, DOC).data, w = this.wall; for (var i = 0, j = 3; i < w.length; i++, j += 4) w[i] = d[j] > WALL ? 1 : 0; };
+  E.clearPaint = function () { this.pctx.setTransform(1, 0, 0, 1, 0, 0); this.pctx.globalCompositeOperation = "source-over"; this.pctx.globalAlpha = 1; this.pctx.fillStyle = "#fff"; this.pctx.fillRect(0, 0, DOC, DOC); };
+  // line mask: catches thin 1-2 px anti-aliased ink (alpha > 48, or any visible dark ink), then seals 1 px pinholes / diagonal gaps
+  E.computeWall = function () {
+    var d = this.lctx.getImageData(0, 0, DOC, DOC).data, w = this.wall, W = DOC;
+    for (var i = 0, j = 0; i < w.length; i++, j += 4) { var al = d[j + 3]; w[i] = al > WALL_A || (al > 16 && (0.2126 * d[j] + 0.7152 * d[j + 1] + 0.0722 * d[j + 2]) < WALL_LUM) ? 1 : 0; }
+    var add = [];
+    for (var y = 1; y < W - 1; y++) for (var x = 1, k = y * W + 1; x < W - 1; x++, k++) {
+      if (w[k]) continue;
+      if ((w[k - 1] && w[k + 1]) || (w[k - W] && w[k + W]) || (w[k - W - 1] && w[k + W + 1]) || (w[k - W + 1] && w[k + W - 1])) add.push(k);
+    }
+    for (var a = 0; a < add.length; a++) w[add[a]] = 1;
+  };
   E.loadPage = async function (pageId) {
     this.stopReplay(true); this.flushSave();
     this.lctx.clearRect(0, 0, DOC, DOC);
@@ -173,13 +183,17 @@
         for (var x2 = l; x2 <= rr; x2++) { var free = !wall[nrow + x2] && !m[nrow + x2]; if (free && !span) { stack.push(x2, ny2); span = true; } else if (!free) span = false; }
       }
     }
-    // crisp anti-bleed: grow 2 px into the line pixels only (hidden under the ink), never past the line
-    for (var it = 0; it < 2; it++) {
-      var add = [], X0 = Math.max(1, x0 - 2), X1 = Math.min(W - 2, x1 + 2), Y0 = Math.max(1, y0 - 2), Y1 = Math.min(W - 2, y1 + 2);
-      for (var yy = Y0; yy <= Y1; yy++) for (var x3 = X0, i = yy * W + X0; x3 <= X1; x3++, i++) if (!m[i] && wall[i] && (m[i - 1] === 1 || m[i + 1] === 1 || m[i - W] === 1 || m[i + W] === 1)) add.push(i);
-      for (var a = 0; a < add.length; a++) m[add[a]] = 1;
-      x0 = X0; x1 = X1; y0 = Y0; y1 = Y1;
+    // crisp anti-bleed: grow at most 1 px into line pixels (hidden under the ink), and never into a line pixel that also
+    // touches free paper outside this region (a thin 1-2 px line stays a hard wall, so nothing can punch through it)
+    var add = [], X0 = Math.max(1, x0 - 1), X1 = Math.min(W - 2, x1 + 1), Y0 = Math.max(1, y0 - 1), Y1 = Math.min(W - 2, y1 + 1);
+    for (var yy = Y0; yy <= Y1; yy++) for (var x3 = X0, i = yy * W + X0; x3 <= X1; x3++, i++) {
+      if (m[i] || !wall[i] || !(m[i - 1] || m[i + 1] || m[i - W] || m[i + W])) continue;
+      var nb = [i - 1, i + 1, i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1], outside = false;
+      for (var q = 0; q < 8; q++) { var n = nb[q]; if (!wall[n] && !m[n]) { outside = true; break; } }
+      if (!outside) add.push(i);
     }
+    for (var a = 0; a < add.length; a++) m[add[a]] = 1;
+    x0 = X0; x1 = X1; y0 = Y0; y1 = Y1;
     return { m: m, x0: x0, y0: y0, x1: x1, y1: y1, count: count };
   };
   E.buildRegion = function (x, y) {
@@ -218,12 +232,15 @@
     var brush = S.Brushes.get(op.b), rgb = hexRgb(op.c);
     var st = S.Brushes.prepare({ hex: op.c, rgb: rgb, size: op.s, rng: rng32(op.seed), walkRem: 0, dist: 0, started: false, carry: null, paint: this.pctx, tiltAngle: tilt });
     var region = false; if (op.st && !brush.erase && op.p.length) region = this.buildRegion(op.p[0][0], op.p[0][1]);
+    // Stay-in-Lines never silently switches itself off: no region under the pen (e.g. it landed on a line) = the stroke paints nothing
+    if (op.st && !brush.erase && !region) { if (this.toast && !this.replaying) this.toast("Start inside a shape to stay in the lines"); return { op: op, brush: brush, st: st, region: false, opacity: op.o, last: null, pig: null, blocked: true }; }
     this.sctx.globalCompositeOperation = "source-over"; this.sctx.globalAlpha = 1; this.sctx.clearRect(0, 0, DOC, DOC);
-    var pig = null, ut = !brush.erase && S.Pigment ? S.Pigment.utensilFor(op.b) : null;
+    var pig = null, ut = !brush.erase && S.Pigment ? S.Pigment.utensilFor(op.b, true) : null;
     if (ut) pig = S.Pigment.begin({ w: DOC, h: DOC, base: this.pctx.getImageData(0, 0, DOC, DOC), rgb: rgb, opacity: op.o, utensil: ut, mode: op.m === "l" ? "layer" : "even", size: op.s, seed: op.seed, region: region ? this.regionMask : null, nib: tilt });
     return { op: op, brush: brush, st: st, region: region, opacity: op.o, last: null, pig: pig };
   };
   E.strokePoint = function (rt, pt) {
+    if (rt.blocked) return;
     var p = { x: pt[0], y: pt[1], p: pt[2] };
     if (rt.pig) { S.Pigment.point(rt.pig, p.x, p.y, p.p || 1); rt.last = p; return; }
     if (!rt.last) {
@@ -237,7 +254,7 @@
     rt.brush.segment(this.sctx, rt.last || p, p, rt.st); rt.last = p;
   };
   E.strokeCommit = function (rt) {
-    var c = this.pctx;
+    var c = this.pctx; if (rt.blocked) return;
     if (rt.pig) { S.Pigment.end(rt.pig, c); return; }
     if (rt.region) { this.sctx.globalCompositeOperation = "destination-in"; this.sctx.drawImage(this.region, 0, 0); this.sctx.globalCompositeOperation = "source-over"; }
     c.save(); c.globalAlpha = rt.brush.erase ? 1 : rt.opacity * rt.brush.alpha; c.globalCompositeOperation = rt.brush.erase ? "destination-out" : "source-over";
@@ -491,7 +508,18 @@ E._down = function (e) {
     this.lastSavedAt = Date.now();
   };
   E.exportCanvas = function () { var c = mk(DOC), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, DOC, DOC); x.drawImage(this.paint, 0, 0); if (this.inkVecReady && this.inkVec && this.inkVec.naturalWidth) { x.globalCompositeOperation = "multiply"; x.drawImage(this.inkVec, 0, 0, DOC, DOC); x.globalCompositeOperation = "source-over"; } else x.drawImage(this.lines, 0, 0); return c; };
-  E.clearAll = function () { var op = { t: "c" }; this.snapshot(op); this.clearPaint(); this.ops = []; this.saveSoon(); this.render(); this.onState(this); };
+  // Reset: the WHOLE DOC x DOC page goes back to clean paper (never clipped to the zoomed/panned view or a region), every
+  // scratch buffer is emptied, undo/redo history is dropped and the autosave is overwritten right away, so a reload stays clean.
+  E.clearAll = function () {
+    if (this.replaying) this.stopReplay(true);
+    this.cancelStroke(); this.pendingFill = null; this.lastTap = null;
+    this.paint.width = DOC; this.paint.height = DOC; // resets any transform / clip / composite state on the paint context
+    this.clearPaint();
+    [this.sctx, this.tctx, this.rctx].forEach(function (c) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.clearRect(0, 0, DOC, DOC); });
+    this.regionMask = null; this.undo = []; this.redo = []; this.undoBytes = 0; this.ops = [];
+    clearTimeout(this._st); this._st = 0; if (this.pageId) this.save();
+    this.render(); this.onState(this);
+  };
   S.thumbnail = async function (store, page, size) {
     var c = mk(size), x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, size, size);
     var saved = store.getRaw("paint." + page.id);
