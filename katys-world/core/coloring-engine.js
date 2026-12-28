@@ -373,8 +373,7 @@ E._down = function (e) {
     if (dt > 520 || dist > 36) return false;
     if (prev.undo && this.undo.length) this.doUndo();
     this.lastTap = null;
-    if (this.z > 1.05) this.resetView();
-    else this.zoomAt(2.5 / Math.max(this.z, 0.001), g.x, g.y);
+    // anti-auto-zoom: double-tap no longer zooms the canvas on its own (use zoom buttons or a deliberate pinch)
     return true;
   };
   E.cancelStroke = function () { if (this.active) { if (this.active.pig) S.Pigment.cancel(this.active.pig, this.pctx); this.active = null; this.sctx.clearRect(0, 0, DOC, DOC); this.render(); } };
@@ -396,11 +395,16 @@ E._down = function (e) {
   E.resetView = function () { this.z = 1; this.tx = 0; this.ty = 0; this.render(); this.onState(this); };
   E.startPinch = function () {
     var pts = Array.from(this.pointers.values()), a = pts[0], b = pts[1], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: this.z, doc: this.toDoc(cx, cy) };
+    this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: this.z, doc: this.toDoc(cx, cy), engaged: false };
   };
   E.updatePinch = function () {
     var pts = Array.from(this.pointers.values()); if (pts.length < 2) return;
     var a = pts[0], b = pts[1], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y);
+    // anti-auto-zoom: a resting palm / accidental second finger must not zoom; require a deliberate pinch (> 28px span change)
+    if (!this.pinch.engaged) {
+      if (Math.abs(d - this.pinch.d0) <= 28) return;
+      this.pinch.engaged = true; this.pinch.d0 = d || 1; this.pinch.z0 = this.z; this.pinch.doc = this.toDoc(cx, cy);
+    }
     this.z = Math.max(1, Math.min(8, this.pinch.z0 * d / this.pinch.d0));
     var s = Math.min(this.cw, this.ch) / DOC * 0.96 * this.z;
     this.tx = cx - this.pinch.doc.x * s - (this.cw - DOC * s) / 2; this.ty = cy - this.pinch.doc.y * s - (this.ch - DOC * s) / 2;
