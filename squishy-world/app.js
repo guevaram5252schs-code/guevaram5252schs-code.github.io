@@ -5946,7 +5946,7 @@
   // Kid-friendly coloring packs from the shared core (Cozy Kawaii, Cats & Animals, Fantasy & Dragons)
   (function addKidPacks() {
     if (!window.StudioPacks || !window.ColorPopPages) return;
-    const storyIds = ["kid-cozy-kawaii", "kid-kitties-animals", "kid-magical-fashion"];
+    const storyIds = ["kid-cozy-kawaii", "kid-kitties-animals", "kid-magical-fashion", "kid-gymnastics-sports", "kid-ocean-mermaids", "kid-kawaii-bakery", "kid-fashion-fairies", "kid-sweet-treats", "kid-safari-babies", "kid-space-rainbows", "kid-cozy-seasons"];
     const storyPages = [];
     for (const pack of window.StudioPacks.list(storyIds)) {
       for (const pg of pack.pages) {
@@ -6947,7 +6947,7 @@
         this.pan1 = null;
         if (this.drawId != null) { md.stuCancel(); if (md.abortStroke) md.abortStroke(); this.drawId = null; }
         const [a, b] = [...this.pts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-        this.pinch = { d0: Math.max(12, Math.hypot(a[0] - b[0], a[1] - b[1])), z0: md.vz || 1, lx: (mx - md.ox) / md.S, ly: (my - md.oy) / md.S };
+        this.pinch = { d0: Math.max(12, Math.hypot(a[0] - b[0], a[1] - b[1])), z0: md.vz || 1, lx: (mx - md.ox) / md.S, ly: (my - md.oy) / md.S, engaged: false };
         this.refresh();
       }
     },
@@ -6957,6 +6957,12 @@
       if (this.g0 && id === this.drawId) this.g0.moved = Math.max(this.g0.moved, Math.hypot(x - this.g0.x, y - this.g0.y));
       if (this.pinch && this.pts.size >= 2) {
         const [a, b] = [...this.pts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, p = this.pinch;
+        // anti-auto-zoom: a resting palm / accidental second finger must not zoom; require a deliberate pinch (> 28px span change)
+        if (!p.engaged) {
+          if (Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - p.d0) <= 28) return;
+          p.engaged = true; p.d0 = Math.max(12, Math.hypot(a[0] - b[0], a[1] - b[1])); p.z0 = md.vz || 1;
+          p.lx = (mx - md.ox) / md.S; p.ly = (my - md.oy) / md.S;
+        }
         const z = clamp(p.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / p.d0, STU_ZMIN, STU_ZMAX), A = md.fitA * z;
         md.vz = z; md.vx = mx - p.lx * (A / 300) - (md.fcx - A / 2); md.vy = my - p.ly * (A / 300) - (md.fcy - A / 2);
         this.clampView(md); this.apply(md); this.syncZoom(); return;
@@ -6979,8 +6985,7 @@
       const prev = this.lastTap;
       if (prev && prev.painted && md.canUndo && md.canUndo()) md.undo();
       this.lastTap = null;
-      if ((md.vz || 1) > 1.05) this.resetView(md);
-      else this.zoomTo(md, 2.5, x, y);
+      // anti-auto-zoom: double-tap no longer zooms the canvas on its own (use + / - / Reset Zoom buttons or a deliberate pinch)
     },
     pup(id) {
       if (!this.pts.has(id)) return; this.pts.delete(id);
@@ -7443,7 +7448,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2026-12-27-squishy-world-14";
+  const APP_BUILD_VERSION = "2026-12-27-squishy-world-15";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -7906,4 +7911,10 @@
     popit, mochi, slime, slimeStudio: { open: openSlimeStudio, load: loadCustomSlimes }, plush: plush3dMode, dumplings, noodles, tower, maker,
     ideasBase: IDEAS_BASE
   };
+})();
+
+/* anti-auto-zoom: block iOS Safari pinch/gesture page zoom everywhere (single taps and scrolling unaffected) */
+(function () {
+  var stop = function (e) { if (e.cancelable !== false) e.preventDefault(); };
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) { document.addEventListener(t, stop, { passive: false }); });
 })();
