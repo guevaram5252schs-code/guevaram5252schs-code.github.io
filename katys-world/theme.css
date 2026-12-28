@@ -228,3 +228,17 @@ body.dark .apptitle { color: #f6dbe6; } body.dark .iconbtn { background: rgba(25
 .wn-card span { font-size: 12px; line-height: 1.25; color: var(--muted); }
 .wn-try-now { margin-top: auto; width: 100%; }
 @media (min-width: 700px) { .wn-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Even (touch-up) / Layer (shade) mode pill + Hide Tools full-screen coloring */
+.pmode { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; padding: 3px; background: rgba(255, 255, 255, 0.05); }
+.pmode button { border: 0; background: transparent; color: #f3eaf0; border-radius: 999px; min-height: 38px; font-size: 14px; font-weight: 700; }
+.pmode button small { font-weight: 500; opacity: 0.75; font-size: 11px; }
+.pmode button.on { background: var(--rose); color: #fff; }
+.hudgrp { display: flex; gap: 6px; flex: none; }
+.hud { z-index: 3; }
+.hud-top .pagetitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coloring.tools-hidden .tools, .coloring.tools-hidden .hud { display: none; }
+.coloring.tools-hidden .stage { position: fixed; inset: 0; z-index: 30; width: auto; height: auto; min-height: 0; }
+body.studio-full .topbar { visibility: hidden; }
+.show-tools-pill { position: fixed; right: calc(12px + var(--sar)); bottom: calc(14px + var(--sab)); z-index: 31; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(42, 36, 48, 0.9); color: #f6dbe6; border-radius: 999px; height: 42px; padding: 0 16px; font-size: 15px; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.show-tools-pill[hidden] { display: none; }

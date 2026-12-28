@@ -18,13 +18,13 @@
   function seg(ctx, a, b, w, style) { ctx.strokeStyle = style; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
   function W(st, p) { return Math.max(1, st.size * p); }
   var list = [
-    { id: "marker", name: "Smooth Marker", icon: "🖊️", alpha: 1, segment: function (c, a, b, st) { seg(c, a, b, W(st, b.p), st.hex); st.dist += Math.hypot(b.x - a.x, b.y - a.y); } },
+    { id: "marker", name: "Chisel Marker", icon: "🖊️", alpha: 1, segment: function (c, a, b, st) { seg(c, a, b, W(st, b.p), st.hex); st.dist += Math.hypot(b.x - a.x, b.y - a.y); } },
     { id: "pen", name: "Fine Pen", icon: "✒️", alpha: 1, segment: function (c, a, b, st) { seg(c, a, b, Math.max(1.5, W(st, b.p) * 0.28), st.hex); } },
-    { id: "pencil", name: "Soft Pencil", icon: "✏️", alpha: 0.85, segment: function (c, a, b, st) {
+    { id: "pencil", name: "Colored Pencil", icon: "✏️", alpha: 0.85, segment: function (c, a, b, st) {
       var w = Math.max(2, W(st, b.p) * 0.5); c.fillStyle = rgba(st.rgb, 0.4);
       walk(st, a, b, 1.1, function (x, y) { for (var i = 0; i < 3; i++) { var r = st.rng(), ang = st.rng() * 6.283; c.fillRect(x + Math.cos(ang) * r * w * 0.5, y + Math.sin(ang) * r * w * 0.5, 1.4, 1.4); } });
     } },
-    { id: "crayon", name: "Cozy Crayon", icon: "🖍️", alpha: 0.95, segment: function (c, a, b, st) {
+    { id: "crayon", name: "Waxy Crayon", icon: "🖍️", alpha: 0.95, segment: function (c, a, b, st) {
       var w = W(st, b.p); c.fillStyle = rgba(st.rgb, 0.85);
       walk(st, a, b, 2, function (x, y) { var n = Math.ceil(w * 0.9); for (var i = 0; i < n; i++) { if (st.rng() < 0.32) continue; var r = Math.sqrt(st.rng()) * w * 0.5, ang = st.rng() * 6.283; c.fillRect(x + Math.cos(ang) * r, y + Math.sin(ang) * r, 2.2, 2.2); } });
     } },
@@ -64,7 +64,7 @@
       var w = W(st, b.p) * 1.3; seg(c, a, b, w, st.hex);
       var ox = -w * 0.22, oy = -w * 0.22; seg(c, { x: a.x + ox, y: a.y + oy }, { x: b.x + ox, y: b.y + oy }, Math.max(1.5, w * 0.18), "rgba(255,255,255,0.95)");
     } },
-    { id: "oil", name: "Oil Paint", icon: "🎨", alpha: 1, segment: function (c, a, b, st) {
+    { id: "oil", name: "Paintbrush", icon: "🖌️", alpha: 1, segment: function (c, a, b, st) {
       var w = W(st, b.p), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
       for (var i = 0; i < st.bristles.length; i++) { var br = st.bristles[i], o = br.off * w * 0.5; seg(c, { x: a.x + nx * o, y: a.y + ny * o }, { x: b.x + nx * o, y: b.y + ny * o }, Math.max(1.5, w * br.w), br.col); }
     } },
