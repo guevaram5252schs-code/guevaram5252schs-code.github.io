@@ -1,10 +1,9 @@
   function tipsOn() { return !document.body.classList.contains("tips-off"); }
 /* Melody's Squishy World Touch Game.
    Privacy: zero device capture, zero recording, zero device info or personal tracking. The only network
-   requests are same-origin files (sounds.json); when the 💡 Ideas box is used: one read of the
-   ideas store when it opens, and one POST of the typed idea text when "Send Idea" is tapped; and a silent, throttled POST of
-   numbers-only in-game counters (game opens, tool picks, pages started/completed, lastActive) to this world's private
-   MantleDB namespace. No device info, no text, no photos/camera, no UI. */
+   requests are same-origin files (sounds.json, build.json). The 💡 Ideas box keeps ideas on this device only, and the
+   numbers-only in-game counters (game opens, tool picks, pages started/completed, lastActive) stay in local storage.
+   No outside requests. No device info, no text, no photos/camera, no UI. */
 (function () {
   "use strict";
 
@@ -16,11 +15,11 @@
   const easeOutBack = (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const $ = (id) => document.getElementById(id);
 
-  // ---------------------------------------------------------------- private family usage counters (numbers only)
+  // ---------------------------------------------------------------- usage counters (numbers only, stored on this device only)
   // Strictly in-game input counts: game/room opens, tool selections, coloring pages started/completed, plus lastActive.
-  // Zero device info, zero text, zero photos/camera, zero UI. Silent fire-and-forget POST (throttled, never blocks, offline-safe).
+  // Zero device info, zero text, zero photos/camera, zero UI. Kept in local storage only.
   const USAGE = (() => {
-    const URL_SUM = "https://mantledb.sh/v2/melody-squishy-ideas/usage/summary", KEY = "squishyWorld.usage.v1", ID = /^[a-z0-9][a-z0-9-]{0,31}$/, PID = /^[a-z0-9][a-z0-9-]{0,95}$/, GAP = 20 * 1000;
+    const KEY = "squishyWorld.usage.v1", ID = /^[a-z0-9][a-z0-9-]{0,31}$/, PID = /^[a-z0-9][a-z0-9-]{0,95}$/, GAP = 20 * 1000;
     let d = null, dirty = false, lastSent = 0, timer = 0;
     const n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
     function load() {
@@ -42,7 +41,7 @@
     }
     function send(final) {
       timer = 0; if (!dirty) return; dirty = false; lastSent = Date.now();
-      try { fetch(URL_SUM, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(summary()), keepalive: !!final, credentials: "omit", cache: "no-store" }).catch(() => {}); } catch (e) {}
+      // Public world: counters stay on this device only (no outside request).
     }
     function bump() {
       const s = load(); s.lastActive = new Date().toISOString(); persist(); dirty = true;
@@ -7448,7 +7447,7 @@
   $("towerResetBtn").addEventListener("click", () => { unlock(); tower.reset(); });
 
   // ---------------------------------------------------------------- update check + iOS Home Screen reopen auto-reload
-  const APP_BUILD_VERSION = "2027-01-01-squishy-world-16";
+  const APP_BUILD_VERSION = "2027-01-01-squishy-world-17";
   window.APP_BUILD_VERSION = APP_BUILD_VERSION;
   const RELOAD_GUARD_KEY = "__reloadedBuild";
   let pendingVersion = null;
@@ -7562,15 +7561,12 @@
   // Mid-session: show the green down-arrow only
   setInterval(() => checkForUpdate(null, { autoReload: false }), 150 * 1000);
 
-  // ---------------------------------------------------------------- ideas box (untouched MantleDB)
+  // ---------------------------------------------------------------- ideas box (saved on this device only)
   const IDEAS_KEY = "squishyWorld.ideas.v1";
-  const IDEAS_BASE = "https://mantledb.sh/v2/melody-squishy-ideas/ideas/";
   function loadIdeas() { try { const v = JSON.parse(localStorage.getItem(IDEAS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function saveIdeas(list) { try { localStorage.setItem(IDEAS_KEY, JSON.stringify(list.slice(-60))); } catch (e) {} }
   // Status badges next to the heart: Completed / Denied / Pending (+ optional short note).
-  // Live values come from MantleDB (key "statuses/map" = { "<ideaId>": { status, note } }, or status/note fields on an idea entry),
-  // so they can change any time without a redeploy. The table below is only a fallback if MantleDB can't be reached.
-  const IDEAS_EXPORT = "https://mantledb.sh/v2/export/melody-squishy-ideas";
+  // Statuses come from the local fallback table below (no outside request).
   const IDEA_STATUS_FALLBACK = {};
   let remoteIdeas = null; // { items: {id:{text,ts,status,note}}, map: {id:{status,note}} }
   function normStatus(v) {
@@ -7612,7 +7608,7 @@
       editingIdeaId = null;
       const ok = await postIdea(rec);
       if (ok) { const l2 = loadIdeas(); const f = l2.find((x) => x.id === it.id); if (f) f.sent = true; saveIdeas(l2); }
-      $("ideaStatus").textContent = ok ? "Edit saved! 💖" : "Edit saved on this iPad 💖 We'll send it when you're online!";
+      $("ideaStatus").textContent = "Edit saved on this iPad 💖";
       renderIdeas();
     });
     cn.addEventListener("click", () => { editingIdeaId = null; renderIdeas(); });
@@ -7643,47 +7639,9 @@
       ul.appendChild(li);
     }
   }
-  async function loadRemoteIdeas() {
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
-    try {
-      const res = await fetch(IDEAS_EXPORT, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
-      if (!res.ok) return;
-      const data = await res.json();
-      const entries = data && data.entries && typeof data.entries === "object" ? data.entries : {};
-      const items = {}; let map = {};
-      for (const k of Object.keys(entries)) {
-        const v = entries[k];
-        if (k.indexOf("ideas/") === 0 && v && typeof v.text === "string") items[k.slice(6)] = { text: v.text.slice(0, 280), ts: typeof v.ts === "string" ? v.ts : "", status: v.status, note: v.note };
-        else if (k === "statuses/map" && v && typeof v === "object") map = v;
-      }
-      remoteIdeas = { items, map };
-      renderIdeas();
-    } catch (e) { /* offline: keep local list + fallback statuses */ }
-    finally { if (timer) clearTimeout(timer); }
-  }
-  async function postIdea(it) {
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
-    try {
-      const res = await fetch(IDEAS_BASE + encodeURIComponent(it.id), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: it.text, ts: it.ts }),
-        signal: ctrl ? ctrl.signal : undefined
-      });
-      return res.ok;
-    } catch (e) { return false; }
-    finally { if (timer) clearTimeout(timer); }
-  }
-  async function retryUnsent() {
-    const list = loadIdeas();
-    let changed = false;
-    for (const it of list) {
-      if (!it.sent) { const ok = await postIdea(it); if (ok) { it.sent = true; changed = true; } }
-    }
-    if (changed) { saveIdeas(list); renderIdeas(); }
-  }
+  async function loadRemoteIdeas() { /* on-device only: nothing to load from outside */ }
+  async function postIdea(it) { return false; } // on-device only: the idea is already saved in local storage
+  async function retryUnsent() { /* on-device only: nothing to retry */ }
   function openIdeas() {
     $("ideasBackdrop").hidden = false; $("ideasDrawer").hidden = false;
     $("ideaStatus").textContent = "";
@@ -7714,7 +7672,7 @@
       const l2 = loadIdeas(); const f = l2.find((x) => x.id === it.id); if (f) f.sent = true; saveIdeas(l2);
       $("ideaStatus").textContent = "Sent! 💖";
     } else {
-      $("ideaStatus").textContent = "Saved on this iPad 💖 We'll send it when you're online!";
+      $("ideaStatus").textContent = "Saved on this iPad 💖";
     }
     renderIdeas();
     sending = false; $("ideaSend").disabled = false;
@@ -7909,7 +7867,6 @@
     setMode, showHub, enterGame, goTo, openQS, closeQS,
     sound: Sound,
     popit, mochi, slime, slimeStudio: { open: openSlimeStudio, load: loadCustomSlimes }, plush: plush3dMode, dumplings, noodles, tower, maker,
-    ideasBase: IDEAS_BASE
   };
 })();
 

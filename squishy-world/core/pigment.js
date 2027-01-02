@@ -18,7 +18,7 @@
      Fine Splatter Mist (micro-droplets), Fine Pen and Dotted Stipple.
    v3 smoothing: raw pointer samples are curve-fitted (tangent-limited Catmull-Rom) and swept at <= max(0.75, r * 0.14) px sub-steps into
    max-coverage stroke buffers, so fast curves stay round and overlapping sub-segments never stack into dark joints or beads.
-   v3: ONE unified toolset in every world (Katy's, Saige's and Melody's): only pages and themes differ.
+   v3: ONE unified toolset in every world: only pages and themes differ.
    Tap-to-Fill, line art (drawn on top by the host), Eraser and Undo are untouched. 100% on-device. */
 (function () {
   "use strict";
