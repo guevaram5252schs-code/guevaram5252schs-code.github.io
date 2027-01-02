@@ -2,216 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://mantledb.sh; manifest-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Katy's World">
-<meta name="theme-color" content="#5b2a45">
-<meta name="robots" content="noindex, nofollow">
-<title>Katy's World</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2026-12-27-katys-world-7">
-<link rel="icon" href="icon-192.png?v=2026-12-27-katys-world-7">
-<link rel="stylesheet" href="theme.css?v=2026-12-27-katys-world-7">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Katy's World moved</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fbf4ec;color:#302632;font:20px/1.5 system-ui,sans-serif}
+main{max-width:32rem;padding:2rem 1.5rem;text-align:center}
+h1 a,main>p:first-of-type a{display:inline-block;background:#5b2a45;color:#fff;padding:.8rem 1.3rem;border-radius:1rem;font-weight:700;text-decoration:none}
+</style>
 </head>
 <body>
-<header class="topbar">
-  <button id="backBtn" class="iconbtn" type="button" aria-label="Back to Hub" hidden>‹ Hub</button>
-  <h1 id="appTitle" class="apptitle">Katy's World</h1>
-  <div class="topacts">
-    <button id="updateBtn" class="pill update" type="button" hidden>⬇ Update Ready</button>
-    <button id="shareBtn" class="iconbtn" type="button" aria-label="Share art">📸 Share</button>
-  </div>
-</header>
 <main>
-<section id="view-hub" class="view hub" data-view="hub">
-  <div class="hello">
-    <p class="eyebrow">Welcome back</p>
-    <h2 class="hero">Your Home Base &amp; Studio</h2>
-    <p class="sub">Schedule, guided stretches, H-E-B groceries, and adult coloring studio.</p>
-  </div>
-  <div class="cards">
-    <button class="hubcard c-sched" type="button" data-go="schedule"><span class="ic">📅</span><span class="ct">Today's Schedule</span><span class="cd">Daytime view + passcode-ready private sync</span></button>
-    <button class="hubcard c-stretch" type="button" data-go="stretches"><span class="ic">🧘</span><span class="ct">Guided Stretches</span><span class="cd">Timed morning &amp; evening mobility routines</span></button>
-    <button class="hubcard c-home" type="button" data-go="home"><span class="ic">🛒</span><span class="ct">Home &amp; Groceries</span><span class="cd">H-E-B list, meal plan, routine &amp; Cozy Stars</span></button>
-    <button class="hubcard c-color" type="button" data-go="coloring"><span class="ic">🎨</span><span class="ct">Coloring Studio</span><span class="cd">Adult high-detail art, 18 real-media tools, 16.7M colors</span></button>
-    <button class="hubcard c-words" type="button" data-go="wordsearch"><span class="ic">🔎</span><span class="ct">Word Search Puzzles</span><span class="cd">Cozy themes · Easy, Medium, Hard &amp; Expert</span></button>
-    <button class="hubcard c-routine" type="button" data-go="routine"><span class="ic">🌿</span><span class="ct">Daily Routine</span><span class="cd">Tap a task for step-by-step ideas &amp; Cozy Stars</span></button>
-  </div>
-  <section id="quickUpdateBox" class="panel hb-qu" aria-label="Quick Update to Team"></section>
-  <div class="hub-aux">
-    <button class="auxpill" type="button" data-go="photo">🖼️ Photo → Coloring Page</button>
-    <button class="auxpill" type="button" data-sheet="ideasSheet">💡 Katy's Ideas Box</button>
-    <button class="auxpill" type="button" data-sheet="whatsNewSheet">✨ What's New <span class="ver">2026-12-27-katys-world-7</span></button>
-  </div>
-</section>
-
-<section id="view-schedule" class="view hb-view" data-view="schedule" hidden>
-  <div class="panel">
-    <div class="phead"><h2>📅 Today's Schedule</h2><span class="muted small">Daytime view</span></div>
-    <div id="scheduleRoot"></div>
-  </div>
-</section>
-<section id="view-stretches" class="view hb-view" data-view="stretches" hidden>
-  <div class="panel">
-    <div class="phead"><h2>🧘 Guided Stretches</h2><span class="muted small">Timed mobility</span></div>
-    <div id="stretchesRoot"></div>
-  </div>
-</section>
-<section id="view-home" class="view hb-view" data-view="home" hidden>
-  <div id="groceriesRoot"></div>
-  <div class="panel">
-    <div class="phead"><h2>🌿 Daily Routine &amp; Cozy Stars</h2><button class="btn" type="button" data-go="routine">Open Full Rewards →</button></div>
-    <p class="muted small">Track daily tasks, earn Cozy Stars, and unlock your own treats.</p>
-  </div>
-</section>
-
-<section id="view-coloring" class="view coloring" data-view="coloring" hidden>
-  <div class="studio">
-    <div class="stage">
-      <canvas id="artCanvas" aria-label="Coloring canvas"></canvas>
-      <div class="hud hud-top"><span id="pageTitle" class="pagetitle">Pick a page</span><span class="hudgrp"><button id="pagesBtn" class="hudbtn" type="button">📚 Pages</button><button id="hideToolsBtn" class="hudbtn" type="button" aria-label="Hide tools for full-screen coloring">⛶ Hide Tools</button></span></div>
-      <div class="hud hud-zoom"><button id="zoomOut" class="hudbtn" type="button" aria-label="Zoom out">−</button><span id="zoomLabel" class="zl">100%</span><button id="zoomIn" class="hudbtn" type="button" aria-label="Zoom in">+</button><button id="zoomReset" class="hudbtn" type="button" aria-label="Reset zoom">⤢</button></div>
-    </div>
-    <aside class="tools">
-      <div class="seg" role="group" aria-label="Tools">
-        <button class="tool on" type="button" data-tool="brush">🖌️ Brush</button>
-        <button class="tool" type="button" data-tool="fill">🪣 Fill</button>
-        <button class="tool" type="button" data-tool="pick">💧 Pick</button>
-        <button class="tool" type="button" data-tool="erase">🧽 Eraser</button>
-        <button class="tool" type="button" data-tool="pan">✋ Pan</button>
-      </div>
-      <div class="acts">
-        <button id="undoBtn" class="act" type="button">↶ Undo</button>
-        <button id="redoBtn" class="act" type="button">↷ Redo</button>
-        <button id="stayBtn" class="act toggle" type="button" aria-pressed="false">🔒 Stay in Lines</button>
-        <button id="replayBtn" class="act" type="button">▶ Art Replay</button>
-        <button id="clearBtn" class="act" type="button">🗑 Clear</button>
-      </div>
-      <div id="pmodeSeg" class="pmode" role="group" aria-label="Coloring mode"><button type="button" data-pm="even" class="on" aria-pressed="true">🎯 Even <small>touch-up</small></button><button type="button" data-pm="layer" aria-pressed="false">🖍️ Layer <small>shade</small></button></div>
-      <label class="sl"><span>Brush Size <b id="sizeVal">18</b></span><input id="sizeRange" type="range" min="2" max="80" value="18"></label>
-      <div class="sech">Brushes <span class="muted">(18 real-media tools + Eraser)</span></div>
-      <div id="brushGrid" class="brushgrid"></div>
-      <div class="sech">Color Studio <span class="muted">16.7M colors</span></div>
-      <div id="colorStudio"></div>
-    </aside>
-  </div>
-  <div id="pagePicker" class="picker" hidden>
-    <div class="pickhead"><h2>Choose a page</h2><button id="pickClose" class="iconbtn" type="button" aria-label="Close">✕</button></div>
-    <button id="continueBtn" class="continue" type="button" hidden>Continue coloring</button>
-    <div id="packTabs" class="tabs" role="tablist"></div>
-    <div id="pageGrid" class="pagegrid"></div>
-  </div>
-</section>
-
-<section id="view-photo" class="view photo" data-view="photo" hidden>
-  <div class="panel">
-    <h2>Photo → Coloring Page</h2>
-    <p class="sub">Pick a photo and it becomes crisp line art. Your photo stays on this device. Nothing is uploaded.</p>
-    <div class="row">
-      <label class="btn primary filebtn">🖼️ Choose Photo<input id="photoInput" class="visually-hidden" type="file" accept="image/*"></label>
-      <button id="samplePhotoBtn" class="btn" type="button">✨ Try Sample Photo</button>
-    </div>
-    <label class="sl"><span>Line Boldness <b id="boldVal">3</b></span><input id="boldRange" type="range" min="1" max="6" value="3"></label>
-    <label class="sl"><span>Detail Sensitivity <b id="detailVal">5</b></span><input id="detailRange" type="range" min="1" max="10" value="5"></label>
-    <div class="ba">
-      <figure><canvas id="photoBefore" width="512" height="512"></canvas><figcaption>Before</figcaption></figure>
-      <figure><canvas id="photoAfter" width="512" height="512"></canvas><figcaption>After</figcaption></figure>
-    </div>
-    <p id="photoStatus" class="status" aria-live="polite">Choose a photo or try the sample.</p>
-    <button id="colorThisBtn" class="btn primary big" type="button" disabled>🎨 Color This Page!</button>
-  </div>
-</section>
-<section id="view-wordsearch" class="view wordsearch" data-view="wordsearch" hidden>
-  <div class="panel">
-    <div class="phead"><h2>🔎 Word Search Puzzles</h2><span class="muted small">Drag across letters to find each word</span></div>
-    <div id="wsRoot"></div>
-  </div>
-</section>
-<section id="view-routine" class="view routine" data-view="routine" hidden>
-  <div class="panel starbar">
-    <div><span class="stars" id="starCount">0</span><span class="starlbl">⭐ Cozy Stars</span></div>
-    <div class="muted small" id="earnedLine">0 earned in total</div>
-    <button id="resetDayBtn" class="btn" type="button">🌙 Gentle New Day</button>
-  </div>
-  <div class="panel">
-    <div class="phead"><h2>Daily Routine</h2><button id="addTaskBtn" class="btn primary" type="button">＋ Add Task</button></div>
-    <p class="muted small">Tap any task to see exact steps. 🔀 Fresh ideas shuffles them.</p>
-    <div id="taskGroups"></div>
-  </div>
-  <div class="panel">
-    <div class="phead"><h2>My Rewards</h2><button id="addRewardBtn" class="btn primary" type="button">＋ Add Reward</button></div>
-    <ul id="rewardList" class="list"></ul>
-  </div>
-  <div class="panel">
-    <h2>Badges &amp; Themes</h2>
-    <div id="badgeGrid" class="badges"></div>
-    <div id="themeRow" class="themes"></div>
-  </div>
-</section>
+<h1>Katy's World has moved</h1>
+<p><a href="https://guevara-katys-world.pages.dev/katys-world/">We moved → tap here</a></p>
+<p>At the new address, sign in with the mks email and the one-time code sent to that email.</p>
+<p>Please re-add Katy's World to your Home Screen from the new address.</p>
 </main>
-
-<div id="backdrop" class="backdrop" hidden></div>
-<div id="ideasSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="ideasTitle" hidden>
-  <div class="sheethead"><h2 id="ideasTitle">Katy's Ideas Box</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <textarea id="ideaText" maxlength="280" rows="3" placeholder="What should this studio get next?"></textarea>
-  <div class="row"><button id="ideaSend" class="btn primary" type="button">💌 Add Idea</button><span id="ideaStatus" class="status" aria-live="polite"></span></div>
-  <ul id="ideaList" class="list ideas"></ul>
-</div>
-<div id="whatsNewSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="wnTitle" hidden>
-  <div class="sheethead"><h2 id="wnTitle">What's New</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <p class="muted">Build 2026-12-27-katys-world-7</p>
-  <ul class="wn"><li>Coloring Studio pro strokes: Chisel Marker, Colored Pencil, Paintbrush and Waxy Crayon now follow your stroke direction; 🎯 Even touch-up fills missed spots with no dark edges, 🖍️ Layer shades deeper with each pass; ⛶ Hide Tools for full-screen coloring</li>
-    <li>4-Card Home Base: Today's Schedule, Guided Stretches (timed morning &amp; evening routines), Home &amp; Groceries, and Coloring Studio</li>
-    <li>Quick Update · Send to Team: send schedule notes, grocery requests, or quick updates straight to your team</li>
-    <li>12 high-detail adult coloring pages across 4 packs: Dark Fantasy &amp; Dragons, Gothic Florals &amp; Crystals, Editorial Fashion &amp; Baddies, and Detailed Cozy Aesthetic</li>
-    <li>Zero-halo Tap-to-Fill, 15 brush styles with Apple Pencil pressure, 16.7M-Color Studio, Photo to Coloring Page (on-device), and Daily Routine &amp; Rewards</li></ul>
-  <div class="wn-cards" id="wnCards">
-    <article class="wn-card"><img src="assets/pages/adult-gothic-botanical/adult-serpent-peonies-thumb.png" alt=""><strong>Serpent &amp; Dark Peonies</strong><span>Thin-line scales, dagger engraving, and dark peonies.</span><button class="btn wn-try-now" type="button" data-open-page="adult-serpent-peonies">Try Now</button></article>
-    <article class="wn-card"><img src="assets/pages/adult-cozy-aesthetic/adult-reading-nook-thumb.png" alt=""><strong>Midnight Reading Nook</strong><span>Mandala pillows, paisley throws, and stained-glass tracery.</span><button class="btn wn-try-now" type="button" data-open-page="adult-reading-nook">Try Now</button></article>
-    <article class="wn-card"><img src="assets/pages/adult-cozy-aesthetic/adult-espresso-bar-thumb.png" alt=""><strong>Artisan Espresso Bar</strong><span>Carved panels, cascading ivy, and mosaic tiles.</span><button class="btn wn-try-now" type="button" data-open-page="adult-espresso-bar">Try Now</button></article>
-    <article class="wn-card"><img src="assets/pages/adult-editorial-fashion/adult-midnight-couture-thumb.png" alt=""><strong>Midnight Couture Gown</strong><span>Gown embroidery, filigree, and butterflies.</span><button class="btn wn-try-now" type="button" data-open-page="adult-midnight-couture">Try Now</button></article>
-    <article class="wn-card"><img src="assets/pages/adult-fantasy-dragons/adult-celestial-queen-thumb.png" alt=""><strong>Celestial Elven Queen</strong><span>Ornate armor, magic, and ravens in fine line.</span><button class="btn wn-try-now" type="button" data-open-page="adult-celestial-queen">Try Now</button></article>
-    <article class="wn-card"><img src="assets/pages/adult-cozy-aesthetic/adult-moonlit-greenhouse-thumb.png" alt=""><strong>Moonlit Conservatory</strong><span>Victorian ironwork and dense botanicals.</span><button class="btn wn-try-now" type="button" data-open-page="adult-moonlit-greenhouse">Try Now</button></article>
-  </div>
-</div>
-<div id="taskSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="taskTitle" hidden>
-  <div class="sheethead"><h2 id="taskTitle">Task</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <label class="field">Task<input id="taskName" type="text" maxlength="60" placeholder="e.g. Morning stretch"></label>
-  <label class="field">Time of day<select id="taskGroup"><option>Morning</option><option>Afternoon</option><option>Evening</option><option>Anytime</option></select></label>
-  <label class="field">Star reward<input id="taskStars" type="number" min="1" max="20" value="2" inputmode="numeric"></label>
-  <div class="row"><button id="taskSave" class="btn primary" type="button">Save</button><button id="taskDelete" class="btn ghost" type="button">Delete</button></div>
-</div>
-<div id="rewardSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="rewardTitle" hidden>
-  <div class="sheethead"><h2 id="rewardTitle">Reward</h2><button class="iconbtn" type="button" data-close>✕</button></div>
-  <label class="field">Reward<input id="rewardName" type="text" maxlength="60" placeholder="e.g. Iced Latte Treat"></label>
-  <label class="field">Cost in stars<input id="rewardCost" type="number" min="1" max="500" value="10" inputmode="numeric"></label>
-  <div class="row"><button id="rewardSave" class="btn primary" type="button">Save</button><button id="rewardDelete" class="btn ghost" type="button">Delete</button></div>
-</div>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="world-config.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/config.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/storage.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/caches.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/update.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/audio.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/ink.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/brushes.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/pigment.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/coloring-engine.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/color-studio.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/photo-lineart.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/share.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/ideas.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/routine.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/home-base.js?v=2026-12-27-katys-world-7"></script>
-<script src="core/usage.js?v=2026-12-27-katys-world-7"></script>
-<script src="packs/adult-fantasy-dragons.js?v=2026-12-27-katys-world-7"></script>
-<script src="packs/adult-gothic-botanical.js?v=2026-12-27-katys-world-7"></script>
-<script src="packs/adult-editorial-fashion.js?v=2026-12-27-katys-world-7"></script>
-<script src="packs/adult-cozy-aesthetic.js?v=2026-12-27-katys-world-7"></script>
-<script src="app.js?v=2026-12-27-katys-world-7"></script>
 </body>
 </html>
